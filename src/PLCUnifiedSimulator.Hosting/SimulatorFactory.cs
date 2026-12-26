@@ -1,5 +1,6 @@
 ﻿using Microsoft.Extensions.Logging;
 using PLCUnifiedSimulator.Core;
+using PLCUnifiedSimulator.OpcUa;
 using PLCUnifiedSimulator.Protocols.Mitsubishi;
 using PLCUnifiedSimulator.Simulators;
 
@@ -11,7 +12,7 @@ namespace PLCUnifiedSimulator.Hosting;
 public static class SimulatorFactory
 {
     /// <summary>サポートされているプロトコル識別子（正規形）。</summary>
-    public static readonly string[] SupportedProtocols = { "mitsubishi", "omron", "modbus", "keyence" };
+    public static readonly string[] SupportedProtocols = { "mitsubishi", "omron", "modbus", "keyence", "opcua" };
 
     /// <summary>
     /// 設定に基づきシミュレータを生成する。
@@ -32,6 +33,7 @@ public static class SimulatorFactory
             "omron" => new OmronFINSSimulator(logger),
             "modbus" => new ModbusSimulator(logger),
             "keyence" => new KeyenceSLMPSimulator(logger),
+            "opcua" => new OpcUaSimulator(logger),
             _ => throw new ArgumentException(
                 $"不明なプロトコルです: {config.Protocol}（サポート: {string.Join(", ", SupportedProtocols)}）",
                 nameof(config)),
@@ -49,6 +51,7 @@ public static class SimulatorFactory
             "omron" or "fins" => "omron",
             "modbus" or "modbus-tcp" or "modbustcp" => "modbus",
             "keyence" or "kv" or "slmp" => "keyence",
+            "opcua" or "opc-ua" or "opc_ua" => "opcua",
             var other => other,
         };
     }

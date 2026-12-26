@@ -19,6 +19,8 @@
     <ProjectReference Include="..\PLCUnifiedSimulator.Protocols.Omron\PLCUnifiedSimulator.Protocols.Omron.csproj" />
     <ProjectReference Include="..\PLCUnifiedSimulator.Protocols.Keyence\PLCUnifiedSimulator.Protocols.Keyence.csproj" />
     <ProjectReference Include="..\PLCUnifiedSimulator.Simulators\PLCUnifiedSimulator.Simulators.csproj" />
+    <!-- OPC UA サーバをシミュレータとして起動できるようにする (#47)。 -->
+    <ProjectReference Include="..\PLCUnifiedSimulator.OpcUa\PLCUnifiedSimulator.OpcUa.csproj" />
   </ItemGroup>
 
 </Project>

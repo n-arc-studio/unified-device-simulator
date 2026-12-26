@@ -1,4 +1,4 @@
-﻿using FluentAssertions;
+using FluentAssertions;
 using Opc.Ua;
 using Opc.Ua.Client;
 using PLCUnifiedSimulator.Core;
@@ -100,6 +100,141 @@ public class OpcUaRoundTripTests
         };
         session.Write(null, nodesToWrite, out var results, out _);
         results[0].Code.Should().Be((uint)StatusCodes.Good);
+    }
+
+    /// <summary>階層参照をたどって子ノードを一覧する。</summary>
+    private static ReferenceDescriptionCollection BrowseChildren(Session session, NodeId nodeId)
+    {
+        var description = new BrowseDescription
+        {
+            NodeId = nodeId,
+            BrowseDirection = BrowseDirection.Forward,
+            ReferenceTypeId = ReferenceTypeIds.HierarchicalReferences,
+            IncludeSubtypes = true,
+            NodeClassMask = (uint)(NodeClass.Object | NodeClass.Variable | NodeClass.ObjectType),
+            ResultMask = (uint)BrowseResultMask.All,
+        };
+
+        session.Browse(
+            null,
+            null,
+            0,
+            new BrowseDescriptionCollection { description },
+            out var results,
+            out _);
+
+        results.Should().HaveCount(1);
+        results[0].StatusCode.Code.Should().Be((uint)StatusCodes.Good);
+        var references = results[0].References;
+        references.Should().NotBeEmpty($"{nodeId} の子を閲覧できるべき");
+        return references;
+    }
+
+    /// <summary>親ノード配下から BrowseName が一致する子を 1 つだけ取り出す（重複があれば失敗）。</summary>
+    private static NodeId BrowseSingle(Session session, NodeId parentId, string browseName)
+    {
+        var matches = BrowseChildren(session, parentId)
+            .Where(r => r.BrowseName.Name == browseName)
+            .ToList();
+
+        matches.Should().HaveCount(1, $"{parentId} 配下に {browseName} がちょうど 1 つ存在するべき");
+        var nodeId = ExpandedNodeId.ToNodeId(matches[0].NodeId, session.NamespaceUris);
+        nodeId.Should().NotBeNull();
+        return nodeId!;
+    }
+
+    [Fact]
+    public async Task Server_ExposesPlcOpenHierarchyUnderDeviceSet()
+    {
+        var simulator = new MitsubishiMCSimulator(MitsubishiPLCSeries.QJ71E71_Binary_Station1);
+        await simulator.StartAsync(0);
+        var host = new OpcUaServerHost(new[] { CreateSource(simulator) });
+        var configuration = await CreateClientConfigurationAsync();
+        Session? session = null;
+        try
+        {
+            await host.StartAsync();
+            session = await ConnectAsync(configuration, host.EndpointUrl);
+
+            var nsIndex = (ushort)session.NamespaceUris.GetIndex(DeviceNodeManager.NamespaceUri);
+            var deviceSet = new NodeId(DeviceNodeManager.DeviceSetName, nsIndex);
+
+            // DeviceSet -> CtrlConfigurationType -> Resources -> CtrlResourceType -> GlobalVars
+            var configurationId = BrowseSingle(session, deviceSet, DeviceNodeManager.ConfigurationName);
+            var resourcesId = BrowseSingle(session, configurationId, DeviceNodeManager.ResourcesName);
+            var resourceId = BrowseSingle(session, resourcesId, "Mitsubishi");
+
+            BrowseSingle(session, resourceId, DeviceNodeManager.TasksName);
+            BrowseSingle(session, resourceId, DeviceNodeManager.ProgramsName);
+
+            var globalVarsRef = BrowseChildren(session, resourceId)
+                .Single(r => r.BrowseName.Name == DeviceNodeManager.GlobalVarsName);
+            var globalVarsId = ExpandedNodeId.ToNodeId(globalVarsRef.NodeId, session.NamespaceUris)!;
+
+            // GlobalVars の BrowseName は PLCopen 名前空間で修飾されている（OPC 30000 §12.5）。
+            var plcopenIndex = session.NamespaceUris.GetIndex(DeviceNodeManager.PlcOpenNamespaceUri);
+            plcopenIndex.Should().BeGreaterThan(0, "OPC 30000 の名前空間が登録されているべき");
+            globalVarsRef.BrowseName.NamespaceIndex.Should().Be((ushort)plcopenIndex);
+
+            // デバイス値は GlobalVars 配下に公開される。
+            var d0 = BrowseSingle(session, globalVarsId, "D0");
+            ReadValue(session, d0).Should().Be((ushort)0);
+
+            WriteValue(session, d0, (ushort)4321);
+            ReadValue(session, d0).Should().Be((ushort)4321);
+        }
+        finally
+        {
+            session?.Close();
+            await host.DisposeAsync();
+            await simulator.StopAsync();
+        }
+    }
+
+    [Fact]
+    public async Task Server_ExposesPlcOpenObjectTypes()
+    {
+        var simulator = new MitsubishiMCSimulator(MitsubishiPLCSeries.QJ71E71_Binary_Station1);
+        await simulator.StartAsync(0);
+        var host = new OpcUaServerHost(new[] { CreateSource(simulator) });
+        var configuration = await CreateClientConfigurationAsync();
+        Session? session = null;
+        try
+        {
+            await host.StartAsync();
+            session = await ConnectAsync(configuration, host.EndpointUrl);
+
+            var nsIndex = (ushort)session.NamespaceUris.GetIndex(DeviceNodeManager.NamespaceUri);
+            var plcopenIndex = (ushort)session.NamespaceUris.GetIndex(DeviceNodeManager.PlcOpenNamespaceUri);
+
+            // 型ノードは BrowseName を PLCopen 名前空間で持ち、定義した親型のサブタイプとして閲覧できる。
+            var expected = new[]
+            {
+                (DeviceNodeManager.CtrlConfigurationTypeName, (NodeId)ObjectTypeIds.BaseObjectType),
+                (DeviceNodeManager.CtrlResourceTypeName, ObjectTypeIds.BaseObjectType),
+                (DeviceNodeManager.ConfigurableObjectTypeName, ObjectTypes.FolderType),
+                (DeviceNodeManager.FunctionalGroupTypeName, ObjectTypes.FolderType),
+            };
+
+            foreach (var (typeName, superType) in expected)
+            {
+                var typeNode = new NodeId($"Types/{typeName}", nsIndex);
+                var node = session.NodeCache.Find(typeNode);
+                node.Should().NotBeNull($"{typeName} がアドレス空間に存在するべき");
+                node!.BrowseName.NamespaceIndex.Should().Be(plcopenIndex);
+
+                var subtypes = BrowseChildren(session, superType)
+                    .Where(r => r.BrowseName.Name == typeName)
+                    .ToList();
+                subtypes.Should().HaveCount(1, $"{typeName} が {superType} のサブタイプとして閲覧できるべき");
+            }
+        }
+        finally
+        {
+            session?.Close();
+            await host.DisposeAsync();
+            await simulator.StopAsync();
+        }
     }
 
     [Fact]

@@ -30,8 +30,8 @@ public class SimulatorApiCatalogTests
         protocols.Should().NotBeNull();
         protocols!.Select(p => p.Id).Should().BeEquivalentTo("mitsubishi", "omron", "keyence", "modbus", "opcua");
 
-        // シミュレータ実装済みモジュールと未実装モジュールのフラグが区別できること。
-        protocols.Should().OnlyContain(p => p.SimulatorAvailable || p.Id == "opcua");
+        // 実装済みプロトコルはすべてシミュレータを起動できること。
+        protocols.Should().OnlyContain(p => p.SimulatorAvailable);
         protocols.Should().OnlyContain(p => p.Transports.Count > 0);
         protocols.Should().OnlyContain(p => !string.IsNullOrWhiteSpace(p.DisplayName));
     }
@@ -110,20 +110,24 @@ public class SimulatorApiCatalogTests
     }
 
     [Fact]
-    public async Task Catalog_Series_ProtocolWithoutCatalog_ReturnsEmptyList()
+    public async Task Catalog_Series_OpcUa_ExposesServerSeriesWithDeviceAreas()
     {
         await using var manager = new SimulatorManager(NullLoggerFactory.Instance);
         await using var host = await RestApiTestHost.CreateAsync(manager);
 
-        // プロトコル一覧には現れるがデバイスカタログを持たないプロトコル（opcua）は 400 でなく空一覧で応答する。
-        var response = await host.Client.GetAsync("/api/catalog/series?protocol=opcua");
+        // OPC UA は PLCopen (OPC 30000) 準拠のアドレス空間を公開するため、
+        // 他のプロトコルと同様にシリーズ一覧とデバイス領域を持つ (#47)。
+        var series = await host.Client.GetFromJsonAsync<List<SeriesDto>>("/api/catalog/series?protocol=opcua");
 
-        response.StatusCode.Should().Be(HttpStatusCode.OK);
-        var series = await response.Content.ReadFromJsonAsync<List<SeriesDto>>();
-        series.Should().BeEmpty();
+        series.Should().NotBeNull();
+        series!.Select(s => s.Name).Should().BeEquivalentTo("Server");
+        series[0].Protocol.Should().Be("opcua");
+        series[0].DefaultPort.Should().Be(4840);
 
         var devices = await host.Client.GetFromJsonAsync<List<DeviceInfoDto>>("/api/catalog/devices?protocol=opcua");
-        devices.Should().BeEmpty();
+
+        devices!.Select(d => d.Type).Should().BeEquivalentTo("D", "M", "W");
+        devices.Should().ContainSingle(d => d.Type == "M", "ビット領域は 1 つだけ").Which.IsWord.Should().BeFalse();
     }
 
     #endregion

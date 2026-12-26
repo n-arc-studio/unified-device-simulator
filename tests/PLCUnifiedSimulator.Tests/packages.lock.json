@@ -383,14 +383,14 @@
       "plcunifiedsimulator.console": {
         "type": "Project",
         "dependencies": {
-          "Microsoft.Extensions.DependencyInjection": "[8.0.0, )",
-          "Microsoft.Extensions.Logging.Console": "[8.0.0, )",
+          "Microsoft.Extensions.DependencyInjection": "[10.0.16, )",
+          "Microsoft.Extensions.Logging.Console": "[10.0.16, )",
           "PLCUnifiedSimulator.Core": "[1.0.0, )",
           "PLCUnifiedSimulator.Hosting": "[1.0.0, )",
           "PLCUnifiedSimulator.Protocols.Mitsubishi": "[1.0.0, )",
           "PLCUnifiedSimulator.Protocols.Omron": "[1.0.0, )",
           "PLCUnifiedSimulator.Simulators": "[1.0.0, )",
-          "System.Text.Json": "[8.0.5, )"
+          "System.Text.Json": "[10.0.16, )"
         }
       },
       "plcunifiedsimulator.core": {
@@ -403,6 +403,7 @@
         "type": "Project",
         "dependencies": {
           "PLCUnifiedSimulator.Core": "[1.0.0, )",
+          "PLCUnifiedSimulator.OpcUa": "[1.0.0, )",
           "PLCUnifiedSimulator.Protocols.Keyence": "[1.0.0, )",
           "PLCUnifiedSimulator.Protocols.Mitsubishi": "[1.0.0, )",
           "PLCUnifiedSimulator.Protocols.Omron": "[1.0.0, )",
