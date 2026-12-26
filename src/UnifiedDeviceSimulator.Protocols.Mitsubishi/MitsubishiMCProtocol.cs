@@ -637,7 +637,10 @@ public class MitsubishiMCProtocol : DeviceProtocolBase
 
     private (byte Code, string Name) GetDeviceInfo(string deviceType)
     {
-        var upperDeviceType = deviceType.ToUpper();
+        // デバイスタイプは ASCII の固定コード。カルチャ依存の ToUpper() は
+        // トルコ語圏などで "i" → "İ" となるうえ、プロセス内で初めて呼ばれたときに
+        // ICU を初期化して 100ms 超の遅延を生むため Invariant 版を使う
+        var upperDeviceType = deviceType.ToUpperInvariant();
 
         if (_seriesInfo.SupportedDevices.ContainsKey(upperDeviceType))
         {
@@ -658,7 +661,7 @@ public class MitsubishiMCProtocol : DeviceProtocolBase
     /// <returns>サポートされている場合はtrue</returns>
     public bool IsDeviceSupported(string deviceType)
     {
-        var upperDeviceType = deviceType.ToUpper();
+        var upperDeviceType = deviceType.ToUpperInvariant();
         return _seriesInfo.SupportedDevices.ContainsKey(upperDeviceType);
     }
 
@@ -698,7 +701,7 @@ public class MitsubishiMCProtocol : DeviceProtocolBase
     /// </summary>
     public bool IsWordDevice(string deviceType)
     {
-        var upperDeviceType = deviceType.ToUpper();
+        var upperDeviceType = deviceType.ToUpperInvariant();
         return _seriesInfo.SupportedDevices.ContainsKey(upperDeviceType)
             ? _seriesInfo.SupportedDevices[upperDeviceType].IsWordDevice
             : false;

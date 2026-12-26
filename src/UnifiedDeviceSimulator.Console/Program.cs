@@ -28,8 +28,8 @@ class Program
             return await RunHeadlessAsync(configPath, serviceProvider);
         }
 
-        // コマンド解析
-        var command = args[0].ToLower();
+        // コマンド解析（カルチャ依存の大文字小文字変換を避ける）
+        var command = args[0].ToLowerInvariant();
 
         // 非対話クライアントコマンド (#32): 起動中のシミュレータへ読み書き / 一覧 / 状態確認。
         // CI やスクリプトから対話メニューを介さず利用でき、終了コードで成否を表す。

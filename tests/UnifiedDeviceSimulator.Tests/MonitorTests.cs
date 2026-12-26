@@ -20,6 +20,26 @@ public class MonitorTests : TestBase
 
     private static byte[] Word(int value) => BitConverter.GetBytes((short)value);
 
+    /// <summary>
+    /// 条件が成立するまで待機する。監視系テストで固定待機を使うと、初回ポーリングの
+    /// 所要時間が実行環境（JIT / カバレッジ計測）により大きく変動して不安定になる。
+    /// </summary>
+    private static async Task WaitUntilAsync(Func<bool> condition, string because, int timeoutMs = 5000)
+    {
+        var deadline = DateTime.UtcNow.AddMilliseconds(timeoutMs);
+        while (DateTime.UtcNow < deadline)
+        {
+            if (condition())
+            {
+                return;
+            }
+
+            await Task.Delay(10);
+        }
+
+        Assert.Fail($"{because} — {timeoutMs}ms 以内に条件を満たしませんでした");
+    }
+
     private static (MitsubishiMCSimulator Simulator, MitsubishiMCProtocol Protocol) StartConnected()
     {
         var simulator = new MitsubishiMCSimulator(MitsubishiPLCSeries.QJ71E71_Binary_Station1);
@@ -135,9 +155,9 @@ public class MonitorTests : TestBase
         });
 
         // 初回で両アドレスの現在値が通知される
-        await Task.Delay(IntervalMs * 4);
-        changedKeys.Should().Contain("D100");
-        changedKeys.Should().Contain("D200");
+        await WaitUntilAsync(
+            () => changedKeys.Contains("D100") && changedKeys.Contains("D200"),
+            "初回ポーリングで両アドレスの現在値が通知される");
 
         simulator.SetDeviceValue(d200, Word(2)); // D200 のみ変更
 
@@ -174,7 +194,16 @@ public class MonitorTests : TestBase
             }
         });
 
-        await Task.Delay(IntervalMs * 4); // ベースライン（100）を確立
+        // ベースライン（100）が流れてから変更する
+        await WaitUntilAsync(
+            () =>
+            {
+                lock (gate)
+                {
+                    return collected.Contains((short)100);
+                }
+            },
+            "初回の現在値 100 が流れる");
         simulator.SetDeviceValue(address, Word(200));
 
         var deadline = DateTime.UtcNow.AddSeconds(5);
@@ -288,7 +317,8 @@ public class MonitorTests : TestBase
         });
 
         // 初回の現在値が通知されるのを待つ
-        await Task.Delay(IntervalMs * 4);
+        await WaitUntilAsync(() => Volatile.Read(ref count) >= 1, "初回の現在値が通知される");
+        await Task.Delay(IntervalMs * 4); // 変化が無い間は通知されないことを確認する猶予
         int afterInitial = Volatile.Read(ref count);
         afterInitial.Should().Be(1, "初回の現在値が通知される");
 
