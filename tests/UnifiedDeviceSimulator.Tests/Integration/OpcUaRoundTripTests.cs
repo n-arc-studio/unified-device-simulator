@@ -1,4 +1,4 @@
-using FluentAssertions;
+﻿using FluentAssertions;
 using Opc.Ua;
 using Opc.Ua.Client;
 using UnifiedDeviceSimulator.Core;

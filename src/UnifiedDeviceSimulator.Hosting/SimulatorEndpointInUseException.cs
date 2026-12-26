@@ -1,4 +1,4 @@
-namespace UnifiedDeviceSimulator.Hosting;
+﻿namespace UnifiedDeviceSimulator.Hosting;
 
 /// <summary>
 /// 起動要求のポートが既に他のシミュレータ（または別プロセス）へ割り当てられている場合の例外。

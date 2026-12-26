@@ -1,4 +1,4 @@
-using UnifiedDeviceSimulator.OpcUa;
+﻿using UnifiedDeviceSimulator.OpcUa;
 using UnifiedDeviceSimulator.Protocols.Mitsubishi;
 using UnifiedDeviceSimulator.Simulators;
 
