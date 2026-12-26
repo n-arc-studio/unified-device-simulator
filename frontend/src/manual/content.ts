@@ -38,8 +38,8 @@ export const manualSections: ManualSection[] = [
       {
         kind: 'p',
         text: L(
-          'この画面は PLCUnifiedSimulator.Web が配信する SPA です。REST API で起動・停止・デバイス読み書きを行い、SignalR によりログと稼働統計をリアルタイムに受け取ります。バックエンドは既定で http://localhost:5080 で待ち受けます。',
-          'This screen is a SPA served by PLCUnifiedSimulator.Web. It starts and stops simulators and reads or writes devices over the REST API, and receives logs and runtime statistics in real time over SignalR. The backend listens on http://localhost:5080 by default.',
+          'このアプリでは、シミュレータの起動・停止、デバイス値の読み書き、ログと稼働状況の確認を一元的に行えます。起動中のシミュレータの状態は自動的に更新され、操作した結果は画面下の通知とログに反映されます。',
+          'This application brings simulator start and stop, device read and write, and log and status monitoring together in one place. The state of running simulators refreshes automatically, and every action you take is reported in the notifications at the bottom of the screen and in the log.',
         ),
       },
       {
@@ -50,7 +50,7 @@ export const manualSections: ManualSection[] = [
           [L('FINS', 'FINS'), L('オムロン', 'OMRON'), 'CS / CJ / CP / NJ / NX', '9600', L('対応済み', 'Supported')],
           ['Host Link', L('キーエンス', 'KEYENCE'), 'KV / KV-Nano', '5100', L('対応済み', 'Supported')],
           ['Modbus TCP', 'Open', L('TCP Slave', 'TCP Slave'), '502', L('対応済み', 'Supported')],
-          ['OPC UA', 'Open', L('Server', 'Server'), '4840', L('計画中', 'Planned')],
+          ['OPC UA', 'Open', L('Server', 'Server'), '4840', L('対応済み', 'Supported')],
         ],
       },
       {
@@ -58,6 +58,13 @@ export const manualSections: ManualSection[] = [
         text: L(
           'MC プロトコルは 3E / 4E フレームの binary・ASCII 両方に対応し、TCP と UDP の両方を使えます。',
           'The MC protocol supports both 3E and 4E frames in binary and ASCII, over TCP and UDP.',
+        ),
+      },
+      {
+        kind: 'note',
+        text: L(
+          'OPC UA は、PLCopen が定める OPC 30000 のアドレス空間の形に合わせてデバイス値を公開します。グローバル変数に相当するデバイスは GlobalVars、実行構成は Tasks と Programs の下に参照できます。通信は opc.tcp のみ対応です。',
+          'The OPC UA server publishes device values in the shape defined by the PLCopen OPC 30000 specification. Devices that behave like global variables appear under GlobalVars, and the execution structure under Tasks and Programs. Only opc.tcp is supported.',
         ),
       },
     ],
@@ -98,18 +105,25 @@ export const manualSections: ManualSection[] = [
         text: 'dotnet run --project src/PLCUnifiedSimulator.Console -- mitsubishi --snapshot-out out/snapshot-{timestamp}.json',
       },
       {
+        kind: 'h3',
+        text: L('このアプリ（画面）を起動する', 'Start this application (the screens)'),
+      },
+      {
         kind: 'p',
-        text: L('このフロントエンド（モックアップ）を起動するには:', 'To start this frontend (the mockup):'),
+        text: L(
+          'アプリを起動すると、コンソールに開くアドレスが表示されます。そのアドレスをブラウザで開くと、この画面が表示されます。',
+          'When the application starts, it prints the address to open in the console. Open that address in a browser to see these screens.',
+        ),
       },
       {
         kind: 'code',
-        text: 'cd frontend\nnpm install\nnpm run dev   # http://localhost:5173',
+        text: 'dotnet run --project src/PLCUnifiedSimulator.Web',
       },
       {
         kind: 'note',
         text: L(
-          '実装版では vite.config.ts のプロキシ経由で .NET バックエンド（既定で http://localhost:5080）に接続する予定です。',
-          'In the real implementation, the frontend talks to the .NET backend (http://localhost:5080 by default) through the proxy defined in vite.config.ts.',
+          'ブラウザだけで操作できるため、サーバーにインストールして別の端末から操作することもできます。',
+          'Everything is operated from a browser, so the application can be installed on a server and used from another machine.',
         ),
       },
     ],
@@ -141,6 +155,13 @@ export const manualSections: ManualSection[] = [
       {
         kind: 'p',
         text: L('「＋ 新規」を押すと新規シミュレータ作成ダイアログが開きます。プロトコルを選ぶと、そのプロトコルで利用可能なシリーズと既定ポートが自動的に反映されます。', 'Press ＋ New to open the new-simulator dialog. Choosing a protocol automatically fills in the available series and default port.'),
+      },
+      {
+        kind: 'p',
+        text: L(
+          '各行には「設定を変更」（✎）と「削除」（✕）があります。✎ ではプロトコル・シリーズ・ポート・シナリオを後から変更できます。停止中の行は設定の保存だけを行い、起動中の行は新しい設定で自動的に起動し直します。✕ は行を一覧から取り除きます。起動中の行を削除した場合は、まず停止してから取り除きます。他のクライアントや CLI が起動した行（✎ の無い行）は設定を変更できませんが、削除はできます。',
+          'Each row has Edit settings (✎) and Delete (✕). Use ✎ to change the protocol, series, port, or scenario afterwards. For a stopped row this only saves the settings; for a running row the simulator restarts with the new settings. Use ✕ to remove the row from the list; a running row is stopped first. Rows started by another client or the CLI (no ✎ button) cannot be edited, but can be deleted.',
+        ),
       },
       {
         kind: 'p',
@@ -311,7 +332,7 @@ export const manualSections: ManualSection[] = [
     blocks: [
       {
         kind: 'p',
-        text: L('設定画面では表示言語、プロトコルモジュールの有効 / 無効、ランタイム動作、バックエンド接続先をまとめて管理します。', 'Settings holds the display language, protocol module switches, runtime behaviour and backend endpoints.'),
+        text: L('設定画面では表示言語、プロトコルモジュールの有効 / 無効、ランタイム動作、接続情報をまとめて管理します。', 'Settings holds the display language, protocol module switches, runtime behaviour and connection info.'),
       },
       {
         kind: 'ul',
@@ -319,7 +340,7 @@ export const manualSections: ManualSection[] = [
           L('表示設定 — UI の表示言語を切り替えます。選択はブラウザに保存され、リロード後も維持されます。', 'Appearance — switch the UI language. The choice is stored in your browser and survives reloads.'),
           L('Protocol Modules — ON にしたモジュールだけがダッシュボードの「Available Simulators」に表示されます。', 'Protocol Modules — only modules switched ON appear under "Available Simulators" on the dashboard.'),
           L('Runtime — 自動更新の有無、更新間隔、ログのリングバッファ上限、起動時の状態復元を指定します。', 'Runtime — auto refresh on/off, refresh interval, log ring-buffer limit, and state restore on startup.'),
-          L('Backend Endpoint — REST API と WebSocket の URL。モックアップでは使用されません。', 'Backend Endpoint — REST API and WebSocket URLs. Not used by the mockup.'),
+          L('接続情報 — このアプリが接続しているサーバーのアドレスを表示します。', 'Connection info — shows the address of the server this application is connected to.'),
         ],
       },
       {
@@ -348,9 +369,9 @@ export const manualSections: ManualSection[] = [
       {
         kind: 'ul',
         items: [
-          L('初回表示時はブラウザの言語設定（navigator.language）を見て、日本語以外なら英語で開きます。', 'On first load the app reads your browser language (navigator.language) and opens in English if it is not Japanese.'),
-          L('選択した言語はブラウザの localStorage に保存され、次回起動時も同じ言語で開きます。', 'Your choice is saved in localStorage, so the app reopens in the same language next time.'),
-          L('ページ上部の <html lang> 属性も連動して変わるため、スクリーンリーダーや翻訳ツールが正しい言語を認識します。', 'The page <html lang> attribute changes with it, so screen readers and translation tools detect the right language.'),
+          L('初回表示時はブラウザの言語設定を見て、日本語以外なら英語で開きます。', 'On first load the app follows your browser language and opens in English if it is not Japanese.'),
+          L('選択した言語はブラウザに記憶され、次回起動時も同じ言語で開きます。', 'Your choice is remembered by the browser, so the app reopens in the same language next time.'),
+          L('画面の言語設定も連動して変わるため、スクリーンリーダーや翻訳ツールが正しい言語を認識します。', 'The language of the page itself changes with it, so screen readers and translation tools detect the right language.'),
           L('言語を変えるとヘッダー、ナビゲーション、表の見出し、ボタン、ツールチップ、トースト通知、説明書がすべて切り替わります。機種名や D100 などのデバイスアドレスはそのままです。', 'Switching language changes the header, navigation, table headings, buttons, tooltips, toast notifications and this manual. Model names and device addresses such as D100 stay as they are.'),
         ],
       },
@@ -419,7 +440,7 @@ export const manualSections: ManualSection[] = [
           ],
           [
             L('UI の言語が切り替わらない', 'UI language does not change'),
-            L('ブラウザのストレート制限', 'Browser storage restrictions'),
+            L('ブラウザのストレージ制限', 'Browser storage restrictions'),
             L('シークレットモード等では保存できない場合があります。表示自体はその場で切り替わります。', 'In private browsing the choice may not persist. The display itself still switches immediately.'),
           ],
         ],
@@ -438,6 +459,8 @@ export const manualSections: ManualSection[] = [
         rows: [
           ['MC プロトコル / MC protocol', L('三菱電機の PLC と上位局が通信するためのプロトコル。3E / 4E フレームがある。', 'Mitsubishi Electric protocol for communication between a PLC and an upper station. Comes in 3E and 4E frames.')],
           ['FINS', L('オムロンの PLC 通信プロトコル。UDP と TCP がある。', 'OMRON PLC communication protocol, available over UDP and TCP.')],
+          ['OPC UA', L('ベンダ中立の産業用通信規格。本アプリはサーバとして動作し、デバイス値を公開する。', 'Vendor-neutral industrial communication standard. This app acts as a server that publishes device values.')],
+          ['OPC 30000', L('PLCopen が定める OPC UA のアドレス空間の規約。グローバル変数に相当するデバイスを GlobalVars 配下に置くなどの形を参考にしている。', 'The PLCopen convention for an OPC UA address space. The simulator follows its shape, for example placing devices that behave like global variables under GlobalVars.')],
           ['アクセス局 / Access station', L('MC プロトコルで通信相手を識別する番号。シリーズ名に Station1 などで表れる。', 'In MC protocol, the number identifying a communication partner, shown in series names as Station1 and so on.')],
           ['デバイス / Device', L('PLC のメモリ領域。D はデータレジスタ、M は内部リレーなど。', 'A memory area of the PLC, such as D for data registers or M for internal relays.')],
           ['語 / Word', L('16 ビット単位。32 ビット値は 2 語で扱う。', 'A 16-bit unit. A 32-bit value occupies 2 words.')],

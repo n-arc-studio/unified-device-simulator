@@ -1,6 +1,7 @@
 ﻿using System.Net;
 using System.Net.Http;
 using System.Net.Http.Json;
+using System.Net.Sockets;
 using FluentAssertions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -136,6 +137,27 @@ public class HostingTests
     }
 
     [Fact]
+    public async Task SimulatorManager_StartOpcUa_ReadWriteAndStop_RoundTrips()
+    {
+        await using var manager = new SimulatorManager(LoggerFactory);
+
+        var info = await manager.StartAsync(new SimulatorConfig { Protocol = "opcua", Tcp = 0 });
+
+        info.Protocol.Should().Be("opcua");
+        info.Running.Should().BeTrue();
+
+        // GUI から書き込んだ値は、OPC UA のアドレス空間と同じメモリを指す。
+        manager.Write(info.Id, "D", 0, BitConverter.GetBytes((ushort)4321)).Should().BeTrue();
+        manager.Read(info.Id, "D", 0)!.Word.Should().Be(4321);
+
+        manager.Write(info.Id, "M", 5, new byte[] { 1 }).Should().BeTrue();
+        manager.Read(info.Id, "M", 5)!.Bit.Should().BeTrue();
+
+        (await manager.StopAsync(info.Id)).Should().BeTrue();
+        manager.List().Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task SimulatorManager_StartsMultipleSimulators()
     {
         await using var manager = new SimulatorManager(LoggerFactory);
@@ -145,6 +167,89 @@ public class HostingTests
 
         mitsubishi.Id.Should().NotBe(omron.Id);
         manager.List().Should().HaveCount(2);
+    }
+
+    [Fact]
+    public async Task SimulatorManager_StartSamePort_ThrowsEndpointInUse()
+    {
+        await using var manager = new SimulatorManager(LoggerFactory);
+        var port = GetFreeTcpPort();
+
+        var first = await manager.StartAsync(new SimulatorConfig { Protocol = "mitsubishi", Tcp = port });
+
+        // 同一ポートを別シミュレータへ割り当てようとすると例外。一覧も増えない。
+        var act = async () => await manager.StartAsync(new SimulatorConfig { Protocol = "omron", Tcp = port });
+
+        await act.Should().ThrowAsync<SimulatorEndpointInUseException>();
+        manager.List().Should().ContainSingle(s => s.Id == first.Id);
+    }
+
+    [Fact]
+    public async Task SimulatorManager_StartSameUdpPort_ThrowsEndpointInUse()
+    {
+        await using var manager = new SimulatorManager(LoggerFactory);
+        var port = GetFreeTcpPort();
+
+        await manager.StartAsync(new SimulatorConfig { Protocol = "omron", Tcp = port, Udp = port });
+
+        var act = async () => await manager.StartAsync(new SimulatorConfig { Protocol = "omron", Tcp = 0, Udp = port });
+
+        await act.Should().ThrowAsync<SimulatorEndpointInUseException>();
+    }
+
+    [Fact]
+    public async Task SimulatorManager_StartOnPortHeldByAnotherProcess_DoesNotRegisterZombie()
+    {
+        await using var manager = new SimulatorManager(LoggerFactory);
+
+        // 他プロセスがポートを使用中の状況を再現する（シミュレータは IPAddress.Any でバインドするため、
+        // ブロッカーも同じく IPAddress.Any で確保する）。
+        var blocker = new TcpListener(IPAddress.Any, 0);
+        blocker.Start();
+        var port = ((IPEndPoint)blocker.LocalEndpoint).Port;
+        try
+        {
+            var act = async () => await manager.StartAsync(new SimulatorConfig { Protocol = "mitsubishi", Tcp = port });
+
+            await act.Should().ThrowAsync<SimulatorEndpointInUseException>();
+
+            // バインド失敗時に一覧へ登録しないと、同一エンドポイントの「動かない行」が残留しない。
+            manager.List().Should().BeEmpty();
+        }
+        finally
+        {
+            blocker.Stop();
+        }
+    }
+
+    [Fact]
+    public async Task SimulatorManager_StopThenRestartSamePort_Succeeds()
+    {
+        await using var manager = new SimulatorManager(LoggerFactory);
+        var port = GetFreeTcpPort();
+
+        var first = await manager.StartAsync(new SimulatorConfig { Protocol = "mitsubishi", Tcp = port });
+        (await manager.StopAsync(first.Id)).Should().BeTrue();
+
+        var second = await manager.StartAsync(new SimulatorConfig { Protocol = "mitsubishi", Tcp = port });
+
+        second.Id.Should().NotBe(first.Id);
+        second.Running.Should().BeTrue();
+        manager.List().Should().ContainSingle(s => s.Id == second.Id);
+    }
+
+    private static int GetFreeTcpPort()
+    {
+        var listener = new TcpListener(IPAddress.Any, 0);
+        listener.Start();
+        try
+        {
+            return ((IPEndPoint)listener.LocalEndpoint).Port;
+        }
+        finally
+        {
+            listener.Stop();
+        }
     }
 
     #endregion
@@ -194,6 +299,30 @@ public class HostingTests
 
         var afterDelete = await client.GetFromJsonAsync<List<RunningSimulatorInfo>>("/api/simulators");
         afterDelete!.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task SimulatorApi_StartSamePortTwice_ReturnsConflict()
+    {
+        await using var manager = new SimulatorManager(LoggerFactory);
+        await using var api = new SimulatorApiHost();
+        await api.StartAsync(manager, port: 0, logLevel: "None");
+
+        using var client = new HttpClient { BaseAddress = new Uri(api.BaseUrl) };
+        var port = GetFreeTcpPort();
+
+        var first = await client.PostAsJsonAsync("/api/simulators", new SimulatorConfig { Protocol = "mitsubishi", Tcp = port });
+        first.StatusCode.Should().Be(HttpStatusCode.Created);
+
+        // 同一ポートの再起動は 409。一覧に同一エンドポイントの重複行が出ない。
+        var second = await client.PostAsJsonAsync("/api/simulators", new SimulatorConfig { Protocol = "omron", Tcp = port });
+        second.StatusCode.Should().Be(HttpStatusCode.Conflict);
+
+        var body = await second.Content.ReadAsStringAsync();
+        body.Should().Contain("error");
+
+        var list = await client.GetFromJsonAsync<List<RunningSimulatorInfo>>("/api/simulators");
+        list!.Should().ContainSingle();
     }
 
     [Fact]

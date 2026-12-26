@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Card, Stat, StatusDot } from '../components/ui'
-import { ConfirmDialog, Modal } from '../components/Modal'
+import { ConfirmDialog } from '../components/Modal'
+import { SimulatorFormModal, type SimulatorFormValues } from '../components/SimulatorFormModal'
 import { useToast } from '../toast-context'
 import { useAppState, type SimulatorRow } from '../app-context'
 import { useI18n } from '../i18n/locale-context'
 import { api } from '../api/client'
 import { parseAddress } from '../api/address'
 import { formatUptime } from '../format'
-import type { ProtocolDto, StartSimulatorRequest } from '../api/types'
+import type { StartSimulatorRequest } from '../api/types'
 
 const WATCH_KEY = 'pls.watch'
 const SNAPSHOT_KEY = 'pls.snapshotPath'
@@ -35,125 +36,6 @@ function loadWatch(): string[] {
   }
 }
 
-function NewSimulatorModal({
-  protocols,
-  onClose,
-  onCreate,
-}: {
-  protocols: ProtocolDto[]
-  onClose: () => void
-  onCreate: (req: StartSimulatorRequest) => void
-}) {
-  const { t } = useI18n()
-  const available = protocols.filter((p) => p.simulatorAvailable)
-  const [protocol, setProtocol] = useState(available[0]?.id ?? 'mitsubishi')
-  const [series, setSeries] = useState<string[]>([])
-  const chosen = protocols.find((p) => p.id === protocol) ?? available[0]
-  const [seriesName, setSeriesName] = useState(chosen?.series[0] ?? '')
-  const [port, setPort] = useState(String(chosen?.defaultPort ?? 5000))
-  const [udp, setUdp] = useState(false)
-  const [scenario, setScenario] = useState('')
-  const [busy, setBusy] = useState(false)
-
-  useEffect(() => {
-    let cancelled = false
-    api
-      .series(protocol)
-      .then((rows) => {
-        if (cancelled) return
-        const names = rows.map((r) => r.name)
-        setSeries(names)
-        setSeriesName(names[0] ?? '')
-        if (rows[0]) setPort(String(rows[0].defaultPort))
-      })
-      .catch(() => {
-        if (!cancelled) setSeries([])
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [protocol])
-
-  const udpPort = (Number(port) || 0) + 100
-
-  const submit = () => {
-    setBusy(true)
-    onCreate({
-      protocol,
-      series: series.length > 0 ? seriesName : null,
-      tcp: Number(port) || null,
-      udp: udp ? udpPort : null,
-      scenario: scenario.trim() === '' ? null : scenario.trim(),
-    })
-  }
-
-  return (
-    <Modal
-      title={t('dash.new.title')}
-      onClose={onClose}
-      footer={
-        <>
-          <button className="btn btn-ghost" onClick={onClose}>
-            {t('common.cancel')}
-          </button>
-          <button className="btn btn-primary" onClick={submit} disabled={busy}>
-            {busy && <span className="spinner" aria-hidden="true" />}
-            {t('dash.new.launch')}
-          </button>
-        </>
-      }
-    >
-      <div className="grid grid-cols-2 gap-3">
-        <label className="text-xs text-slate-400">
-          {t('common.protocol')}
-          <select className="field mt-1 w-full" value={protocol} onChange={(e) => setProtocol(e.target.value)}>
-            {available.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.displayName}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="text-xs text-slate-400">
-          {t('common.series')}
-          <select className="field mt-1 w-full" value={seriesName} onChange={(e) => setSeriesName(e.target.value)}>
-            {series.length === 0 && <option value="">-</option>}
-            {series.map((s) => (
-              <option key={s} value={s}>
-                {s}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="text-xs text-slate-400">
-          {t('common.port')}
-          <input className="field mt-1 w-full font-mono" value={port} onChange={(e) => setPort(e.target.value)} />
-        </label>
-        <div className="flex items-end pb-1">
-          <label className="flex items-center gap-1.5 text-xs text-slate-400">
-            <input type="checkbox" checked={udp} onChange={(e) => setUdp(e.target.checked)} className="accent-cyan-500" />
-            UDP ({udpPort})
-          </label>
-        </div>
-        <label className="col-span-2 text-xs text-slate-400">
-          {t('dash.new.scenario')}
-          <input
-            className="field mt-1 w-full font-mono"
-            placeholder="examples/scenario-timer.json"
-            value={scenario}
-            onChange={(e) => setScenario(e.target.value)}
-          />
-        </label>
-      </div>
-      <p className="mt-3 text-[11px] leading-relaxed text-slate-500">
-        {t('dash.new.hintBefore')}
-        <code className="font-mono text-accent-400">--port --series --scenario</code>
-        {t('dash.new.hintAfter')}
-      </p>
-    </Modal>
-  )
-}
-
 export default function Dashboard() {
   const {
     sims,
@@ -168,6 +50,7 @@ export default function Dashboard() {
     startAll,
     stopAll,
     addSimulator,
+    updateRow,
     removeRow,
   } = useAppState()
   const toast = useToast()
@@ -181,6 +64,7 @@ export default function Dashboard() {
   const [intervalMs, setIntervalMs] = useState(String(settings?.refreshIntervalMs ?? 2000))
   const [target, setTarget] = useState('')
   const [showNew, setShowNew] = useState(false)
+  const [editTarget, setEditTarget] = useState<SimulatorRow | null>(null)
   const [confirmStopAll, setConfirmStopAll] = useState(false)
   const [scenarioPath, setScenarioPath] = useState('')
   const [snapshotPath, setSnapshotPath] = useState(() => localStorage.getItem(SNAPSHOT_KEY) ?? 'out/snapshot-{timestamp}.json')
@@ -264,6 +148,33 @@ export default function Dashboard() {
     setConfirmStopAll(false)
     toast.push(t('dash.toast.stopAll', { n }), 'warn')
   }
+
+  const onRemove = async (row: SimulatorRow) => {
+    try {
+      await removeRow(row.id)
+      toast.push(t('dash.toast.rowRemoved', { name: row.serverId ?? row.id }), 'info')
+    } catch (e) {
+      toast.push(t('dash.toast.stopFailed', { msg: msg(e) }), 'error')
+    }
+  }
+
+  const onSaveEdit = async (row: SimulatorRow, req: StartSimulatorRequest) => {
+    try {
+      await updateRow(row.id, req)
+      setEditTarget(null)
+      toast.push(t('dash.toast.rowUpdated', { name: row.serverId ?? row.id }), 'success')
+    } catch (e) {
+      toast.push(t('dash.toast.updateFailed', { msg: msg(e) }), 'error')
+    }
+  }
+
+  const formInitial = (row: SimulatorRow): SimulatorFormValues => ({
+    protocol: row.protocol,
+    series: row.series,
+    tcp: row.tcp,
+    udp: row.udp,
+    scenario: row.scenario,
+  })
 
   const onAddDevice = () => {
     const addr = newAddr.trim().toUpperCase()
@@ -388,10 +299,23 @@ export default function Dashboard() {
                         {s.running ? t('common.stop') : t('common.start')}
                       </button>
                       {!s.orphan && (
-                        <button className="btn btn-ghost ml-1" onClick={() => removeRow(s.id)} title={t('common.delete')}>
-                          ✕
+                        <button
+                          className="btn btn-ghost ml-1"
+                          onClick={() => setEditTarget(s)}
+                          title={t('dash.btn.edit')}
+                          aria-label={t('dash.btn.edit')}
+                        >
+                          ✎
                         </button>
                       )}
+                      <button
+                        className="btn btn-ghost ml-1"
+                        onClick={() => void onRemove(s)}
+                        title={t('common.delete')}
+                        aria-label={t('common.delete')}
+                      >
+                        ✕
+                      </button>
                     </td>
                   </tr>
                 ))}
@@ -602,10 +526,12 @@ export default function Dashboard() {
       </Card>
 
       {showNew && (
-        <NewSimulatorModal
+        <SimulatorFormModal
           protocols={protocols}
+          title={t('dash.new.title')}
+          submitLabel={t('dash.new.launch')}
           onClose={() => setShowNew(false)}
-          onCreate={(req) => {
+          onSubmit={(req) => {
             void addSimulator(req)
               .then((row) =>
                 toast.push(
@@ -616,6 +542,17 @@ export default function Dashboard() {
               .catch((e: unknown) => toast.push(t('dash.toast.startFailed', { msg: msg(e) }), 'error'))
             setShowNew(false)
           }}
+        />
+      )}
+
+      {editTarget && (
+        <SimulatorFormModal
+          protocols={protocols}
+          title={t('dash.edit.title')}
+          submitLabel={t('dash.edit.save')}
+          initial={formInitial(editTarget)}
+          onClose={() => setEditTarget(null)}
+          onSubmit={(req) => void onSaveEdit(editTarget, req)}
         />
       )}
 

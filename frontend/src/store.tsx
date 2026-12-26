@@ -68,10 +68,22 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
 
   const apiRef = useRef(new ApiClient(DEFAULT_API_BASE))
   const profilesRef = useRef(profiles)
+  const serverSimsRef = useRef(serverSims)
 
-  useEffect(() => {
-    profilesRef.current = profiles
-  }, [profiles])
+  // ref を state より先に同期する。effect 待ちだと、起動直後の連続操作が
+  // 「まだ起動していない」判定になり、同じエンドポイントへ多重起動する。
+  const setProfilesSync = useCallback((updater: (prev: SimProfile[]) => SimProfile[]) => {
+    const next = updater(profilesRef.current)
+    profilesRef.current = next
+    saveProfiles(next)
+    setProfiles(next)
+  }, [])
+
+  const setServerSimsSync = useCallback((updater: (prev: SimulatorDto[]) => SimulatorDto[]) => {
+    const next = updater(serverSimsRef.current)
+    serverSimsRef.current = next
+    setServerSims(next)
+  }, [])
 
   const pushStats = useCallback((s: RuntimeStatsDto) => {
     setStats(s)
@@ -89,13 +101,12 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   }, [])
 
   /** サーバー側 ID をプロファイルへ反映する。 */
-  const attachServerId = useCallback((profileId: string, serverId: string | null) => {
-    setProfiles((prev) => {
-      const next = prev.map((p) => (p.id === profileId ? { ...p, serverId } : p))
-      saveProfiles(next)
-      return next
-    })
-  }, [])
+  const attachServerId = useCallback(
+    (profileId: string, serverId: string | null) => {
+      setProfilesSync((prev) => prev.map((p) => (p.id === profileId ? { ...p, serverId } : p)))
+    },
+    [setProfilesSync],
+  )
 
   // --- 初期ロード -------------------------------------------------------
   useEffect(() => {
@@ -113,7 +124,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
         ])
         if (cancelled) return
         setProtocols(protos)
-        setServerSims(sims)
+        setServerSimsSync(() => sims)
         setStats(st)
         setLogs(logList)
         setSettings(cfg)
@@ -130,21 +141,21 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [setServerSimsSync])
 
   // --- SignalR ----------------------------------------------------------
   useEffect(() => {
     const live = new LiveConnection('/hubs/live', {
       onLog: (entry) => mergeLogs([entry]),
       onStats: pushStats,
-      onSimulators: (s) => setServerSims(s),
+      onSimulators: (s) => setServerSimsSync(() => s),
       onStatus: (c) => setLiveConnected(c),
     })
     void live.start()
     return () => {
       void live.stop()
     }
-  }, [mergeLogs, pushStats])
+  }, [mergeLogs, pushStats, setServerSimsSync])
 
   // --- 行の組み立て ------------------------------------------------------
   const sims = useMemo<SimulatorRow[]>(() => {
@@ -189,22 +200,42 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   }, [profiles, serverSims])
 
   // --- アクション --------------------------------------------------------
+  /** 起動中のプロファイル ID。連打による多重起動（＝同一エンドポイントの重複行）を防ぐ。 */
+  const startingRef = useRef(new Set<string>())
+
   const startRow = useCallback(
     async (id: string) => {
       const row = profilesRef.current.find((p) => p.id === id)
       if (!row) throw new ApiError(`プロファイルが見つかりません: ${id}`)
-      const created = await apiRef.current.startSimulator({
-        protocol: row.protocol,
-        series: row.series,
-        tcp: row.tcp,
-        udp: row.udp,
-        scenario: row.scenario,
-      })
-      attachServerId(id, created.id)
-      setServerSims((prev) => [...prev.filter((s) => s.id !== created.id), created])
-      setError(null)
+      if (startingRef.current.has(id)) return
+
+      const live = row.serverId ? serverSimsRef.current.find((s) => s.id === row.serverId) : undefined
+      if (live?.running) return
+
+      startingRef.current.add(id)
+      try {
+        // 停止だけして残ったインスタンスが紐づいている場合は先に片付ける。
+        // 放置すると新しい ID で再起動され、同一エンドポイントの行が並ぶ原因になる。
+        if (live) {
+          await apiRef.current.stopSimulator(live.id).catch(() => undefined)
+          setServerSimsSync((prev) => prev.filter((s) => s.id !== live.id))
+        }
+
+        const created = await apiRef.current.startSimulator({
+          protocol: row.protocol,
+          series: row.series,
+          tcp: row.tcp,
+          udp: row.udp,
+          scenario: row.scenario,
+        })
+        attachServerId(id, created.id)
+        setServerSimsSync((prev) => [...prev.filter((s) => s.id !== created.id), created])
+        setError(null)
+      } finally {
+        startingRef.current.delete(id)
+      }
     },
-    [attachServerId],
+    [attachServerId, setServerSimsSync],
   )
 
   const stopRow = useCallback(
@@ -213,15 +244,17 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       const serverId = row?.serverId ?? id
       await apiRef.current.stopSimulator(serverId)
       if (row) attachServerId(id, null)
-      setServerSims((prev) => prev.filter((s) => s.id !== serverId))
+      setServerSimsSync((prev) => prev.filter((s) => s.id !== serverId))
       setError(null)
     },
-    [attachServerId],
+    [attachServerId, setServerSimsSync],
   )
 
   const startAll = useCallback(async () => {
     let n = 0
-    for (const p of profilesRef.current.filter((x) => !x.serverId)) {
+    for (const p of profilesRef.current) {
+      const live = p.serverId ? serverSimsRef.current.find((s) => s.id === p.serverId) : undefined
+      if (live?.running) continue
       try {
         await startRow(p.id)
         n++
@@ -233,54 +266,107 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   }, [startRow])
 
   const stopAll = useCallback(async () => {
+    // プロファイルを持たないインスタンス（他クライアント / CLI 起動分）もまとめて停止する。
+    const targets = serverSimsRef.current.filter((s) => s.running)
     let n = 0
-    for (const p of profilesRef.current.filter((x) => x.serverId)) {
+    for (const s of targets) {
       try {
-        await stopRow(p.id)
+        await apiRef.current.stopSimulator(s.id)
+        setServerSimsSync((prev) => prev.filter((x) => x.id !== s.id))
         n++
       } catch (e) {
         setError(e instanceof ApiError ? e.message : String(e))
       }
     }
+    setProfilesSync((prev) => prev.map((p) => (p.serverId ? { ...p, serverId: null } : p)))
     return n
-  }, [stopRow])
+  }, [setProfilesSync, setServerSimsSync])
 
-  const addSimulator = useCallback(async (req: StartSimulatorRequest) => {
-    const created = await apiRef.current.startSimulator(req)
-    const profile: SimProfile = {
-      id: `p-${Date.now().toString(36)}`,
-      protocol: req.protocol,
-      series: req.series ?? null,
-      tcp: req.tcp ?? null,
-      udp: req.udp ?? null,
-      scenario: req.scenario ?? null,
-      serverId: created.id,
-    }
-    setProfiles((prev) => {
-      const next = [...prev, profile]
-      saveProfiles(next)
-      return next
-    })
-    setServerSims((prev) => [...prev.filter((s) => s.id !== created.id), created])
-    setError(null)
-    return {
-      ...profile,
-      running: created.running,
-      connections: created.connections,
-      uptimeSec: created.uptimeSec,
-      readOperations: created.readOperations,
-      writeOperations: created.writeOperations,
-      orphan: false,
-    }
-  }, [])
+  const addSimulator = useCallback(
+    async (req: StartSimulatorRequest) => {
+      const created = await apiRef.current.startSimulator(req)
+      const profile: SimProfile = {
+        id: `p-${Date.now().toString(36)}`,
+        protocol: req.protocol,
+        series: req.series ?? null,
+        tcp: req.tcp ?? null,
+        udp: req.udp ?? null,
+        scenario: req.scenario ?? null,
+        serverId: created.id,
+      }
+      setProfilesSync((prev) => [...prev, profile])
+      setServerSimsSync((prev) => [...prev.filter((s) => s.id !== created.id), created])
+      setError(null)
+      return {
+        ...profile,
+        running: created.running,
+        connections: created.connections,
+        uptimeSec: created.uptimeSec,
+        readOperations: created.readOperations,
+        writeOperations: created.writeOperations,
+        orphan: false,
+      }
+    },
+    [setProfilesSync, setServerSimsSync],
+  )
 
-  const removeRow = useCallback((id: string) => {
-    setProfiles((prev) => {
-      const next = prev.filter((p) => p.id !== id)
-      saveProfiles(next)
-      return next
-    })
-  }, [])
+  const removeRow = useCallback(
+    async (id: string) => {
+      const profile = profilesRef.current.find((p) => p.id === id)
+      // プロファイル行は紐づくインスタンス、外部起動行は行 ID がそのままインスタンス ID。
+      // どちらの場合もサーバー側を止めないと行が画面に居座り続ける。
+      const serverId = profile?.serverId ?? id
+      if (serverSimsRef.current.some((s) => s.id === serverId)) {
+        await apiRef.current.stopSimulator(serverId).catch(() => undefined)
+        setServerSimsSync((prev) => prev.filter((s) => s.id !== serverId))
+      }
+      if (profile) setProfilesSync((prev) => prev.filter((p) => p.id !== id))
+    },
+    [setProfilesSync, setServerSimsSync],
+  )
+
+  const updateRow = useCallback(
+    async (id: string, req: StartSimulatorRequest) => {
+      const profile = profilesRef.current.find((p) => p.id === id)
+      if (!profile) throw new ApiError(`プロファイルが見つかりません: ${id}`)
+      if (startingRef.current.has(id)) return
+      startingRef.current.add(id)
+
+      const next: SimProfile = {
+        ...profile,
+        protocol: req.protocol,
+        series: req.series ?? null,
+        tcp: req.tcp ?? null,
+        udp: req.udp ?? null,
+        scenario: req.scenario ?? null,
+      }
+
+      try {
+        const live = profile.serverId
+          ? serverSimsRef.current.find((s) => s.id === profile.serverId)
+          : undefined
+
+        // 停止中なら設定の保存だけ。起動中なら新しい設定でインスタンスを作り直す。
+        if (!live) {
+          setProfilesSync((prev) => prev.map((p) => (p.id === id ? next : p)))
+          setError(null)
+          return
+        }
+
+        await apiRef.current.stopSimulator(live.id).catch(() => undefined)
+        setServerSimsSync((prev) => prev.filter((s) => s.id !== live.id))
+        setProfilesSync((prev) => prev.map((p) => (p.id === id ? { ...next, serverId: null } : p)))
+
+        const created = await apiRef.current.startSimulator(req)
+        attachServerId(id, created.id)
+        setServerSimsSync((prev) => [...prev.filter((s) => s.id !== created.id), created])
+        setError(null)
+      } finally {
+        startingRef.current.delete(id)
+      }
+    },
+    [attachServerId, setProfilesSync, setServerSimsSync],
+  )
 
   const refreshLogs = useCallback(async () => {
     try {
@@ -312,13 +398,13 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   const refresh = useCallback(async () => {
     try {
       const [list, st] = await Promise.all([apiRef.current.listSimulators(), apiRef.current.stats()])
-      setServerSims(list)
+      setServerSimsSync(() => list)
       setStats(st)
       setError(null)
     } catch (e) {
       setError(e instanceof ApiError ? e.message : String(e))
     }
-  }, [])
+  }, [setServerSimsSync])
 
   const value = useMemo<AppState>(
     () => ({
@@ -338,6 +424,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       startAll,
       stopAll,
       addSimulator,
+      updateRow,
       removeRow,
       refreshLogs,
       clearLogs,
@@ -360,6 +447,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       startAll,
       stopAll,
       addSimulator,
+      updateRow,
       removeRow,
       refreshLogs,
       clearLogs,

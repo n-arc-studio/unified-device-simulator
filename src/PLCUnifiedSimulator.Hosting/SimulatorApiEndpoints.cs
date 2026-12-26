@@ -49,6 +49,10 @@ public static class SimulatorApiEndpoints
                 var info = await manager.StartAsync(config, cancellationToken);
                 return Results.Created($"/api/simulators/{info.Id}", info);
             }
+            catch (SimulatorEndpointInUseException ex)
+            {
+                return Results.Conflict(new { error = ex.Message });
+            }
             catch (ArgumentException ex)
             {
                 return Results.BadRequest(new { error = ex.Message });

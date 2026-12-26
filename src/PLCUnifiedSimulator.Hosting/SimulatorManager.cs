@@ -44,27 +44,112 @@ public sealed class SimulatorManager : IAsyncDisposable
     /// <param name="config">シミュレータ設定</param>
     /// <param name="cancellationToken">キャンセルトークン</param>
     /// <returns>起動したシミュレータの情報（ID を含む）</returns>
+    /// <exception cref="SimulatorEndpointInUseException">
+    /// 要求したポートが既に他のシミュレータへ割り当てられている場合、
+    /// もしくは他プロセスにバインドできず起動できなかった場合
+    /// </exception>
     public async Task<RunningSimulatorInfo> StartAsync(SimulatorConfig config, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(config);
 
+        EnsurePortsAvailable(config);
+
         var simulator = SimulatorFactory.Create(config, _loggerFactory);
-        await StartTransportAsync(simulator, config, cancellationToken);
-
-        var id = GenerateId(config.Protocol);
-        var entry = new RunningSimulator(id, config, simulator);
-        _running[id] = entry;
-
-        if (!string.IsNullOrWhiteSpace(config.Scenario))
+        var registered = false;
+        try
         {
-            ApplyScenarioTo(id, config.Scenario!);
+            await StartTransportAsync(simulator, config, cancellationToken).ConfigureAwait(false);
+
+            // PLCSimulatorBase はバインド失敗を例外にせずログのみで戻ってくるため、ここで稼働状態を
+            // 検証する。検証を省くと、一覧に「動かない行」が居座り同一エンドポイントの重複に見える。
+            if (!simulator.IsRunning)
+            {
+                throw new SimulatorEndpointInUseException(
+                    $"ポートをバインドできませんでした（他プロセスが使用中の可能性が高い）: {DescribeEndpoints(config)}");
+            }
+
+            var id = GenerateId(config.Protocol);
+            var entry = new RunningSimulator(id, config, simulator);
+            _running[id] = entry;
+            registered = true;
+
+            if (!string.IsNullOrWhiteSpace(config.Scenario))
+            {
+                ApplyScenarioTo(id, config.Scenario!);
+            }
+
+            _logger.LogInformation(
+                "シミュレータを開始しました: {Id} ({Protocol}) TCP={Tcp} UDP={Udp}",
+                id, config.Protocol, config.Tcp, config.Udp);
+
+            return entry.ToInfo();
+        }
+        finally
+        {
+            if (!registered)
+            {
+                await ReleaseAsync(simulator).ConfigureAwait(false);
+            }
+        }
+    }
+
+    /// <summary>
+    /// 起動済みシミュレータと同じ TCP / UDP ポートを要求していないか検証する。
+    /// 重複を許すと後から起動した側がバインドに失敗し、同一エンドポイントの行が一覧に並ぶ。
+    /// </summary>
+    private void EnsurePortsAvailable(SimulatorConfig config)
+    {
+        foreach (var existing in _running.Values)
+        {
+            var tcpConflict = config.Tcp is > 0 && existing.Config.Tcp == config.Tcp;
+            var udpConflict = config.Udp is > 0 && existing.Config.Udp == config.Udp;
+            if (!tcpConflict && !udpConflict)
+            {
+                continue;
+            }
+
+            throw new SimulatorEndpointInUseException(
+                $"ポートがシミュレータ {existing.Id}（{DescribeEndpoints(existing.Config)}）へ既に割り当てられています。先に停止してください。");
+        }
+    }
+
+    private static string DescribeEndpoints(SimulatorConfig config)
+    {
+        var parts = new List<string>(2);
+        if (config.Tcp.HasValue)
+        {
+            parts.Add($"TCP {config.Tcp.Value}");
         }
 
-        _logger.LogInformation(
-            "シミュレータを開始しました: {Id} ({Protocol}) TCP={Tcp} UDP={Udp}",
-            id, config.Protocol, config.Tcp, config.Udp);
+        if (config.Udp.HasValue)
+        {
+            parts.Add($"UDP {config.Udp.Value}");
+        }
 
-        return entry.ToInfo();
+        return parts.Count > 0 ? string.Join(" / ", parts) : "自動払い出し";
+    }
+
+    /// <summary>起動に失敗したシミュレータが確保したリソースを解放する。</summary>
+    private async Task ReleaseAsync(IPLCSimulator simulator)
+    {
+        try
+        {
+            await simulator.StopAsync().ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "起動に失敗したシミュレータの停止中にエラー");
+        }
+
+        switch (simulator)
+        {
+            case IAsyncDisposable asyncDisposable:
+                await asyncDisposable.DisposeAsync().ConfigureAwait(false);
+                break;
+            case IDisposable disposable:
+                disposable.Dispose();
+                break;
+        }
     }
 
     /// <summary>

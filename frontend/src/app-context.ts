@@ -49,7 +49,8 @@ export interface AppState {
   startAll: () => Promise<number>
   stopAll: () => Promise<number>
   addSimulator: (req: StartSimulatorRequest) => Promise<SimulatorRow>
-  removeRow: (id: string) => void
+  updateRow: (id: string, req: StartSimulatorRequest) => Promise<void>
+  removeRow: (id: string) => Promise<void>
 
   refreshLogs: () => Promise<void>
   clearLogs: () => Promise<number>

@@ -188,7 +188,7 @@ function SettingsForm({ settings }: { settings: UiSettingsDto }) {
         <Card title={t('settings.backend')}>
           <div className="space-y-3 text-sm">
             <label className="block text-xs text-slate-400">
-              REST API Base URL
+              {t('settings.backend.api')}
               <input
                 className="field mt-1 w-full font-mono text-slate-400"
                 value={form.restApiBaseUrl}
@@ -196,7 +196,7 @@ function SettingsForm({ settings }: { settings: UiSettingsDto }) {
               />
             </label>
             <label className="block text-xs text-slate-400">
-              SignalR Hub URL
+              {t('settings.backend.live')}
               <input
                 className="field mt-1 w-full font-mono text-slate-400"
                 value={form.hubUrl}

@@ -22,9 +22,14 @@ export function Modal({
       if (e.key === 'Escape') onClose()
     }
     document.addEventListener('keydown', onKey)
-    ref.current?.focus()
     return () => document.removeEventListener('keydown', onKey)
   }, [onClose])
+
+  // フォーカスは初回のみ。毎レンダーで実行すると、SignalR の更新で親が再描画されるたびに
+  // 開いている <select> のポップアップが閉じてしまい、選択肢を選べなくなる。
+  useEffect(() => {
+    ref.current?.focus()
+  }, [])
 
   return (
     <div
