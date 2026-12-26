@@ -1,11 +1,11 @@
-# PLC Unified Simulator
+# Unified Device Simulator
 
-[![CI](https://github.com/n-arc-studio/plc-unified-simulator/workflows/CI/badge.svg)](https://github.com/n-arc-studio/plc-unified-simulator/actions/workflows/ci.yml)
-[![codecov](https://codecov.io/gh/n-arc-studio/plc-unified-simulator/branch/master/graph/badge.svg)](https://codecov.io/gh/n-arc-studio/plc-unified-simulator)
+[![CI](https://github.com/n-arc-studio/unified-device-simulator/workflows/CI/badge.svg)](https://github.com/n-arc-studio/unified-device-simulator/actions/workflows/ci.yml)
+[![codecov](https://codecov.io/gh/n-arc-studio/unified-device-simulator/branch/master/graph/badge.svg)](https://codecov.io/gh/n-arc-studio/unified-device-simulator)
 [![.NET](https://img.shields.io/badge/.NET-8.0-512BD4?logo=dotnet)](https://dotnet.microsoft.com/download/dotnet/8.0)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
-C# で開発されたマルチプロトコル PLC シミュレータ。三菱 MC、オムロン FINS、Modbus TCP、キーエンス SLMP に対応し、OPC UA サーバとしても動作します。
+C# で開発されたマルチプロトコル産業デバイスシミュレータ。PLC（三菱 MC / オムロン FINS / キーエンス SLMP）に加え Modbus TCP と OPC UA サーバに対応し、PLC 以外の現場機器も模擬できます。
 
 ## 特徴
 
@@ -27,22 +27,22 @@ C# で開発されたマルチプロトコル PLC シミュレータ。三菱 MC
 ### 起動
 
 ```bash
-git clone https://github.com/n-arc-studio/plc-unified-simulator.git
-cd plc-unified-simulator
+git clone https://github.com/n-arc-studio/unified-device-simulator.git
+cd unified-device-simulator
 
 # コンソール版（インタラクティブ）
-dotnet run --project src/PLCUnifiedSimulator.Console
+dotnet run --project src/UnifiedDeviceSimulator.Console
 
 # Web GUI（SPA + REST API + SignalR を 1 ポートで配信）
 cd frontend
 npm install
-npm run build          # 成果物が src/PLCUnifiedSimulator.Web/wwwroot に取り込まれる
+npm run build          # 成果物が src/UnifiedDeviceSimulator.Web/wwwroot に取り込まれる
 cd ..
-dotnet run --project src/PLCUnifiedSimulator.Web
+dotnet run --project src/UnifiedDeviceSimulator.Web
 # → http://localhost:5080/
 
 # 開発モード（Vite :5173 から :5080 の API / SignalR にプロキシ）
-dotnet run --project src/PLCUnifiedSimulator.Web   # 1 つ目のターミナル
+dotnet run --project src/UnifiedDeviceSimulator.Web   # 1 つ目のターミナル
 cd frontend && npm run dev                          # 2 つ目のターミナル → http://localhost:5173/
 ```
 
@@ -50,32 +50,32 @@ cd frontend && npm run dev                          # 2 つ目のターミナル
 その他のオプション（`--port` / `--bind` / `--config` / `--settings` / `--log-level` / `--no-cli-bridge` / `--path-root` / `--allow-any-path`）と REST API 一覧は [docs/index.md](./docs/index.md) を参照してください。
 
 > v* タグからビルドされる Windows インストーラ（MSI）には Web GUI とコンソール版の両方が同梱され、
-> スタートメニューから「PLC Unified Simulator」（ブラウザ自動で起動）と
-> 「PLC Unified Simulator (Console)」を利用できます。
+> スタートメニューから「Unified Device Simulator」（ブラウザ自動で起動）と
+> 「Unified Device Simulator (Console)」を利用できます。
 
 ### シミュレータ起動（コマンドライン）
 
 ```bash
 # 三菱 MC（デフォルト: ポート 5000）
-dotnet run --project src/PLCUnifiedSimulator.Console -- mitsubishi
+dotnet run --project src/UnifiedDeviceSimulator.Console -- mitsubishi
 
 # オムロン FINS（デフォルト: ポート 9600）
-dotnet run --project src/PLCUnifiedSimulator.Console -- omron
+dotnet run --project src/UnifiedDeviceSimulator.Console -- omron
 
 # Modbus TCP（デフォルト: ポート 502）
-dotnet run --project src/PLCUnifiedSimulator.Console -- modbus
+dotnet run --project src/UnifiedDeviceSimulator.Console -- modbus
 
 # キーエンス SLMP（デフォルト: ポート 5001）
-dotnet run --project src/PLCUnifiedSimulator.Console -- keyence
+dotnet run --project src/UnifiedDeviceSimulator.Console -- keyence
 
 # ポート指定
-dotnet run --project src/PLCUnifiedSimulator.Console -- mitsubishi --port 5001
+dotnet run --project src/UnifiedDeviceSimulator.Console -- mitsubishi --port 5001
 ```
 
 ### ヘッドレス運用（設定ファイル + REST API）
 
 ```bash
-dotnet run --project src/PLCUnifiedSimulator.Console -- --config examples/simulator.json
+dotnet run --project src/UnifiedDeviceSimulator.Console -- --config examples/simulator.json
 ```
 
 `examples/simulator.json`:
@@ -110,8 +110,8 @@ curl http://localhost:8080/api/devices/mitsubishi-0/D/0
 ### Docker
 
 ```bash
-docker build -t plc-unified-simulator .
-docker run -p 4840:4840 plc-unified-simulator
+docker build -t unified-device-simulator .
+docker run -p 4840:4840 unified-device-simulator
 ```
 
 OPC UA 標準ポート 4840 でシミュレータの全デバイスが公開されます。環境変数 `OPCUA_PORT` / `OPCUA_PKI_ROOT` で設定変更可能です。
@@ -121,31 +121,31 @@ OPC UA 標準ポート 4840 でシミュレータの全デバイスが公開さ�
 ### NuGet
 
 ```bash
-dotnet add package PLCUnifiedSimulator.Core
-dotnet add package PLCUnifiedSimulator.Protocols.Mitsubishi
-dotnet add package PLCUnifiedSimulator.Protocols.Omron
-dotnet add package PLCUnifiedSimulator.Simulators
+dotnet add package UnifiedDeviceSimulator.Core
+dotnet add package UnifiedDeviceSimulator.Protocols.Mitsubishi
+dotnet add package UnifiedDeviceSimulator.Protocols.Omron
+dotnet add package UnifiedDeviceSimulator.Simulators
 ```
 
 ### コード例
 
 ```csharp
-using PLCUnifiedSimulator.Protocols.Mitsubishi;
-using PLCUnifiedSimulator.Simulators;
+using UnifiedDeviceSimulator.Protocols.Mitsubishi;
+using UnifiedDeviceSimulator.Simulators;
 
 // シミュレータ起動
 var simulator = new MitsubishiMCSimulator();
-simulator.SetDeviceValue(new PLCAddress("D", 0, 1), BitConverter.GetBytes((short)1234));
+simulator.SetDeviceValue(new DeviceAddress("D", 0, 1), BitConverter.GetBytes((short)1234));
 await simulator.StartAsync(5000);
 
 // クライアント接続
 var client = new MitsubishiMCProtocol();
 await client.ConnectAsync("127.0.0.1", 5000);
 
-var data = await client.ReadAsync(new PLCAddress("D", 0, 1));
+var data = await client.ReadAsync(new DeviceAddress("D", 0, 1));
 Console.WriteLine($"D0 = {data.GetValue<short>()}");  // 1234
 
-await client.WriteAsync(new PLCAddress("D", 1, 1), BitConverter.GetBytes((short)5678));
+await client.WriteAsync(new DeviceAddress("D", 1, 1), BitConverter.GetBytes((short)5678));
 await client.DisconnectAsync();
 ```
 
@@ -166,22 +166,22 @@ await client.DisconnectAsync();
 ```
 .
 ├── src/
-│   ├── PLCUnifiedSimulator.Core/              # 共通インターフェース / データモデル
-│   ├── PLCUnifiedSimulator.Protocols.Mitsubishi/
-│   ├── PLCUnifiedSimulator.Protocols.Omron/
-│   ├── PLCUnifiedSimulator.Protocols.Modbus/
-│   ├── PLCUnifiedSimulator.Protocols.Keyence/
-│   ├── PLCUnifiedSimulator.Simulators/        # シミュレータ実装
-│   ├── PLCUnifiedSimulator.Hosting/           # ヘッドレス運用基盤（設定 + REST API）
-│   ├── PLCUnifiedSimulator.OpcUa/             # OPC UA サーバ
-│   ├── PLCUnifiedSimulator.OpcUaServer/       # OPC UA 起動ホスト（Docker 用）
-│   └── PLCUnifiedSimulator.Console/           # コンソールアプリ
+│   ├── UnifiedDeviceSimulator.Core/              # 共通インターフェース / データモデル
+│   ├── UnifiedDeviceSimulator.Protocols.Mitsubishi/
+│   ├── UnifiedDeviceSimulator.Protocols.Omron/
+│   ├── UnifiedDeviceSimulator.Protocols.Modbus/
+│   ├── UnifiedDeviceSimulator.Protocols.Keyence/
+│   ├── UnifiedDeviceSimulator.Simulators/        # シミュレータ実装
+│   ├── UnifiedDeviceSimulator.Hosting/           # ヘッドレス運用基盤（設定 + REST API）
+│   ├── UnifiedDeviceSimulator.OpcUa/             # OPC UA サーバ
+│   ├── UnifiedDeviceSimulator.OpcUaServer/       # OPC UA 起動ホスト（Docker 用）
+│   └── UnifiedDeviceSimulator.Console/           # コンソールアプリ
 ├── tests/
-│   └── PLCUnifiedSimulator.Tests/             # 単体・統合テスト
+│   └── UnifiedDeviceSimulator.Tests/             # 単体・統合テスト
 ├── frontend/                                  # React フロントエンド（Web GUI）
 ├── examples/                                  # 設定ファイル例
 ├── docs/                                      # DocFX ドキュメント
-└── PLCUnifiedSimulator.sln
+└── UnifiedDeviceSimulator.sln
 ```
 
 ## テスト
@@ -196,8 +196,8 @@ dotnet test --collect:"XPlat Code Coverage"
 
 ## ドキュメント
 
-- [API リファレンス](https://n-arc-studio.github.io/plc-unified-simulator/)
-- [リリース一覧](https://github.com/n-arc-studio/plc-unified-simulator/releases)
+- [API リファレンス](https://n-arc-studio.github.io/unified-device-simulator/)
+- [リリース一覧](https://github.com/n-arc-studio/unified-device-simulator/releases)
 
 ## 対応プロトコル
 

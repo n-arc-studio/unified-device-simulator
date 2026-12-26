@@ -10,7 +10,7 @@ Brief description of changes made in this pull request.
 - [ ] Code refactoring
 - [ ] Test improvements
 
-## PLC Protocol/Series Affected
+## Protocol / Series Affected
 - [ ] Mitsubishi MC Protocol
   - [ ] Q/L/iQ-R Series
   - [ ] FX5U Series  
@@ -18,6 +18,9 @@ Brief description of changes made in this pull request.
   - [ ] A Series
   - [ ] FX Series
 - [ ] Omron FINS Protocol
+- [ ] Keyence SLMP Protocol
+- [ ] Modbus TCP
+- [ ] OPC UA Server
 - [ ] Core Infrastructure
 - [ ] Testing Framework
 

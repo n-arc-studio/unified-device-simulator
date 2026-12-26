@@ -1,4 +1,4 @@
-# PLC Unified Simulator CI/CD
+# Unified Device Simulator CI/CD
 #
 #   push / PR  : ビルド + 自動テスト（カバレッジ）+ フォーマット検査
 #   master push: 上記に加えて DocFX ドキュメントを GitHub Pages へ公開
@@ -47,14 +47,14 @@ jobs:
           dotnet-version: ${{ env.DOTNET_VERSION }}
 
       - name: Restore
-        run: dotnet restore PLCUnifiedSimulator.sln --locked-mode
+        run: dotnet restore UnifiedDeviceSimulator.sln --locked-mode
 
       - name: Build
-        run: dotnet build PLCUnifiedSimulator.sln --no-restore --configuration Release
+        run: dotnet build UnifiedDeviceSimulator.sln --no-restore --configuration Release
 
       - name: Test
         run: >
-          dotnet test PLCUnifiedSimulator.sln --no-build --configuration Release
+          dotnet test UnifiedDeviceSimulator.sln --no-build --configuration Release
           --collect:"XPlat Code Coverage"
           --settings CodeCoverage.runsettings
           --results-directory ./coverage
@@ -86,12 +86,12 @@ jobs:
           dotnet-version: ${{ env.DOTNET_VERSION }}
 
       - name: Restore
-        run: dotnet restore PLCUnifiedSimulator.sln --locked-mode
+        run: dotnet restore UnifiedDeviceSimulator.sln --locked-mode
 
       - name: Check formatting
         # 失敗したらローカルで整形してから再 push:
-        #   dotnet format PLCUnifiedSimulator.sln
-        run: dotnet format PLCUnifiedSimulator.sln --verify-no-changes --no-restore
+        #   dotnet format UnifiedDeviceSimulator.sln
+        run: dotnet format UnifiedDeviceSimulator.sln --verify-no-changes --no-restore
 
   # ────────────────────────────────────────────────────────
   # フロントエンド（React / Vite）
@@ -158,8 +158,8 @@ jobs:
 
       - name: Restore & Build
         run: |
-          dotnet restore PLCUnifiedSimulator.sln --locked-mode
-          dotnet build PLCUnifiedSimulator.sln --no-restore --configuration Release
+          dotnet restore UnifiedDeviceSimulator.sln --locked-mode
+          dotnet build UnifiedDeviceSimulator.sln --no-restore --configuration Release
 
       - name: Generate documentation
         run: |
@@ -222,11 +222,11 @@ jobs:
 
       - name: Publish Console (self-contained)
         run: |
-          dotnet publish src/PLCUnifiedSimulator.Console/PLCUnifiedSimulator.Console.csproj -c Release -r ${{ matrix.rid }} --self-contained true -o publish/app
+          dotnet publish src/UnifiedDeviceSimulator.Console/UnifiedDeviceSimulator.Console.csproj -c Release -r ${{ matrix.rid }} --self-contained true -o publish/app
 
       - name: Publish Web host (self-contained, SPA 込み)
         run: |
-          dotnet publish src/PLCUnifiedSimulator.Web/PLCUnifiedSimulator.Web.csproj -c Release -r ${{ matrix.rid }} --self-contained true -o publish/app
+          dotnet publish src/UnifiedDeviceSimulator.Web/UnifiedDeviceSimulator.Web.csproj -c Release -r ${{ matrix.rid }} --self-contained true -o publish/app
 
       - name: Build MSI
         if: matrix.rid == 'win-x64'
@@ -238,14 +238,14 @@ jobs:
             -arch x64 \
             -d Version="${VERSION#v}" \
             -bindpath publish="$GITHUB_WORKSPACE/publish" \
-            -o "release/plc-unified-simulator-${VERSION}-win-x64.msi"
+            -o "release/unified-device-simulator-${VERSION}-win-x64.msi"
 
       - name: Create archive
         if: matrix.rid != 'win-x64'
         shell: bash
         run: |
           mkdir -p release
-          tar -czf "release/plc-unified-simulator-${VERSION}-${{ matrix.rid }}.tar.gz" -C publish app
+          tar -czf "release/unified-device-simulator-${VERSION}-${{ matrix.rid }}.tar.gz" -C publish app
 
       - name: Upload artifact
         uses: actions/upload-artifact@v7
@@ -333,7 +333,7 @@ jobs:
           dotnet-version: ${{ env.DOTNET_VERSION }}
 
       - name: Pack libraries
-        run: dotnet pack PLCUnifiedSimulator.sln --configuration Release --output ./nuget -p:Version="${VERSION#v}"
+        run: dotnet pack UnifiedDeviceSimulator.sln --configuration Release --output ./nuget -p:Version="${VERSION#v}"
 
       - name: Upload nupkg artifact
         uses: actions/upload-artifact@v7

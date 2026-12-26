@@ -4,8 +4,8 @@ apiRules:
     uidRegex: ^System\.|^Microsoft\.|^Newtonsoft\.|^Xunit\.|^FluentAssertions\.
     type: Type
 - exclude:
-    uidRegex: ^PLCUnifiedSimulator\.Tests\.
+    uidRegex: ^UnifiedDeviceSimulator\.Tests\.
     type: Namespace
 - include:
-    uidRegex: ^PLCUnifiedSimulator\.
+    uidRegex: ^UnifiedDeviceSimulator\.
     type: Namespace

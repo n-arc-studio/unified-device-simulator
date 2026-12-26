@@ -68,7 +68,7 @@ export default function Cli() {
     return a
   }, [address, cmd, format, host, json, port, protocol, series, udp, value])
 
-  const commandLine = useMemo(() => ['PLCUnifiedSimulator.Console', cmd, ...args].join(' '), [args, cmd])
+  const commandLine = useMemo(() => ['UnifiedDeviceSimulator.Console', cmd, ...args].join(' '), [args, cmd])
 
   const run = async () => {
     setRunning(true)
@@ -248,7 +248,7 @@ export default function Cli() {
 
         <Card title={t('cli.headless.title')}>
           <p className="mb-2 text-xs text-slate-500">
-            <code className="font-mono text-accent-400">PLCUnifiedSimulator.Web --config simulator.json</code>
+            <code className="font-mono text-accent-400">UnifiedDeviceSimulator.Web --config simulator.json</code>
             {t('cli.headless.descAfter')}
           </p>
           <pre className="scroll-thin max-h-56 overflow-auto rounded-md bg-ink-950 p-3 font-mono text-[11px] leading-relaxed text-slate-300">

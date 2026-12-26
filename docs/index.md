@@ -1,49 +1,49 @@
-# PLC Unified Simulator API Reference
+# Unified Device Simulator API Reference
 
-PLC Unified Simulatorは、C#で開発されたPLCシミュレータで、三菱Q・iQシリーズ（MCプロトコル）とオムロンFINS（FINSプロトコル）に対応した統合シミュレーション環境を提供します。
+Unified Device Simulator は、C# で開発されたマルチプロトコル産業デバイスシミュレータです。三菱 Q・iQ シリーズ（MC プロトコル）、オムロン FINS、キーエンス KV SLMP、Modbus TCP に対応し、OPC UA サーバとしても動作します。PLC に限らず Modbus 機器なども模擬できる統合シミュレーション環境を提供します。
 
 ## 主要コンポーネント
 
-### Core Library (`PLCUnifiedSimulator.Core`)
-PLC通信の基礎となるコアライブラリです。
+### Core Library (`UnifiedDeviceSimulator.Core`)
+デバイス通信の基礎となるコアライブラリです。
 
-- [`PLCAddress`](xref:PLCUnifiedSimulator.Core.PLCAddress) - PLCデバイスのアドレス表現
-- [`PLCData`](xref:PLCUnifiedSimulator.Core.PLCData) - PLCデータの格納と変換
-- [`IPLCProtocol`](xref:PLCUnifiedSimulator.Core.IPLCProtocol) - PLCプロトコルのインターフェース
+- [`DeviceAddress`](xref:UnifiedDeviceSimulator.Core.DeviceAddress) - デバイスアドレスの表現
+- [`DeviceData`](xref:UnifiedDeviceSimulator.Core.DeviceData) - デバイスデータの格納と変換
+- [`IDeviceProtocol`](xref:UnifiedDeviceSimulator.Core.IDeviceProtocol) - デバイスプロトコルのインターフェース
 
-### Mitsubishi Protocol (`PLCUnifiedSimulator.Protocols.Mitsubishi`)
+### Mitsubishi Protocol (`UnifiedDeviceSimulator.Protocols.Mitsubishi`)
 三菱PLCとの通信を実装したプロトコルライブラリです。
 
-- [`MitsubishiMCProtocol`](xref:PLCUnifiedSimulator.Protocols.Mitsubishi.MitsubishiMCProtocol) - MCプロトコル実装
-- [`MitsubishiPLCSeries`](xref:PLCUnifiedSimulator.Protocols.Mitsubishi.MitsubishiPLCSeries) - サポート機種定義
+- [`MitsubishiMCProtocol`](xref:UnifiedDeviceSimulator.Protocols.Mitsubishi.MitsubishiMCProtocol) - MCプロトコル実装
+- [`MitsubishiPLCSeries`](xref:UnifiedDeviceSimulator.Protocols.Mitsubishi.MitsubishiPLCSeries) - サポート機種定義
 
-### Omron Protocol (`PLCUnifiedSimulator.Protocols.Omron`)
+### Omron Protocol (`UnifiedDeviceSimulator.Protocols.Omron`)
 オムロンPLCとの通信を実装したプロトコルライブラリです。
 
-- [`OmronFINSProtocol`](xref:PLCUnifiedSimulator.Protocols.Omron.OmronFINSProtocol) - FINSプロトコル実装
+- [`OmronFINSProtocol`](xref:UnifiedDeviceSimulator.Protocols.Omron.OmronFINSProtocol) - FINSプロトコル実装
 
-### Simulators (`PLCUnifiedSimulator.Simulators`)
-PLCシミュレータの実装です。
+### Simulators (`UnifiedDeviceSimulator.Simulators`)
+デバイスシミュレータの実装です。
 
-- [`PLCSimulatorBase`](xref:PLCUnifiedSimulator.Simulators.PLCSimulatorBase) - シミュレータ基底クラス
-- [`MitsubishiMCSimulator`](xref:PLCUnifiedSimulator.Simulators.MitsubishiMCSimulator) - 三菱MCプロトコルシミュレータ
-- [`OmronFINSSimulator`](xref:PLCUnifiedSimulator.Simulators.OmronFINSSimulator) - オムロンFINSプロトコルシミュレータ
+- [`DeviceSimulatorBase`](xref:UnifiedDeviceSimulator.Simulators.DeviceSimulatorBase) - シミュレータ基底クラス
+- [`MitsubishiMCSimulator`](xref:UnifiedDeviceSimulator.Simulators.MitsubishiMCSimulator) - 三菱MCプロトコルシミュレータ
+- [`OmronFINSSimulator`](xref:UnifiedDeviceSimulator.Simulators.OmronFINSSimulator) - オムロンFINSプロトコルシミュレータ
 
-### Hosting (`PLCUnifiedSimulator.Hosting`)
+### Hosting (`UnifiedDeviceSimulator.Hosting`)
 GUI・CLI・HTTP の共通基盤です。
 
-- [`SimulatorManager`](xref:PLCUnifiedSimulator.Hosting.SimulatorManager) - 複数シミュレータの起動 / 停止 / 状態管理
-- [`SimulatorApiEndpoints`](xref:PLCUnifiedSimulator.Hosting.SimulatorApiEndpoints) - REST API（`/api/*`）のマッピング
-- [`InMemoryLogSink`](xref:PLCUnifiedSimulator.Hosting.InMemoryLogSink) - ログのリングバッファ（`/api/logs` のバックエンド）
-- [`AppSettingsStore`](xref:PLCUnifiedSimulator.Hosting.AppSettingsStore) - UI 設定の永続化
+- [`SimulatorManager`](xref:UnifiedDeviceSimulator.Hosting.SimulatorManager) - 複数シミュレータの起動 / 停止 / 状態管理
+- [`SimulatorApiEndpoints`](xref:UnifiedDeviceSimulator.Hosting.SimulatorApiEndpoints) - REST API（`/api/*`）のマッピング
+- [`InMemoryLogSink`](xref:UnifiedDeviceSimulator.Hosting.InMemoryLogSink) - ログのリングバッファ（`/api/logs` のバックエンド）
+- [`AppSettingsStore`](xref:UnifiedDeviceSimulator.Hosting.AppSettingsStore) - UI 設定の永続化
 
-### Web ホスト (`PLCUnifiedSimulator.Web`)
+### Web ホスト (`UnifiedDeviceSimulator.Web`)
 React SPA・REST API・SignalR を **1 つのポート** で配信するホストです。
 `frontend/` を `npm run build` すると、ビルド時に `frontend/dist` が `wwwroot` へ取り込まれます。
 
 ```bash
 npm run build --prefix frontend
-dotnet run --project src/PLCUnifiedSimulator.Web
+dotnet run --project src/UnifiedDeviceSimulator.Web
 # → http://localhost:5080
 ```
 
@@ -52,7 +52,7 @@ dotnet run --project src/PLCUnifiedSimulator.Web
 | `--port <n>` | 待ち受けポート（既定 `5080`） |
 | `--bind <addr>` | バインドアドレス（既定 `localhost`。LAN 公開時はファイアウォールに注意） |
 | `--config <path>` | 起動時に読み込むシミュレータ設定 JSON |
-| `--settings <path>` | UI 設定の保存先（既定 `%LOCALAPPDATA%/PLCUnifiedSimulator/ui-settings.json`） |
+| `--settings <path>` | UI 設定の保存先（既定 `~/.unified-device-simulator/settings.json`） |
 | `--log-level <lvl>` | `Trace` / `Debug` / `Information` / `Warning` / `Error` |
 | `--no-cli-bridge` | `POST /api/cli` を無効化 |
 | `--path-root <dir>` | スナップショット / シナリオの書き込みを許可するルート（既定は起動時のカレントディレクトリ） |
@@ -98,9 +98,9 @@ SPA のライブストリームは接続が切れると REST のポーリング�
 ### 基本的な使用例
 
 ```csharp
-using PLCUnifiedSimulator.Core;
-using PLCUnifiedSimulator.Protocols.Mitsubishi;
-using PLCUnifiedSimulator.Simulators;
+using UnifiedDeviceSimulator.Core;
+using UnifiedDeviceSimulator.Protocols.Mitsubishi;
+using UnifiedDeviceSimulator.Simulators;
 
 // シミュレータの作成
 var simulator = new MitsubishiMCSimulator();
@@ -111,7 +111,7 @@ var protocol = new MitsubishiMCProtocol();
 await protocol.ConnectAsync("127.0.0.1", 5000);
 
 // データの読み書き
-var address = new PLCAddress("D", 100, 1);
+var address = new DeviceAddress("D", 100, 1);
 await protocol.WriteAsync(address, BitConverter.GetBytes((short)1234));
 var data = await protocol.ReadAsync(address);
 
@@ -137,4 +137,4 @@ await simulator.StopAsync();
 ## 関連リンク
 
 - [プロジェクト概要](../README.md)
-- [GitHubリポジトリ](https://github.com/n-arc-studio/plc-unified-simulator)
+- [GitHubリポジトリ](https://github.com/n-arc-studio/unified-device-simulator)

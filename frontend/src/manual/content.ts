@@ -31,8 +31,8 @@ export const manualSections: ManualSection[] = [
       {
         kind: 'p',
         text: L(
-          'PLC Unified Simulator は、実機なしで PLC 通信を検証するための統合シミュレータです。三菱 Q / iQ シリーズ（MC プロトコル）とオムロン CS / CJ / CP / NJ / NX シリーズ（FINS プロトコル）を同一のアプリから起動・操作できます。',
-          'PLC Unified Simulator lets you validate PLC communication without real hardware. It runs Mitsubishi Q / iQ series (MC protocol) and Omron CS / CJ / CP / NJ / NX series (FINS protocol) simulators from a single application.',
+          'Unified Device Simulator は、実機なしで PLC 通信を検証するための統合シミュレータです。三菱 Q / iQ シリーズ（MC プロトコル）とオムロン CS / CJ / CP / NJ / NX シリーズ（FINS プロトコル）を同一のアプリから起動・操作できます。',
+          'Unified Device Simulator lets you validate PLC communication without real hardware. It runs Mitsubishi Q / iQ series (MC protocol) and Omron CS / CJ / CP / NJ / NX series (FINS protocol) simulators from a single application.',
         ),
       },
       {
@@ -87,13 +87,13 @@ export const manualSections: ManualSection[] = [
         kind: 'code',
         text: [
           '# 三菱 MC シミュレータ（既定ポート 5000）',
-          'dotnet run --project src/PLCUnifiedSimulator.Console -- mitsubishi',
+          'dotnet run --project src/UnifiedDeviceSimulator.Console -- mitsubishi',
           '',
           '# ポートとシリーズを指定',
-          'dotnet run --project src/PLCUnifiedSimulator.Console -- mitsubishi --series FX5U_CPU_Binary --port 5002',
+          'dotnet run --project src/UnifiedDeviceSimulator.Console -- mitsubishi --series FX5U_CPU_Binary --port 5002',
           '',
           '# オムロン FINS シミュレータ（既定ポート 9600）',
-          'dotnet run --project src/PLCUnifiedSimulator.Console -- omron --port 9601',
+          'dotnet run --project src/UnifiedDeviceSimulator.Console -- omron --port 9601',
         ].join('\n'),
       },
       {
@@ -102,7 +102,7 @@ export const manualSections: ManualSection[] = [
       },
       {
         kind: 'code',
-        text: 'dotnet run --project src/PLCUnifiedSimulator.Console -- mitsubishi --snapshot-out out/snapshot-{timestamp}.json',
+        text: 'dotnet run --project src/UnifiedDeviceSimulator.Console -- mitsubishi --snapshot-out out/snapshot-{timestamp}.json',
       },
       {
         kind: 'h3',
@@ -117,7 +117,7 @@ export const manualSections: ManualSection[] = [
       },
       {
         kind: 'code',
-        text: 'dotnet run --project src/PLCUnifiedSimulator.Web',
+        text: 'dotnet run --project src/UnifiedDeviceSimulator.Web',
       },
       {
         kind: 'note',
@@ -286,23 +286,23 @@ export const manualSections: ManualSection[] = [
         head: [L('コード', 'Code'), L('意味', 'Meaning')],
         rows: [
           ['0', L('成功', 'Success')],
-          ['1', L('失敗（到達不可 / PLCエラー）', 'Failure (unreachable / PLC error)')],
+          ['1', L('失敗（到達不可 / デバイスエラー）', 'Failure (unreachable / device error)')],
           ['2', L('エラー（引数不正）', 'Error (invalid arguments)')],
         ],
       },
       {
         kind: 'code',
         text: [
-          'PLCUnifiedSimulator.Console mitsubishi --port 5001',
-          'PLCUnifiedSimulator.Console mitsubishi --series FX5U_CPU_Binary --port 5002',
-          'PLCUnifiedSimulator.Console omron --port 9601',
-          'PLCUnifiedSimulator.Console mitsubishi --scenario examples/scenario-timer.json',
+          'UnifiedDeviceSimulator.Console mitsubishi --port 5001',
+          'UnifiedDeviceSimulator.Console mitsubishi --series FX5U_CPU_Binary --port 5002',
+          'UnifiedDeviceSimulator.Console omron --port 9601',
+          'UnifiedDeviceSimulator.Console mitsubishi --scenario examples/scenario-timer.json',
           '',
           '# 起動中のシミュレータに対するクライアントコマンド',
-          'PLCUnifiedSimulator.Console write --protocol mitsubishi --address D100 --value 1234',
-          'PLCUnifiedSimulator.Console read  --protocol mitsubishi --address D100 --json',
-          'PLCUnifiedSimulator.Console list-devices --protocol mitsubishi --series QJ71E71_Binary_Station1',
-          'PLCUnifiedSimulator.Console status --protocol omron --port 9600',
+          'UnifiedDeviceSimulator.Console write --protocol mitsubishi --address D100 --value 1234',
+          'UnifiedDeviceSimulator.Console read  --protocol mitsubishi --address D100 --json',
+          'UnifiedDeviceSimulator.Console list-devices --protocol mitsubishi --series QJ71E71_Binary_Station1',
+          'UnifiedDeviceSimulator.Console status --protocol omron --port 9600',
         ].join('\n'),
       },
       {

@@ -1,6 +1,6 @@
 /**
- * バックエンド（PLCUnifiedSimulator.Web / Hosting）が返す DTO の型定義。
- * src/PLCUnifiedSimulator.Hosting/Models.cs・DeviceCatalog.cs・InMemoryLogSink.cs・
+ * バックエンド（UnifiedDeviceSimulator.Web / Hosting）が返す DTO の型定義。
+ * src/UnifiedDeviceSimulator.Hosting/Models.cs・DeviceCatalog.cs・InMemoryLogSink.cs・
  * AppSettingsStore.cs・CliApiEndpoints.cs と 1:1 で対応させる。
  */
 

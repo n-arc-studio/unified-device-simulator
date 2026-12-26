@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+
+    <!-- 共通メタデータは Directory.Build.props (#31)。 -->
+    <PackageId>UnifiedDeviceSimulator.Protocols.Mitsubishi</PackageId>
+    <Description>Mitsubishi MC Protocol (Q / iQ-R / iQ-F series) client implementation for Unified Device Simulator</Description>
+    <PackageTags>PLC;Mitsubishi;MC;QSeries;iQ;Protocol</PackageTags>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\UnifiedDeviceSimulator.Core\UnifiedDeviceSimulator.Core.csproj" />
+  </ItemGroup>
+
+</Project>

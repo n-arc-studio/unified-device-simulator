@@ -53,7 +53,7 @@ function Shell() {
             ☰
           </button>
           <div className="flex h-8 w-8 items-center justify-center rounded-md bg-accent-600 font-mono text-sm font-bold text-ink-950">
-            PLC
+            UDS
           </div>
           <div>
             <div className="text-sm font-bold tracking-wide text-slate-100">{t('app.title')}</div>

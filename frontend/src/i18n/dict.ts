@@ -7,7 +7,7 @@ import type { Locale } from './locale-context'
  */
 export const ja = {
   // ---- アプリ共通 ----
-  'app.title': 'PLC Unified Simulator',
+  'app.title': 'Unified Device Simulator',
   'app.subtitle': 'Mitsubishi · Omron · Keyence · Modbus · OPC UA',
   'app.version': 'v2.0.0',
   'app.statusOnline': '● システム稼働中',
@@ -237,7 +237,7 @@ export const ja = {
   'cli.col.code': 'コード',
   'cli.col.meaning': '意味',
   'cli.exit.0': '成功',
-  'cli.exit.1': '失敗（到達不可 / PLCエラー）',
+  'cli.exit.1': '失敗（到達不可 / デバイスエラー）',
   'cli.exit.2': 'エラー（引数不正）',
   'cli.headless.title': 'ヘッドレス設定 (simulator.json)',
   'cli.headless.descAfter': ' で複数シミュレータと REST API をヘッドレス起動します。',
@@ -291,7 +291,7 @@ export const ja = {
   // ---- マニュアル ----
   'manual.nav': 'マニュアル',
   'manual.title': '取扱説明書',
-  'manual.subtitle': 'PLC Unified Simulator 操作ガイド',
+  'manual.subtitle': 'Unified Device Simulator 操作ガイド',
   'manual.toc': '目次',
   'manual.searchPh': '説明書内を検索',
   'manual.searchAria': '説明書を検索',
@@ -307,7 +307,7 @@ export type TKey = keyof typeof ja
 
 export const en: Record<TKey, string> = {
   // ---- アプリ共通 ----
-  'app.title': 'PLC Unified Simulator',
+  'app.title': 'Unified Device Simulator',
   'app.subtitle': 'Mitsubishi · Omron · Keyence · Modbus · OPC UA',
   'app.version': 'v2.0.0',
 
@@ -538,7 +538,7 @@ export const en: Record<TKey, string> = {
   'cli.col.code': 'Code',
   'cli.col.meaning': 'Meaning',
   'cli.exit.0': 'Success',
-  'cli.exit.1': 'Failure (unreachable / PLC error)',
+  'cli.exit.1': 'Failure (unreachable / device error)',
   'cli.exit.2': 'Error (invalid arguments)',
   'cli.headless.title': 'Headless Config (simulator.json)',
   'cli.headless.descAfter': ' to start multiple simulators and the REST API headlessly.',
@@ -592,7 +592,7 @@ export const en: Record<TKey, string> = {
   // ---- マニュアル ----
   'manual.nav': 'Manual',
   'manual.title': 'User Manual',
-  'manual.subtitle': 'PLC Unified Simulator operation guide',
+  'manual.subtitle': 'Unified Device Simulator operation guide',
   'manual.toc': 'Contents',
   'manual.searchPh': 'Search the manual',
   'manual.searchAria': 'Search manual',

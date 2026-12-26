@@ -96,7 +96,7 @@ export default function Logs() {
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
-    a.download = `plc-simulator-logs-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '')}.csv`
+    a.download = `device-simulator-logs-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '')}.csv`
     a.click()
     URL.revokeObjectURL(url)
     toast.push(t('logs.toast.exported', { n: shown.length }), 'success')

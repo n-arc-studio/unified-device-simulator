@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+
+    <!-- 共通メタデータは Directory.Build.props (#31)。 -->
+    <PackageId>UnifiedDeviceSimulator.Simulators</PackageId>
+    <Description>Device simulator implementations (Mitsubishi MC / Omron FINS / Keyence SLMP / Modbus TCP) for Unified Device Simulator</Description>
+    <PackageTags>PLC;Simulator;Mitsubishi;Omron;MC;FINS;Test</PackageTags>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\UnifiedDeviceSimulator.Core\UnifiedDeviceSimulator.Core.csproj" />
+    <ProjectReference Include="..\UnifiedDeviceSimulator.Protocols.Mitsubishi\UnifiedDeviceSimulator.Protocols.Mitsubishi.csproj" />
+    <ProjectReference Include="..\UnifiedDeviceSimulator.Protocols.Omron\UnifiedDeviceSimulator.Protocols.Omron.csproj" />
+    <ProjectReference Include="..\UnifiedDeviceSimulator.Protocols.Modbus\UnifiedDeviceSimulator.Protocols.Modbus.csproj" />
+    <ProjectReference Include="..\UnifiedDeviceSimulator.Protocols.Keyence\UnifiedDeviceSimulator.Protocols.Keyence.csproj" />
+  </ItemGroup>
+
+</Project>

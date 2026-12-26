@@ -25,4 +25,4 @@ publish/
 node_modules/
 frontend/dist/
 # SPA を .NET ホストへ取り込むコピー先 (frontend/dist から生成)
-src/PLCUnifiedSimulator.Web/wwwroot/
+src/UnifiedDeviceSimulator.Web/wwwroot/

@@ -1,6 +1,6 @@
 ---
 name: Feature Request
-about: Suggest an idea for PLC Unified Simulator
+about: Suggest an idea for Unified Device Simulator
 title: '[FEATURE] '
 labels: enhancement
 assignees: ''
@@ -18,7 +18,7 @@ Describe the solution you'd like to see implemented.
 ## Alternative Solutions
 Describe any alternative solutions or features you've considered.
 
-## PLC Protocol/Series
+## Protocol / Series
 - [ ] Mitsubishi MC Protocol
 - [ ] Omron FINS Protocol
 - [ ] New Protocol: [specify]

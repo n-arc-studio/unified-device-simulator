@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  PLC Unified Simulator Windows インストーラ (MSI) 定義。
+  Unified Device Simulator Windows インストーラ (MSI) 定義。
   WiX Toolset v4 スキーマ（v5 / v6 / v7 でも同一名前空間）で記述。
 
   CI からのビルド例（.github/workflows/ci.yml の package ジョブ）:
@@ -8,14 +8,14 @@
     dotnet wix build installer/Product.wxs -arch x64 \
       -d Version=1.0.0 \
       -bindpath publish=<ワークスペース>/publish \
-      -o release/plc-unified-simulator-<version>-win-x64.msi
+      -o release/unified-device-simulator-<version>-win-x64.msi
 
   publish/app に Console と Web ホスト（wwwroot 込み）の self-contained 出力を揃えておくと、
-  それらがそのまま [Program Files]\PLC Unified Simulator にインストールされる。
+  それらがそのまま [Program Files]\Unified Device Simulator にインストールされる。
 -->
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
-  <Package Name="PLC Unified Simulator"
-           Manufacturer="PLCUnifiedSimulator"
+  <Package Name="Unified Device Simulator"
+           Manufacturer="UnifiedDeviceSimulator"
            Version="$(var.Version)"
            UpgradeCode="d8f3a1c4-7e2b-4b9a-8c5d-6f1e0a9b2c3d"
            Scope="perMachine">
@@ -34,10 +34,10 @@
 
   <Fragment>
     <StandardDirectory Id="ProgramFiles64Folder">
-      <Directory Id="INSTALLFOLDER" Name="PLC Unified Simulator" />
+      <Directory Id="INSTALLFOLDER" Name="Unified Device Simulator" />
     </StandardDirectory>
     <StandardDirectory Id="ProgramMenuFolder">
-      <Directory Id="ApplicationProgramsFolder" Name="PLC Unified Simulator" />
+      <Directory Id="ApplicationProgramsFolder" Name="Unified Device Simulator" />
     </StandardDirectory>
   </Fragment>
 
@@ -58,17 +58,17 @@
     <ComponentGroup Id="StartMenuShortcuts" Directory="ApplicationProgramsFolder">
       <Component>
         <Shortcut Id="WebGuiShortcut"
-                  Name="PLC Unified Simulator"
-                  Target="[INSTALLFOLDER]PLCUnifiedSimulator.Web.exe"
+                  Name="Unified Device Simulator"
+                  Target="[INSTALLFOLDER]UnifiedDeviceSimulator.Web.exe"
                   Arguments="--open"
                   WorkingDirectory="INSTALLFOLDER" />
         <Shortcut Id="ConsoleShortcut"
-                  Name="PLC Unified Simulator (Console)"
-                  Target="[INSTALLFOLDER]PLCUnifiedSimulator.Console.exe"
+                  Name="Unified Device Simulator (Console)"
+                  Target="[INSTALLFOLDER]UnifiedDeviceSimulator.Console.exe"
                   WorkingDirectory="INSTALLFOLDER" />
         <RemoveFolder Id="RemoveApplicationProgramsFolder" On="uninstall" />
         <RegistryValue Root="HKCU"
-                       Key="Software\PLCUnifiedSimulator"
+                       Key="Software\UnifiedDeviceSimulator"
                        Name="installed"
                        Type="integer"
                        Value="1"

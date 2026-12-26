@@ -1,6 +1,6 @@
 ---
 name: Bug Report
-about: Report a bug in PLC Unified Simulator
+about: Report a bug in Unified Device Simulator
 title: '[BUG] '
 labels: bug
 assignees: ''
@@ -24,8 +24,8 @@ A clear and concise description of what actually happened.
 ## Environment
 - OS: [e.g. Windows 11, Ubuntu 22.04]
 - .NET Version: [e.g. 8.0.0]
-- PLC Simulator Version: [e.g. 1.0.0]
-- PLC Series: [e.g. Q/L/iQ-R, FX5U]
+- Simulator Version: [e.g. 1.0.0]
+- Protocol / Series: [e.g. MC Q/L/iQ-R, FINS CJ/CS, SLMP KV, Modbus TCP]
 - Protocol: [e.g. Binary, ASCII]
 
 ## Screenshots

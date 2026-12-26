@@ -6,12 +6,12 @@
         {
           "src": "src",
           "files": [
-            "PLCUnifiedSimulator.Core/PLCUnifiedSimulator.Core.csproj",
-            "PLCUnifiedSimulator.Console/PLCUnifiedSimulator.Console.csproj",
-            "PLCUnifiedSimulator.Hosting/PLCUnifiedSimulator.Hosting.csproj",
-            "PLCUnifiedSimulator.Protocols.Mitsubishi/PLCUnifiedSimulator.Protocols.Mitsubishi.csproj",
-            "PLCUnifiedSimulator.Protocols.Omron/PLCUnifiedSimulator.Protocols.Omron.csproj",
-            "PLCUnifiedSimulator.Simulators/PLCUnifiedSimulator.Simulators.csproj"
+            "UnifiedDeviceSimulator.Core/UnifiedDeviceSimulator.Core.csproj",
+            "UnifiedDeviceSimulator.Console/UnifiedDeviceSimulator.Console.csproj",
+            "UnifiedDeviceSimulator.Hosting/UnifiedDeviceSimulator.Hosting.csproj",
+            "UnifiedDeviceSimulator.Protocols.Mitsubishi/UnifiedDeviceSimulator.Protocols.Mitsubishi.csproj",
+            "UnifiedDeviceSimulator.Protocols.Omron/UnifiedDeviceSimulator.Protocols.Omron.csproj",
+            "UnifiedDeviceSimulator.Simulators/UnifiedDeviceSimulator.Simulators.csproj"
           ]
         }
       ],
@@ -44,9 +44,9 @@
       "modern"
     ],
     "globalMetadata": {
-      "_appName": "PLC Unified Simulator API Reference",
-      "_appTitle": "PLC Unified Simulator API Reference",
-      "_appFooter": "© 2025 PLC Unified Simulator. Licensed under MIT.",
+      "_appName": "Unified Device Simulator API Reference",
+      "_appTitle": "Unified Device Simulator API Reference",
+      "_appFooter": "© 2025 Unified Device Simulator. Licensed under MIT.",
       "_enableSearch": true,
       "_enableNewTab": true,
       "pdf": false

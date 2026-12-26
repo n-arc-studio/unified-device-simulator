@@ -13,4 +13,4 @@ artifacts/
 docfx.json
 filterConfig.yml
 CodeCoverage.runsettings
-plc-unified-simulator.code-workspace
+unified-device-simulator.code-workspace
