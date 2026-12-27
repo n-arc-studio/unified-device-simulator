@@ -137,24 +137,41 @@ public class HostingTests
     }
 
     [Fact]
-    public async Task SimulatorManager_StartOpcUa_ReadWriteAndStop_RoundTrips()
+    public async Task SimulatorManager_OpcUa_IsNotAStartableSimulator()
     {
         await using var manager = new SimulatorManager(LoggerFactory);
 
-        var info = await manager.StartAsync(new SimulatorConfig { Protocol = "opcua", Tcp = 0 });
+        // OPC UA はシミュレータではなく公開レイヤ (#47)。起動対象から外れたことを明示する。
+        var act = async () => await manager.StartAsync(new SimulatorConfig { Protocol = "opcua", Tcp = 0 });
 
-        info.Protocol.Should().Be("opcua");
-        info.Running.Should().BeTrue();
+        await act.Should().ThrowAsync<ArgumentException>().WithMessage("*opcua*");
+        manager.List().Should().BeEmpty();
+    }
 
-        // GUI から書き込んだ値は、OPC UA のアドレス空間と同じメモリを指す。
-        manager.Write(info.Id, "D", 0, BitConverter.GetBytes((ushort)4321)).Should().BeTrue();
-        manager.Read(info.Id, "D", 0)!.Word.Should().Be(4321);
+    [Fact]
+    public async Task SimulatorManager_SimulatorsChanged_RaisesOnStartAndStop()
+    {
+        await using var manager = new SimulatorManager(LoggerFactory);
+        var raised = new List<SimulatorChangeKind>();
+        manager.SimulatorsChanged += (_, e) => raised.Add(e.Kind);
 
-        manager.Write(info.Id, "M", 5, new byte[] { 1 }).Should().BeTrue();
-        manager.Read(info.Id, "M", 5)!.Bit.Should().BeTrue();
+        var info = await manager.StartAsync(new SimulatorConfig { Protocol = "mitsubishi", Tcp = 0 });
+        raised.Should().Equal(SimulatorChangeKind.Started);
 
         (await manager.StopAsync(info.Id)).Should().BeTrue();
-        manager.List().Should().BeEmpty();
+        raised.Should().Equal(SimulatorChangeKind.Started, SimulatorChangeKind.Stopped);
+    }
+
+    [Fact]
+    public async Task SimulatorManager_SimulatorsChanged_HandlerFailureDoesNotBreakControl()
+    {
+        await using var manager = new SimulatorManager(LoggerFactory);
+        manager.SimulatorsChanged += (_, _) => throw new InvalidOperationException("公開側の障害");
+
+        // 公開側（OPC UA など）が落ちてもシミュレータ制御は継続できる。
+        var info = await manager.StartAsync(new SimulatorConfig { Protocol = "mitsubishi", Tcp = 0 });
+        info.Running.Should().BeTrue();
+        manager.List().Should().ContainSingle(s => s.Id == info.Id);
     }
 
     [Fact]

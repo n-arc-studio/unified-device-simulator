@@ -31,12 +31,32 @@ public sealed class SimulatorManager : IAsyncDisposable
         _logger = loggerFactory.CreateLogger<SimulatorManager>();
     }
 
+    /// <summary>
+    /// シミュレータの起動・停止が発生したときに通知される (#47)。
+    /// OPC UA ゲートウェイのように起動中のシミュレータ全体を外部へ公開する側が購読する。
+    /// ハンドラ内の例外は呼び出し元へ伝播させず、ログに残すだけにする。
+    /// </summary>
+    public event EventHandler<SimulatorChangedEventArgs>? SimulatorsChanged;
+
     /// <summary>起動中のシミュレータ一覧を取得する。</summary>
     public IReadOnlyList<RunningSimulatorInfo> List() =>
         _running.Values
             .Select(static s => s.ToInfo())
             .OrderBy(static i => i.Id, StringComparer.Ordinal)
             .ToList();
+
+    /// <summary>
+    /// 起動中シミュレータの実体を取得する (#47)。
+    /// デバイス値を外部プロトコルへ中継する側（OPC UA ゲートウェイなど）が、
+    /// 一覧のメタ情報では得られない実インスタンスを必要とするためだけに公開している。
+    /// </summary>
+    /// <param name="id">シミュレータ ID</param>
+    /// <returns>起動中の実体。見つからなければ null。</returns>
+    public IDeviceSimulator? GetRunning(string id)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(id);
+        return _running.TryGetValue(id, out var entry) ? entry.Simulator : null;
+    }
 
     /// <summary>
     /// 設定に基づきシミュレータを 1 つ起動する。
@@ -82,7 +102,9 @@ public sealed class SimulatorManager : IAsyncDisposable
                 "シミュレータを開始しました: {Id} ({Protocol}) TCP={Tcp} UDP={Udp}",
                 id, config.Protocol, config.Tcp, config.Udp);
 
-            return entry.ToInfo();
+            var info = entry.ToInfo();
+            RaiseChanged(info, SimulatorChangeKind.Started);
+            return info;
         }
         finally
         {
@@ -167,6 +189,7 @@ public sealed class SimulatorManager : IAsyncDisposable
         await entry.Simulator.StopAsync();
         _appliedScenarios.TryRemove(id, out _);
         _logger.LogInformation("シミュレータを停止しました: {Id}", id);
+        RaiseChanged(entry.ToInfo(), SimulatorChangeKind.Stopped);
         return true;
     }
 
@@ -383,7 +406,7 @@ public sealed class SimulatorManager : IAsyncDisposable
     /// <summary>全シミュレータを停止する。</summary>
     public async ValueTask DisposeAsync()
     {
-        foreach (var entry in _running.Values)
+        foreach (var entry in _running.Values.ToList())
         {
             try
             {
@@ -393,10 +416,27 @@ public sealed class SimulatorManager : IAsyncDisposable
             {
                 _logger.LogWarning(ex, "シミュレータ {Id} の停止中にエラー", entry.Id);
             }
+
+            RaiseChanged(entry.ToInfo(), SimulatorChangeKind.Stopped);
         }
 
         _running.Clear();
         _appliedScenarios.Clear();
+    }
+
+    /// <summary>
+    /// 公開側の購読エラーがシミュレータ制御を止めないよう、例外をログへ閉じ込めて通知する (#47)。
+    /// </summary>
+    private void RaiseChanged(RunningSimulatorInfo info, SimulatorChangeKind kind)
+    {
+        try
+        {
+            SimulatorsChanged?.Invoke(this, new SimulatorChangedEventArgs(info, kind));
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "シミュレータ変更通知の処理に失敗しました: {Id}", info.Id);
+        }
     }
 
     private static async Task StartTransportAsync(IDeviceSimulator simulator, SimulatorConfig config, CancellationToken cancellationToken)

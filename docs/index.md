@@ -1,6 +1,8 @@
 # Unified Device Simulator API Reference
 
-Unified Device Simulator は、C# で開発されたマルチプロトコル産業デバイスシミュレータです。三菱 Q・iQ シリーズ（MC プロトコル）、オムロン FINS、キーエンス KV SLMP、Modbus TCP に対応し、OPC UA サーバとしても動作します。PLC に限らず Modbus 機器なども模擬できる統合シミュレーション環境を提供します。
+Unified Device Simulator は、C# で開発されたマルチプロトコル産業デバイスシミュレータです。三菱 Q・iQ シリーズ（MC プロトコル）、オムロン FINS、キーエンス KV SLMP、Modbus TCP に対応します。PLC に限らず Modbus 機器なども模擬できる統合シミュレーション環境を提供します。
+
+起動中のシミュレータ全体は、OPC UA サーバによって標準アドレス空間（OPC 30000 / PLCopen 準拠）として公開されます。OPC UA はシミュレータの一つではなく、上位システムへ値を渡す公開レイヤとして扱います。
 
 ## 主要コンポーネント
 

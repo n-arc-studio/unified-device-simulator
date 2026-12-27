@@ -4,7 +4,7 @@
  * AppSettingsStore.cs・CliApiEndpoints.cs と 1:1 で対応させる。
  */
 
-export type ProtocolId = 'mitsubishi' | 'omron' | 'keyence' | 'modbus' | 'opcua'
+export type ProtocolId = 'mitsubishi' | 'omron' | 'keyence' | 'modbus'
 
 /** GET /api/catalog/protocols */
 export interface ProtocolDto {
@@ -91,6 +91,29 @@ export interface UiSettingsDto {
   hubUrl: string
   logLevel: string
   enabledProtocols: string[]
+  opcua: OpcUaSettingsDto
+}
+
+/**
+ * OPC UA 公開の設定（OpcUaSettings）。
+ * OPC UA はシミュレータではなく、起動中のシミュレータ全体を公開するレイヤ (#47)。
+ */
+export interface OpcUaSettingsDto {
+  enabled: boolean
+  port: number
+  range: number
+  pkiRoot: string | null
+}
+
+/** GET/PUT /api/opcua（OpcUaStatusDto） */
+export interface OpcUaStatusDto {
+  enabled: boolean
+  running: boolean
+  endpointUrl: string
+  port: number
+  range: number
+  published: string[]
+  error: string | null
 }
 
 /** GET /api/devices/{id}/{type}/{address} */

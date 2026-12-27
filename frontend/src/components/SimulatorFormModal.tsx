@@ -69,7 +69,7 @@ export function SimulatorFormModal({
   }, [protocol])
 
   const udpPort = (Number(port) || 0) + 100
-  // UDP トランスポートを持たないプロトコル（OPC など）では UDP 項目を出さない。
+  // カタログの transports に UDP を含まないプロトコルでは UDP 項目を出さない。
   const supportsUdp = (available.find((p) => p.id === protocol)?.transports ?? []).includes('UDP')
 
   const submit = () => {

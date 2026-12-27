@@ -36,6 +36,47 @@ function loadWatch(): string[] {
   }
 }
 
+/**
+ * OPC UA 公開の状態を 1 行で示すストリップ (#47)。
+ * OPC UA はシミュレータではなく公開レイヤなので、台数統計とは分けて表示する。
+ */
+function OpcUaStrip() {
+  const { opcua } = useAppState()
+  const { t } = useI18n()
+  if (!opcua) return null
+
+  const tone = !opcua.enabled
+    ? 'text-slate-500'
+    : opcua.running
+      ? 'text-ok'
+      : opcua.error
+        ? 'text-err'
+        : 'text-warn'
+  const label = !opcua.enabled
+    ? t('settings.opcua.disabled')
+    : opcua.running
+      ? t('settings.opcua.running')
+      : opcua.error
+        ? t('settings.opcua.failed')
+        : t('settings.opcua.stopped')
+
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border border-ink-700 bg-ink-900 px-3 py-2 text-xs">
+      <span className="font-medium text-slate-300">OPC UA</span>
+      <span className={tone}>{label}</span>
+      {opcua.running && (
+        <>
+          <span className="font-mono text-slate-400">{opcua.endpointUrl}</span>
+          <span className="text-slate-500">
+            {t('settings.opcua.published')}: <span className="font-mono text-slate-300">{opcua.published.length}</span>
+          </span>
+        </>
+      )}
+      {opcua.error && <span className="text-err/90">{opcua.error}</span>}
+    </div>
+  )
+}
+
 export default function Dashboard() {
   const {
     sims,
@@ -45,6 +86,7 @@ export default function Dashboard() {
     statsHistory,
     runningCount,
     connectionCount,
+    opcua,
     startRow,
     stopRow,
     startAll,
@@ -235,6 +277,8 @@ export default function Dashboard() {
           sub={t('dash.stat.throughputSub', { n: stats.readOperations + stats.writeOperations })}
         />
       </div>
+
+      {opcua && <OpcUaStrip />}
 
       <div className="grid gap-4 xl:grid-cols-3">
         <Card

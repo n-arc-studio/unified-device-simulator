@@ -37,6 +37,21 @@ public sealed class WebHostOptions
     /// <summary>起動完了後に既定のブラウザで UI を開くかどうか。</summary>
     public bool OpenBrowser { get; set; }
 
+    /// <summary>
+    /// OPC UA 公開のリッスンポート上書き (#47)。null で設定ファイルの値を使用。
+    /// </summary>
+    public int? OpcUaPort { get; set; }
+
+    /// <summary>
+    /// OPC UA 公開の有効・無効の上書き (#47)。null で設定ファイルの値を使用。
+    /// </summary>
+    public bool? OpcUaEnabled { get; set; }
+
+    /// <summary>
+    /// OPC UA 自己署名証明書のストアルート上書き (#47)。コンテナで証明書を永続化する際に使う。
+    /// </summary>
+    public string? OpcUaPkiRoot { get; set; }
+
     /// <summary>ヘルプ表示が要求されたかどうか。</summary>
     public bool ShowHelp { get; set; }
 
@@ -89,6 +104,17 @@ public sealed class WebHostOptions
                 case "--open":
                     o.OpenBrowser = true;
                     break;
+                case "--opcua-port":
+                    o.OpcUaPort = RequireInt(args, i, "--opcua-port");
+                    i++;
+                    break;
+                case "--no-opcua":
+                    o.OpcUaEnabled = false;
+                    break;
+                case "--opcua-pki-root":
+                    o.OpcUaPkiRoot = RequireValue(args, i, "--opcua-pki-root");
+                    i++;
+                    break;
                 case "--help":
                 case "-h":
                     o.ShowHelp = true;
@@ -103,7 +129,40 @@ public sealed class WebHostOptions
             throw new ArgumentException($"ポートが範囲外です: {o.Port}");
         }
 
+        if (o.OpcUaPort is < 0 or > 65535)
+        {
+            throw new ArgumentException($"OPC UA ポートが範囲外です: {o.OpcUaPort}");
+        }
+
         return o;
+    }
+
+    /// <summary>
+    /// 設定ファイルの OPC UA 設定へコマンドライン上書きを適用する (#47)。
+    /// </summary>
+    /// <param name="stored">設定ファイルに保存されていた設定</param>
+    /// <returns>起動に使用する設定</returns>
+    public OpcUaSettings ResolveOpcUaSettings(OpcUaSettings stored)
+    {
+        ArgumentNullException.ThrowIfNull(stored);
+
+        var result = stored.Clone();
+        if (OpcUaEnabled is not null)
+        {
+            result.Enabled = OpcUaEnabled.Value;
+        }
+
+        if (OpcUaPort is not null)
+        {
+            result.Port = OpcUaPort.Value;
+        }
+
+        if (!string.IsNullOrWhiteSpace(OpcUaPkiRoot))
+        {
+            result.PkiRoot = OpcUaPkiRoot;
+        }
+
+        return result;
     }
 
     private static string RequireValue(string[] args, int index, string name) =>

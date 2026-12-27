@@ -6,6 +6,8 @@ import type {
   DeviceSnapshotDto,
   DeviceWriteBody,
   LogEntryDto,
+  OpcUaSettingsDto,
+  OpcUaStatusDto,
   ProtocolDto,
   RuntimeStatsDto,
   SeriesDto,
@@ -173,6 +175,16 @@ export class ApiClient {
 
   resetSettings(): Promise<UiSettingsDto> {
     return this.request<UiSettingsDto>('/settings/reset', { method: 'POST' })
+  }
+
+  // --- OPC UA 公開 ------------------------------------------------------
+
+  getOpcUa(): Promise<OpcUaStatusDto> {
+    return this.request<OpcUaStatusDto>('/opcua')
+  }
+
+  updateOpcUa(body: OpcUaSettingsDto): Promise<OpcUaStatusDto> {
+    return this.request<OpcUaStatusDto>('/opcua', { method: 'PUT', body: JSON.stringify(body) })
   }
 
   // --- CLI ブリッジ -----------------------------------------------------

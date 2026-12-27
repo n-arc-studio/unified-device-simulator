@@ -2,8 +2,9 @@
 using UnifiedDeviceSimulator.Protocols.Mitsubishi;
 using UnifiedDeviceSimulator.Simulators;
 
-// シミュレータ群を OPC UA サーバとして公開する起動ホスト (#47)。
-// Docker / サービスとして常駐し、全プロトコルのデバイスをアドレス空間として提供する。
+// シミュレータ群を OPC UA で公開する起動ホスト (#47)。
+// Docker / サービスとして常駐し、全プロトコルのデバイスを単一のアドレス空間に提供する。
+// 公開は Web ホストと同じ OpcUaGateway を使う（OPC UA はシミュレータではなく公開レイヤ）。
 
 var port = ReadIntEnv("OPCUA_PORT", 4840);
 var range = ReadIntEnv("OPCUA_RANGE", 100);
@@ -65,9 +66,14 @@ Console.CancelKeyPress += (_, e) =>
 };
 AppDomain.CurrentDomain.ProcessExit += (_, _) => cts.Cancel();
 
-var host = new OpcUaServerHost(sources, pkiRoot, port);
-await host.StartAsync(cts.Token);
-Console.WriteLine($"OPC UA server started. Endpoint: {host.EndpointUrl}");
+var gateway = new OpcUaGateway();
+foreach (var source in sources)
+{
+    gateway.Publish(source);
+}
+
+await gateway.StartAsync(port, pkiRoot, cts.Token);
+Console.WriteLine($"OPC UA server started. Endpoint: {gateway.EndpointUrl}");
 
 try
 {
@@ -81,7 +87,7 @@ catch (OperationCanceledException)
 finally
 {
     Console.WriteLine("Shutting down OPC UA server...");
-    await host.DisposeAsync();
+    await gateway.DisposeAsync();
 }
 
 return;

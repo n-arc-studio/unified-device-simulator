@@ -14,6 +14,7 @@ public sealed class HeadlessHost : IAsyncDisposable
     private readonly ILoggerFactory _loggerFactory;
     private readonly ILogger _logger;
     private SimulatorApiHost? _api;
+    private OpcUaPublishingService? _opcua;
 
     /// <summary>
     /// 新しいインスタンスを初期化する。
@@ -32,8 +33,11 @@ public sealed class HeadlessHost : IAsyncDisposable
     /// <summary>REST API のベース URL（API 無効時は null）。</summary>
     public string? ApiBaseUrl => _api?.BaseUrl;
 
+    /// <summary>OPC UA の公開状態（未起動時は null） (#47)。</summary>
+    public OpcUaStatusDto? OpcUaStatus => _opcua?.Status;
+
     /// <summary>
-    /// 設定に従い、全シミュレータと（有効なら）REST API を起動する。
+    /// 設定に従い、全シミュレータと（有効なら）REST API / OPC UA 公開を起動する。
     /// </summary>
     /// <param name="config">ホスト設定</param>
     /// <param name="cancellationToken">キャンセルトークン</param>
@@ -43,10 +47,20 @@ public sealed class HeadlessHost : IAsyncDisposable
 
         await StartSimulatorsAsync(config, cancellationToken);
 
+        // シミュレータ起動後に開始すると、StartAsync 内の一括公開で全件が載る。
+        _opcua = new OpcUaPublishingService(Manager, _loggerFactory, config.OpcUa);
+        await _opcua.StartAsync(cancellationToken);
+
+        var opcuaStatus = _opcua.Status;
+        if (opcuaStatus.Running)
+        {
+            _logger.LogInformation("OPC UA を公開しました: {Endpoint}", opcuaStatus.EndpointUrl);
+        }
+
         if (config.Api.Enabled)
         {
             _api = new SimulatorApiHost();
-            await _api.StartAsync(Manager, config.Api.Port, config.Logging.Level, cancellationToken);
+            await _api.StartAsync(Manager, config.Api.Port, config.Logging.Level, cancellationToken, _opcua);
             _logger.LogInformation("REST API を起動しました: {BaseUrl}", _api.BaseUrl);
         }
     }
@@ -58,6 +72,12 @@ public sealed class HeadlessHost : IAsyncDisposable
         {
             await _api.DisposeAsync();
             _api = null;
+        }
+
+        if (_opcua is not null)
+        {
+            await _opcua.DisposeAsync();
+            _opcua = null;
         }
 
         await Manager.DisposeAsync();

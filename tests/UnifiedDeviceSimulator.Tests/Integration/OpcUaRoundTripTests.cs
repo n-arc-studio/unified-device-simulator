@@ -138,6 +138,33 @@ public class OpcUaRoundTripTests
         return references;
     }
 
+    /// <summary>親ノード配下から BrowseName が一致する子を 1 つ探す。見つからなければ null。</summary>
+    private static async Task<NodeId?> TryBrowseAsync(ISession session, NodeId parentId, string browseName)
+    {
+        var description = new BrowseDescription
+        {
+            NodeId = parentId,
+            BrowseDirection = BrowseDirection.Forward,
+            ReferenceTypeId = ReferenceTypeIds.HierarchicalReferences,
+            IncludeSubtypes = true,
+            NodeClassMask = (uint)(NodeClass.Object | NodeClass.Variable | NodeClass.ObjectType),
+            ResultMask = (uint)BrowseResultMask.All,
+        };
+
+        var response = await session.BrowseAsync(
+            null,
+            null,
+            0,
+            new BrowseDescriptionCollection { description },
+            CancellationToken.None);
+
+        response.Results.Should().HaveCount(1);
+        response.Results[0].StatusCode.Code.Should().Be((uint)StatusCodes.Good);
+
+        var match = response.Results[0].References.FirstOrDefault(r => r.BrowseName.Name == browseName);
+        return match is null ? null : ExpandedNodeId.ToNodeId(match.NodeId, session.NamespaceUris);
+    }
+
     /// <summary>親ノード配下から BrowseName が一致する子を 1 つだけ取り出す（重複があれば失敗）。</summary>
     private static async Task<NodeId> BrowseSingleAsync(ISession session, NodeId parentId, string browseName)
     {
@@ -268,7 +295,9 @@ public class OpcUaRoundTripTests
 
             var nsIndex = session.NamespaceUris.GetIndex(DeviceNodeManager.NamespaceUri);
             nsIndex.Should().BeGreaterThan(0, "デバイス名前空間が登録されているべき");
-            var d0 = new NodeId("D0", (ushort)nsIndex);
+
+            // NodeId はリソース名で修飾される（複数シミュレータの同名デバイス記号衝突を防ぐため）。
+            var d0 = new NodeId("Mitsubishi/D0", (ushort)nsIndex);
 
             // 初期値は 0。
             (await ReadValueAsync(session, d0)).Should().Be((ushort)0);
@@ -281,7 +310,7 @@ public class OpcUaRoundTripTests
 
             // シミュレータへの書き込み -> OPC UA 読み取りへ反映。
             simulator.SetDeviceValue(new DeviceAddress("D", 1, 1), BitConverter.GetBytes((ushort)9999));
-            (await ReadValueAsync(session, new NodeId("D1", (ushort)nsIndex))).Should().Be((ushort)9999);
+            (await ReadValueAsync(session, new NodeId("Mitsubishi/D1", (ushort)nsIndex))).Should().Be((ushort)9999);
         }
         finally
         {
@@ -309,7 +338,7 @@ public class OpcUaRoundTripTests
             session = await ConnectAsync(configuration, host.EndpointUrl);
 
             var nsIndex = session.NamespaceUris.GetIndex(DeviceNodeManager.NamespaceUri);
-            var m0 = new NodeId("M0", (ushort)nsIndex);
+            var m0 = new NodeId("Mitsubishi/M0", (ushort)nsIndex);
 
             (await ReadValueAsync(session, m0)).Should().Be(false);
 
@@ -350,6 +379,113 @@ public class OpcUaRoundTripTests
         {
             await host.DisposeAsync();
             await simulator.StopAsync();
+        }
+    }
+
+    [Fact]
+    public async Task Gateway_AddsAndRemovesSimulatorWhileRunning()
+    {
+        var mitsubishi = new MitsubishiMCSimulator(MitsubishiPLCSeries.QJ71E71_Binary_Station1);
+        var omron = new OmronFINSSimulator();
+        var gateway = new OpcUaGateway();
+        var configuration = await CreateClientConfigurationAsync();
+        ISession? session = null;
+        try
+        {
+            gateway.Publish(new SimulatorDeviceSource(
+                "Mitsubishi", mitsubishi, new[] { new DeviceDescriptor("D", true) }, Range: 3));
+            // 既定ポート (4840) を使わないよう自動払い出しを指定する。実機や docker スタックが
+            // 4840 を使用中だと、別サーバへ接続して誤った結果になる。
+            await gateway.StartAsync(port: 0);
+            session = await ConnectAsync(configuration, gateway.EndpointUrl);
+
+            var nsIndex = (ushort)session.NamespaceUris.GetIndex(DeviceNodeManager.NamespaceUri);
+            var deviceSet = new NodeId(DeviceNodeManager.DeviceSetName, nsIndex);
+            var configurationId = await BrowseSingleAsync(session, deviceSet, DeviceNodeManager.ConfigurationName);
+            var resourcesId = await BrowseSingleAsync(session, configurationId, DeviceNodeManager.ResourcesName);
+
+            (await TryBrowseAsync(session, resourcesId, "Omron"))
+                .Should().BeNull("起動時に公開していなかったシミュレータは存在しない");
+
+            // 起動後に公開したシミュレータが、サーバを再起動せずに閲覧・読み書きできる。
+            gateway.Publish(new SimulatorDeviceSource(
+                "Omron", omron, new[] { new DeviceDescriptor("DM", true) }, Range: 3));
+
+            var omronResource = await TryBrowseAsync(session, resourcesId, "Omron");
+            omronResource.Should().NotBeNull("起動後に公開したシミュレータが閲覧できるべき");
+
+            var omronVars = await BrowseSingleAsync(session, omronResource!, DeviceNodeManager.GlobalVarsName);
+            var dm0 = await BrowseSingleAsync(session, omronVars, "DM0");
+            (await ReadValueAsync(session, dm0)).Should().Be((ushort)0);
+
+            await WriteValueAsync(session, dm0, (ushort)777);
+            var raw = omron.GetDeviceValue(new DeviceAddress("DM", 0, 1));
+            raw.Should().NotBeNull();
+            BitConverter.ToUInt16(raw!, 0).Should().Be(777);
+
+            // 公開解除ではリソースサブツリーごと消え、他の公開対象は残る。
+            gateway.Unpublish("Omron");
+            (await TryBrowseAsync(session, resourcesId, "Omron"))
+                .Should().BeNull("公開解除したシミュレータは閲覧できないべき");
+
+            (await TryBrowseAsync(session, resourcesId, "Mitsubishi")).Should().NotBeNull();
+            (await ReadValueAsync(session, new NodeId("Mitsubishi/D0", nsIndex))).Should().Be((ushort)0);
+        }
+        finally
+        {
+            if (session != null)
+            {
+                await session.CloseAsync(CancellationToken.None);
+            }
+
+            await gateway.DisposeAsync();
+            await mitsubishi.StopAsync();
+            await omron.StopAsync();
+        }
+    }
+
+    [Fact]
+    public async Task Gateway_PublishesSourcesRegisteredBeforeStart()
+    {
+        var modbus = new ModbusSimulator();
+        var gateway = new OpcUaGateway();
+        var configuration = await CreateClientConfigurationAsync();
+        ISession? session = null;
+        try
+        {
+            // 起動前に登録した分は、アドレス空間構築時にまとめて取り込まれる。
+            gateway.Publish(new SimulatorDeviceSource(
+                "Modbus", modbus, new[] { new DeviceDescriptor("4X", true) }, Range: 2));
+            gateway.Publish(new SimulatorDeviceSource(
+                "Keyence", new KeyenceSLMPSimulator(), new[] { new DeviceDescriptor("R", true) }, Range: 2));
+
+            await gateway.StartAsync(port: 0);
+            gateway.IsRunning.Should().BeTrue();
+            gateway.Port.Should().BeGreaterThan(0);
+            gateway.PublishedNames.Should().BeEquivalentTo("Keyence", "Modbus");
+
+            session = await ConnectAsync(configuration, gateway.EndpointUrl);
+            var nsIndex = (ushort)session.NamespaceUris.GetIndex(DeviceNodeManager.NamespaceUri);
+            var deviceSet = new NodeId(DeviceNodeManager.DeviceSetName, nsIndex);
+            var configurationId = await BrowseSingleAsync(session, deviceSet, DeviceNodeManager.ConfigurationName);
+            var resourcesId = await BrowseSingleAsync(session, configurationId, DeviceNodeManager.ResourcesName);
+
+            (await TryBrowseAsync(session, resourcesId, "Modbus")).Should().NotBeNull();
+            (await TryBrowseAsync(session, resourcesId, "Keyence")).Should().NotBeNull();
+
+            // リソース名で修飾された NodeId 経由で、同じデバイス記号でも別々の値を持つ。
+            modbus.SetDeviceValue(new DeviceAddress("4X", 0, 1), BitConverter.GetBytes((ushort)4242));
+            (await ReadValueAsync(session, new NodeId("Modbus/4X0", nsIndex))).Should().Be((ushort)4242);
+        }
+        finally
+        {
+            if (session != null)
+            {
+                await session.CloseAsync(CancellationToken.None);
+            }
+
+            await gateway.DisposeAsync();
+            await modbus.StopAsync();
         }
     }
 }

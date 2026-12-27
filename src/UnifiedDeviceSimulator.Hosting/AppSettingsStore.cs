@@ -41,6 +41,10 @@ public sealed class UiSettings
     [JsonPropertyName("enabledProtocols")]
     public List<string> EnabledProtocols { get; set; } = new() { "mitsubishi", "omron" };
 
+    /// <summary>OPC UA 公開の設定 (#47)。シミュレータではなく公開レイヤとして扱う。</summary>
+    [JsonPropertyName("opcua")]
+    public OpcUaSettings OpcUa { get; set; } = new();
+
     /// <summary>現在の設定のディープコピーを返す。</summary>
     public UiSettings Clone() => new()
     {
@@ -52,6 +56,7 @@ public sealed class UiSettings
         HubUrl = HubUrl,
         LogLevel = LogLevel,
         EnabledProtocols = new List<string>(EnabledProtocols),
+        OpcUa = OpcUa.Clone(),
     };
 }
 

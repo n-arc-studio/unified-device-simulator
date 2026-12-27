@@ -14,6 +14,7 @@ public sealed class OpcUaServerHost : IAsyncDisposable
     private readonly IReadOnlyList<SimulatorDeviceSource> _sources;
     private readonly string _pkiRoot;
     private ApplicationInstance? _application;
+    private OpcUaSimulatorServer? _server;
 
     /// <summary>
     /// OPC UA スタックの診断用テレメトリ。ログプロバイダを登録しないため、
@@ -23,6 +24,11 @@ public sealed class OpcUaServerHost : IAsyncDisposable
 
     /// <summary>サーバがリッスンしている OPC UA エンドポイント URL。</summary>
     public string EndpointUrl { get; private set; } = string.Empty;
+
+    /// <summary>
+    /// デバイス公開を担うノードマネージャ。起動前は null。
+    /// </summary>
+    public DeviceNodeManager? DeviceNodes => _server?.DeviceNodes;
 
     /// <summary>
     /// <param name="sources">公開するシミュレータの一覧。</param>
@@ -43,6 +49,9 @@ public sealed class OpcUaServerHost : IAsyncDisposable
     /// <summary>サーバを起動する。</summary>
     public async Task StartAsync(CancellationToken cancellationToken = default)
     {
+        // 証明書ストアは SDK が作成しない場合があるため、先に確保しておく（コンテナのボリューム指定用）。
+        Directory.CreateDirectory(_pkiRoot);
+
         var configuration = BuildConfiguration();
         await configuration.ValidateAsync(ApplicationType.Server, cancellationToken).ConfigureAwait(false);
 
@@ -56,7 +65,16 @@ public sealed class OpcUaServerHost : IAsyncDisposable
             .ConfigureAwait(false);
 
         var server = new OpcUaSimulatorServer(_sources);
-        await _application.StartAsync(server).ConfigureAwait(false);
+        _server = server;
+        try
+        {
+            await _application.StartAsync(server).ConfigureAwait(false);
+        }
+        catch
+        {
+            _server = null;
+            throw;
+        }
     }
 
     /// <summary>サーバを停止する。</summary>
@@ -67,6 +85,8 @@ public sealed class OpcUaServerHost : IAsyncDisposable
             await _application.StopAsync().ConfigureAwait(false);
             _application = null;
         }
+
+        _server = null;
     }
 
     /// <inheritdoc/>

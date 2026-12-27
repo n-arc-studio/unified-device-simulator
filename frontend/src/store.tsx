@@ -60,6 +60,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
 
   const [protocols, setProtocols] = useState<AppState['protocols']>([])
   const [settings, setSettings] = useState<AppState['settings']>(null)
+  const [opcua, setOpcua] = useState<AppState['opcua']>(null)
   const [profiles, setProfiles] = useState<SimProfile[]>(loadProfiles)
   const [serverSims, setServerSims] = useState<SimulatorDto[]>([])
   const [stats, setStats] = useState<RuntimeStatsDto>(emptyStats)
@@ -90,6 +91,15 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     setStatsHistory((prev) => [...prev, s.throughputPerSec].slice(-HISTORY_LEN))
   }, [])
 
+  /** OPC UA 公開の状態を再取得する。サーバーが非対応の場合は null のままにする (#47)。 */
+  const refreshOpcUa = useCallback(async () => {
+    try {
+      setOpcua(await apiRef.current.getOpcUa())
+    } catch {
+      setOpcua(null)
+    }
+  }, [])
+
   const mergeLogs = useCallback((incoming: LogEntryDto[]) => {
     setLogs((prev) => {
       const byId = new Map(prev.map((l) => [l.id, l]))
@@ -115,12 +125,13 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
 
     async function init() {
       try {
-        const [protos, sims, st, logList, cfg] = await Promise.all([
+        const [protos, sims, st, logList, cfg, ua] = await Promise.all([
           a.protocols(),
           a.listSimulators(),
           a.stats(),
           a.logs({ take: 500 }),
           a.getSettings().catch(() => null),
+          a.getOpcUa().catch(() => null),
         ])
         if (cancelled) return
         setProtocols(protos)
@@ -128,6 +139,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
         setStats(st)
         setLogs(logList)
         setSettings(cfg)
+        setOpcua(ua)
         setError(null)
       } catch (e) {
         if (cancelled) return
@@ -198,6 +210,15 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
 
     return rows
   }, [profiles, serverSims])
+
+  // --- 公開対象の同期 ----------------------------------------------------
+  // シミュレータの起動・停止は OPC UA のアドレス空間へ即座に反映される (#47)。
+  // 起動台数だけを合図にするため、SignalR の毎秒配信では再取得しない。
+  const startedCount = sims.filter((s) => s.running).length
+  useEffect(() => {
+    if (!ready) return
+    void refreshOpcUa()
+  }, [ready, startedCount, refreshOpcUa])
 
   // --- アクション --------------------------------------------------------
   /** 起動中のプロファイル ID。連打による多重起動（＝同一エンドポイントの重複行）を防ぐ。 */
@@ -385,15 +406,18 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
 
   const saveSettings = useCallback(async (next: UiSettingsDto) => {
     setSettings(await apiRef.current.saveSettings(next))
+    // 設定保存は OPC UA 公開へも反映されるため、状態を再取得する (#47)。
+    await refreshOpcUa()
     setError(null)
-  }, [])
+  }, [refreshOpcUa])
 
   const resetSettings = useCallback(async () => {
     const next = await apiRef.current.resetSettings()
     setSettings(next)
+    await refreshOpcUa()
     setError(null)
     return next
-  }, [])
+  }, [refreshOpcUa])
 
   const refresh = useCallback(async () => {
     try {
@@ -413,6 +437,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       liveConnected,
       protocols,
       settings,
+      opcua,
       sims,
       stats,
       statsHistory,
@@ -430,6 +455,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       clearLogs,
       saveSettings,
       resetSettings,
+      refreshOpcUa,
       refresh,
     }),
     [
@@ -438,6 +464,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       liveConnected,
       protocols,
       settings,
+      opcua,
       sims,
       stats,
       statsHistory,
@@ -453,6 +480,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       clearLogs,
       saveSettings,
       resetSettings,
+      refreshOpcUa,
       refresh,
     ],
   )

@@ -16,15 +16,19 @@ public sealed class OpcUaSimulatorServer : StandardServer
         _sources = sources;
     }
 
+    /// <summary>
+    /// 生成されたデバイスノードマネージャ。サーバ起動前は null。
+    /// 起動後の公開シミュレータ増減をアドレス空間へ反映するため <see cref="OpcUaGateway"/> が使う。
+    /// </summary>
+    public DeviceNodeManager? DeviceNodes { get; private set; }
+
     /// <inheritdoc/>
     protected override MasterNodeManager CreateMasterNodeManager(
         IServerInternal server,
         ApplicationConfiguration configuration)
     {
-        return new MasterNodeManager(
-            server,
-            configuration,
-            null,
-            new DeviceNodeManager(server, configuration, _sources));
+        var nodeManager = new DeviceNodeManager(server, configuration, _sources);
+        DeviceNodes = nodeManager;
+        return new MasterNodeManager(server, configuration, null, nodeManager);
     }
 }

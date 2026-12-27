@@ -60,6 +60,11 @@ internal static class Program
         builder.Services.AddSingleton(logSink);
         builder.Services.AddSingleton(options.SettingsStore);
         builder.Services.AddSingleton(sp => new SimulatorManager(sp.GetRequiredService<ILoggerFactory>()));
+        // OPC UA はシミュレータではなく公開レイヤ。起動中のシミュレータを常時アドレス空間へ写す (#47)。
+        builder.Services.AddSingleton(sp => new OpcUaPublishingService(
+            sp.GetRequiredService<SimulatorManager>(),
+            sp.GetRequiredService<ILoggerFactory>(),
+            options.ResolveOpcUaSettings(options.SettingsStore.Get().OpcUa)));
         builder.Services.AddSignalR().AddJsonProtocol(o =>
         {
             o.PayloadSerializerOptions.PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase;
@@ -76,6 +81,7 @@ internal static class Program
 
         var manager = app.Services.GetRequiredService<SimulatorManager>();
         var broadcaster = app.Services.GetRequiredService<LiveBroadcaster>();
+        var opcua = app.Services.GetRequiredService<OpcUaPublishingService>();
 
         // ログシンク → SignalR 配信
         logSink.EntryWritten += entry => broadcaster.BroadcastLog(entry);
@@ -96,7 +102,7 @@ internal static class Program
             app.UseStaticFiles();
         }
 
-        app.MapSimulatorApi(manager, logSink, options.SettingsStore, options.AllowedPathRoot);
+        app.MapSimulatorApi(manager, logSink, options.SettingsStore, options.AllowedPathRoot, opcua);
 
         if (options.EnableCliBridge)
         {
@@ -126,10 +132,15 @@ internal static class Program
             return 1;
         }
 
+        // OPC UA 公開。ポート競合で失敗しても GUI / REST API は継続する（理由 Status に残す）。
+        await opcua.StartAsync(cts.Token);
+        var opcuaStatus = opcua.Status;
+
         System.Console.WriteLine($"Unified Device Simulator Web Host");
         System.Console.WriteLine($"  UI     : http://{options.Bind}:{options.Port}/");
         System.Console.WriteLine($"  REST   : http://{options.Bind}:{options.Port}/api");
         System.Console.WriteLine($"  SignalR: ws://{options.Bind}:{options.Port}/hubs/live");
+        System.Console.WriteLine($"  OPC UA : {DescribeOpcUa(opcuaStatus)}");
         System.Console.WriteLine($"  CLI API: {(options.EnableCliBridge ? "有効" : "無効 (--no-cli-bridge)")}");
         System.Console.WriteLine("Ctrl+C で停止します...");
 
@@ -169,8 +180,21 @@ internal static class Program
         }
 
         await app.StopAsync();
+        await opcua.DisposeAsync();
         return 0;
     }
+
+    /// <summary>
+    /// OPC UA 公開状態を起動ログ向けの 1 行へ整形する (#47)。
+    /// </summary>
+    /// <param name="status">公開状態</param>
+    /// <returns>表示文字列</returns>
+    private static string DescribeOpcUa(OpcUaStatusDto status) => status switch
+    {
+        { Running: true } => $"{status.EndpointUrl}（公開 {status.Published.Count} 台）",
+        { Enabled: false } => "無効（設定で有効化できます）",
+        _ => $"起動に失敗しました: {status.Error}",
+    };
 
     /// <summary>
     /// SPA 用フォールバックをマッピングする。ビルド済み SPA が無い場合は案内を返す。
@@ -306,6 +330,9 @@ internal static class Program
               --path-root <dir>   スナップショット / シナリオで許可する基準ディレクトリ (既定: カレントディレクトリ)
               --allow-any-path    上記の制限を撤廃する (信頼できる環境のみ)
               --open              起動完了後に既定のブラウザで UI を開く
+              --opcua-port <n>    OPC UA 公開のポートを上書き (既定: 設定ファイルの 4840。0 で自動)
+              --no-opcua          OPC UA 公開を無効化する
+              --opcua-pki-root <dir>  OPC UA 証明書の保存先を上書き (コンテナでの永続化用)
               --help, -h          このヘルプを表示
 
             """);

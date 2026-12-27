@@ -74,4 +74,11 @@ public sealed class HostConfig
     /// <summary>ログ設定。</summary>
     [JsonPropertyName("logging")]
     public LoggingConfig Logging { get; set; } = new();
+
+    /// <summary>
+    /// OPC UA 公開の設定 (#47)。起動したシミュレータの値を OPC 30000 型のアドレス空間で公開する。
+    /// シミュレータそのものではなく公開レイヤのため、<see cref="Simulators"/> とは別に扱う。
+    /// </summary>
+    [JsonPropertyName("opcua")]
+    public OpcUaSettings OpcUa { get; set; } = new();
 }

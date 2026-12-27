@@ -1,5 +1,6 @@
-# Unified Device Simulator OPC UA サーバ (#47)
-# シミュレータ群を OPC UA サーバとして公開するコンテナイメージ。
+# Unified Device Simulator OPC UA 単体イメージ (#47)
+# シミュレータを内蔵し、それらを OPC UA で公開するコンテナ。
+# Web GUI 付きで運用する場合は Dockerfile.web（OPC UA 公開を内包）を使う。
 # ci.yml の docker ジョブ（context: . / linux/amd64,linux/arm64 → GHCR）からビルドされる。
 
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build

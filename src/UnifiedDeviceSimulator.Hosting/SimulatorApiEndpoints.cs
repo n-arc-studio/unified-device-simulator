@@ -22,13 +22,15 @@ public static class SimulatorApiEndpoints
     /// 指定すると、クライアントが渡したパスはこの配下に限定される（ディレクトリ外は 403）。
     /// null の場合は制限しないため、HTTP サーバーでは必ず指定すること。
     /// </param>
+    /// <param name="opcua">OPC UA 公開サービス。指定すると <c>/api/opcua</c> を追加 (#47)</param>
     /// <returns>入力されたビルダー（ Fluent ）</returns>
     public static IEndpointRouteBuilder MapSimulatorApi(
         this IEndpointRouteBuilder app,
         SimulatorManager manager,
         InMemoryLogSink? logSink = null,
         AppSettingsStore? settings = null,
-        string? pathRoot = null)
+        string? pathRoot = null,
+        OpcUaPublishingService? opcua = null)
     {
         ArgumentNullException.ThrowIfNull(app);
         ArgumentNullException.ThrowIfNull(manager);
@@ -170,7 +172,12 @@ public static class SimulatorApiEndpoints
 
         if (settings is not null)
         {
-            MapSettings(group, settings);
+            MapSettings(group, settings, opcua);
+        }
+
+        if (opcua is not null)
+        {
+            MapOpcUa(group, opcua);
         }
 
         return app;
@@ -285,18 +292,27 @@ public static class SimulatorApiEndpoints
         });
     }
 
-    /// <summary>設定エンドポイント (#33)。</summary>
-    private static void MapSettings(RouteGroupBuilder group, AppSettingsStore store)
+    /// <summary>
+    /// 設定エンドポイント (#33)。
+    /// <paramref name="opcua"/> を指定すると、設定保存と同時に OPC UA 公開へ反映する (#47)。
+    /// </summary>
+    private static void MapSettings(RouteGroupBuilder group, AppSettingsStore store, OpcUaPublishingService? opcua)
     {
         // GET /api/settings — 現在の設定
         group.MapGet("/settings", () => Results.Ok(store.Get()));
 
         // PUT /api/settings — 設定を置換
-        group.MapPut("/settings", (UiSettings body) =>
+        group.MapPut("/settings", async (UiSettings body, CancellationToken cancellationToken) =>
         {
             try
             {
-                return Results.Ok(store.Set(body));
+                var saved = store.Set(body);
+                if (opcua is not null)
+                {
+                    await opcua.UpdateAsync(saved.OpcUa, cancellationToken).ConfigureAwait(false);
+                }
+
+                return Results.Ok(saved);
             }
             catch (ArgumentOutOfRangeException ex)
             {
@@ -305,6 +321,35 @@ public static class SimulatorApiEndpoints
         });
 
         // POST /api/settings/reset — 既定値へ戻す
-        group.MapPost("/settings/reset", () => Results.Ok(store.Reset()));
+        group.MapPost("/settings/reset", async (CancellationToken cancellationToken) =>
+        {
+            var saved = store.Reset();
+            if (opcua is not null)
+            {
+                await opcua.UpdateAsync(saved.OpcUa, cancellationToken).ConfigureAwait(false);
+            }
+
+            return Results.Ok(saved);
+        });
+    }
+
+    /// <summary>OPC UA 公開エンドポイント (#47)。</summary>
+    private static void MapOpcUa(RouteGroupBuilder group, OpcUaPublishingService opcua)
+    {
+        // GET /api/opcua — 公開状態（エンドポイント URL と公開中のシミュレータ）
+        group.MapGet("/opcua", () => Results.Ok(opcua.Status));
+
+        // PUT /api/opcua — 公開設定を適用（有効化 / ポート変更 / 公開アドレス数変更）
+        group.MapPut("/opcua", async (OpcUaSettings body, CancellationToken cancellationToken) =>
+        {
+            try
+            {
+                return Results.Ok(await opcua.UpdateAsync(body, cancellationToken).ConfigureAwait(false));
+            }
+            catch (ArgumentOutOfRangeException ex)
+            {
+                return Results.BadRequest(new { error = ex.Message });
+            }
+        });
     }
 }

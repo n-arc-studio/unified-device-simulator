@@ -28,7 +28,7 @@ public class SimulatorApiCatalogTests
         var protocols = await host.Client.GetFromJsonAsync<List<ProtocolDto>>("/api/catalog/protocols");
 
         protocols.Should().NotBeNull();
-        protocols!.Select(p => p.Id).Should().BeEquivalentTo("mitsubishi", "omron", "keyence", "modbus", "opcua");
+        protocols!.Select(p => p.Id).Should().BeEquivalentTo("mitsubishi", "omron", "keyence", "modbus");
 
         // 実装済みプロトコルはすべてシミュレータを起動できること。
         protocols.Should().OnlyContain(p => p.SimulatorAvailable);
@@ -110,26 +110,18 @@ public class SimulatorApiCatalogTests
     }
 
     [Fact]
-    public async Task Catalog_Series_OpcUa_ExposesServerSeriesWithDeviceAreas()
+    public async Task Catalog_Series_OpcUa_IsRejectedBecausePublishingIsNotASimulator()
     {
         await using var manager = new SimulatorManager(NullLoggerFactory.Instance);
         await using var host = await RestApiTestHost.CreateAsync(manager);
 
-        // OPC UA は PLCopen (OPC 30000) 準拠のアドレス空間を公開するため、
-        // 他のプロトコルと同様にシリーズ一覧とデバイス領域を持つ (#47)。
-        var series = await host.Client.GetFromJsonAsync<List<SeriesDto>>("/api/catalog/series?protocol=opcua");
+        // OPC UA はシミュレータではなく公開レイヤ (#47)。プロトコルカタログからは外れ、
+        // 起動は /api/opcua の設定で行う。
+        var response = await host.Client.GetAsync("/api/catalog/series?protocol=opcua");
 
-        series.Should().NotBeNull();
-        series!.Select(s => s.Name).Should().BeEquivalentTo("Server");
-        // CS8602 対策: 添字アクセス箇所でも null 非許容を明示する（挙動は不変）。
-        var serverSeries = series![0];
-        serverSeries.Protocol.Should().Be("opcua");
-        serverSeries.DefaultPort.Should().Be(4840);
-
-        var devices = await host.Client.GetFromJsonAsync<List<DeviceInfoDto>>("/api/catalog/devices?protocol=opcua");
-
-        devices!.Select(d => d.Type).Should().BeEquivalentTo("D", "M", "W");
-        devices.Should().ContainSingle(d => d.Type == "M", "ビット領域は 1 つだけ").Which.IsWord.Should().BeFalse();
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        var body = await ReadJsonAsync(response);
+        body.GetProperty("error").GetString().Should().Contain("opcua");
     }
 
     #endregion

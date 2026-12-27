@@ -50,7 +50,6 @@ export const manualSections: ManualSection[] = [
           [L('FINS', 'FINS'), L('オムロン', 'OMRON'), 'CS / CJ / CP / NJ / NX', '9600', L('対応済み', 'Supported')],
           ['Host Link', L('キーエンス', 'KEYENCE'), 'KV / KV-Nano', '5100', L('対応済み', 'Supported')],
           ['Modbus TCP', 'Open', L('TCP Slave', 'TCP Slave'), '502', L('対応済み', 'Supported')],
-          ['OPC UA', 'Open', L('Server', 'Server'), '4840', L('対応済み', 'Supported')],
         ],
       },
       {
@@ -63,8 +62,8 @@ export const manualSections: ManualSection[] = [
       {
         kind: 'note',
         text: L(
-          'OPC UA は、PLCopen が定める OPC 30000 のアドレス空間の形に合わせてデバイス値を公開します。グローバル変数に相当するデバイスは GlobalVars、実行構成は Tasks と Programs の下に参照できます。通信は opc.tcp のみ対応です。',
-          'The OPC UA server publishes device values in the shape defined by the PLCopen OPC 30000 specification. Devices that behave like global variables appear under GlobalVars, and the execution structure under Tasks and Programs. Only opc.tcp is supported.',
+          'OPC UA はシミュレータではなく公開レイヤです。設定で有効にすると、起動中のシミュレータ全体が PLCopen が定める OPC 30000 のアドレス空間の形で公開され、グローバル変数に相当するデバイスは GlobalVars、実行構成は Tasks と Programs の下に参照できます。通信は opc.tcp のみ対応です。',
+          'OPC UA is not a simulator but a publishing layer. When enabled in the settings, every running simulator is published in the shape defined by the PLCopen OPC 30000 specification. Devices that behave like global variables appear under GlobalVars, and the execution structure under Tasks and Programs. Only opc.tcp is supported.',
         ),
       },
     ],
@@ -332,13 +331,14 @@ export const manualSections: ManualSection[] = [
     blocks: [
       {
         kind: 'p',
-        text: L('設定画面では表示言語、プロトコルモジュールの有効 / 無効、ランタイム動作、接続情報をまとめて管理します。', 'Settings holds the display language, protocol module switches, runtime behaviour and connection info.'),
+        text: L('設定画面では表示言語、プロトコルモジュールの有効 / 無効、OPC UA 公開、ランタイム動作、接続情報をまとめて管理します。', 'Settings holds the display language, protocol module switches, OPC UA publishing, runtime behaviour and connection info.'),
       },
       {
         kind: 'ul',
         items: [
           L('表示設定 — UI の表示言語を切り替えます。選択はブラウザに保存され、リロード後も維持されます。', 'Appearance — switch the UI language. The choice is stored in your browser and survives reloads.'),
           L('Protocol Modules — ON にしたモジュールだけがダッシュボードの「Available Simulators」に表示されます。', 'Protocol Modules — only modules switched ON appear under "Available Simulators" on the dashboard.'),
+          L('OPC UA 公開 — 有効にすると、起動中のシミュレータ全体が OPC UA で公開されます。ポートと公開アドレス数を指定でき、現在の接続先エンドポイントと公開中のシミュレータを一覧で確認できます。', 'OPC UA publishing — when enabled, every running simulator is published over OPC UA. Set the port and the number of published addresses, and see the current endpoint and published simulators.'),
           L('Runtime — 自動更新の有無、更新間隔、ログのリングバッファ上限、起動時の状態復元を指定します。', 'Runtime — auto refresh on/off, refresh interval, log ring-buffer limit, and state restore on startup.'),
           L('接続情報 — このアプリが接続しているサーバーのアドレスを表示します。', 'Connection info — shows the address of the server this application is connected to.'),
         ],
@@ -459,7 +459,8 @@ export const manualSections: ManualSection[] = [
         rows: [
           ['MC プロトコル / MC protocol', L('三菱電機の PLC と上位局が通信するためのプロトコル。3E / 4E フレームがある。', 'Mitsubishi Electric protocol for communication between a PLC and an upper station. Comes in 3E and 4E frames.')],
           ['FINS', L('オムロンの PLC 通信プロトコル。UDP と TCP がある。', 'OMRON PLC communication protocol, available over UDP and TCP.')],
-          ['OPC UA', L('ベンダ中立の産業用通信規格。本アプリはサーバとして動作し、デバイス値を公開する。', 'Vendor-neutral industrial communication standard. This app acts as a server that publishes device values.')],
+          ['OPC UA', L('ベンダ中立の産業用通信規格。本アプリはサーバとして動作し、起動中のシミュレータ全体を公開する。シミュレータ自体ではない。', 'Vendor-neutral industrial communication standard. This app acts as a server that publishes every running simulator. It is not itself a simulator.')],
+          ['公開レイヤ / Publishing layer', L('シミュレータの値を上位システムへ渡すための層。OPC UA が該当し、起動・停止に追従してアドレス空間を更新する。', 'A layer that hands simulator values up to higher-level systems. OPC UA plays this role, keeping its address space in sync as simulators start and stop.')],
           ['OPC 30000', L('PLCopen が定める OPC UA のアドレス空間の規約。グローバル変数に相当するデバイスを GlobalVars 配下に置くなどの形を参考にしている。', 'The PLCopen convention for an OPC UA address space. The simulator follows its shape, for example placing devices that behave like global variables under GlobalVars.')],
           ['アクセス局 / Access station', L('MC プロトコルで通信相手を識別する番号。シリーズ名に Station1 などで表れる。', 'In MC protocol, the number identifying a communication partner, shown in series names as Station1 and so on.')],
           ['デバイス / Device', L('PLC のメモリ領域。D はデータレジスタ、M は内部リレーなど。', 'A memory area of the PLC, such as D for data registers or M for internal relays.')],

@@ -47,19 +47,21 @@ internal sealed class RestApiTestHost : IAsyncDisposable
     /// <param name="settings">設定 API を有効にする場合の設定ストア</param>
     /// <param name="cliRunner">CLI プロキシの実行関数。指定すると <c>/api/cli</c> を追加</param>
     /// <param name="pathRoot">スナップショット / シナリオの許可ディレクトリ。null で無制限 (#33)</param>
+    /// <param name="opcua">OPC UA 公開サービス。指定すると <c>/api/opcua</c> を追加 (#47)</param>
     public static async Task<RestApiTestHost> CreateAsync(
         SimulatorManager manager,
         InMemoryLogSink? logSink = null,
         AppSettingsStore? settings = null,
         CliRunnerDelegate? cliRunner = null,
-        string? pathRoot = null)
+        string? pathRoot = null,
+        OpcUaPublishingService? opcua = null)
     {
         var builder = WebApplication.CreateBuilder(Array.Empty<string>());
         builder.Logging.ClearProviders();
         builder.WebHost.UseTestServer();
 
         var app = builder.Build();
-        app.MapSimulatorApi(manager, logSink, settings, pathRoot);
+        app.MapSimulatorApi(manager, logSink, settings, pathRoot, opcua);
 
         if (cliRunner is not null)
         {

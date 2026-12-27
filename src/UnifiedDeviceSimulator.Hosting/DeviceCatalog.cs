@@ -72,19 +72,6 @@ public static class DeviceCatalog
             "Modbus TCP Slave としてのコイル / レジスタ読み書きシミュレーション",
             502, true, new[] { "TCP" },
             new[] { "TCP-Slave" }),
-        new ProtocolDto(
-            "opcua", "OPC UA Server", "Open",
-            "デバイス値を OPC 30000 に準拠した形のアドレス空間で公開する OPC UA サーバ",
-            4840, true, new[] { "opc.tcp" },
-            new[] { "Server" }),
-    };
-
-    /// <summary>OPC UA サーバが公開するデバイス領域（プロトコル依存のデバイスコードは持たない）。</summary>
-    private static readonly DeviceInfoDto[] OpcUaDevices =
-    {
-        new("D", 0, "データ領域 (ワード・読取/書込)", true),
-        new("W", 0, "ワーク領域 (ワード・読取/書込)", true),
-        new("M", 0, "ビット領域 (読取/書込)", false),
     };
 
     /// <summary>指定プロトコルのシリーズ一覧（デバイス定義込み）を返す。</summary>
@@ -139,15 +126,6 @@ public static class DeviceCatalog
                 return new[]
                 {
                     new SeriesDto("modbus", "TCP-Slave", "Modbus TCP Slave（ユニット ID 1）", 502, true, ModbusDevices),
-                };
-
-            case "opcua":
-                return new[]
-                {
-                    new SeriesDto(
-                        "opcua", "Server",
-                        "OPC 30000 に準拠した形のアドレス空間（VAR_GLOBAL 相当のデバイスを GlobalVars 配下に公開）",
-                        4840, true, OpcUaDevices),
                 };
 
             default:

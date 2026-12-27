@@ -5,17 +5,17 @@
 [![.NET](https://img.shields.io/badge/.NET-8.0-512BD4?logo=dotnet)](https://dotnet.microsoft.com/download/dotnet/8.0)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
-C# で開発されたマルチプロトコル産業デバイスシミュレータ。PLC（三菱 MC / オムロン FINS / キーエンス SLMP）に加え Modbus TCP と OPC UA サーバに対応し、PLC 以外の現場機器も模擬できます。
+C# で開発されたマルチプロトコル産業デバイスシミュレータ。PLC（三菱 MC / オムロン FINS / キーエンス SLMP）に加え Modbus TCP に対応し、PLC 以外の現場機器も模擬できます。起動中のシミュレータ全体は OPC UA で公開され、上位システムから標準アドレス空間として参照できます。
 
 ## 特徴
 
 - **4 プロトコル対応** - 三菱 MC Protocol / オムロン FINS / Modbus TCP / キーエンス KV SLMP
-- **OPC UA サーバ** - シミュレータの全デバイスを標準 OPC UA アドレス空間として公開（`None` / `Basic256Sha256`）
+- **OPC UA 公開** - シミュレータではなく公開レイヤ。起動中の全デバイスを標準 OPC UA アドレス空間へ写す（`None` / `Basic256Sha256`）
 - **TCP / UDP デュアル通信** - 同一シミュレータで TCP・UDP を並行リッスン可能
 - **ヘッドレス運用** - 設定ファイル + REST API で CI / Docker / スクリプトから制御
 - **Web GUI** - React + Vite 製のフロントエンド（`frontend/`）。ブラウザで Windows / Linux / macOS から利用
 - **クライアントモード** - フロントエンドのクライアント画面で実 PLC やシミュレータに接続・読み書き・監視
-- **415 テスト** - 単体テスト + REST API / クライアント↔シミュレータ往復統合テスト
+- **434 テスト** - 単体テスト + REST API / クライアント↔シミュレータ往復 / OPC UA 公開の統合テスト
 
 ## クイックスタート
 
@@ -109,42 +109,49 @@ curl http://localhost:8080/api/devices/mitsubishi-0/D/0
 
 ### Docker
 
-Web GUI（フロントエンド）と OPC UA サーバをまとめて起動します。
+Web GUI（フロントエンド）と OPC UA 公開を同一コンテナで起動します。
+OPC UA はシミュレータではなく公開レイヤなので、GUI や REST API で起動したシミュレータの値がそのまま `opc.tcp://localhost:4840` に見えます。
 
 ```bash
 docker compose up --build -d
 ```
 
-| サービス | アドレス | 内容 |
+| 公開 | アドレス | 内容 |
 | --- | --- | --- |
-| `web` | http://localhost:5080/ | React SPA + REST API（`/api`）+ SignalR（`/hubs/live`） |
-| `opcua` | `opc.tcp://localhost:4840/unified-device-simulator` | OPC UA サーバ（OPC 30000 アドレス空間） |
+| Web | http://localhost:5080/ | React SPA + REST API（`/api`）+ SignalR（`/hubs/live`） |
+| OPC UA | `opc.tcp://localhost:4840/unified-device-simulator` | 起動中シミュレータ全体の公開（OPC 30000 アドレス空間） |
 
 ```bash
-docker compose ps                 # ヘルスチェック状態を確認
-docker compose logs -f web opcua  # ログ
-docker compose down               # 停止（ボリュームは残る）
-docker compose down -v            # 停止 + UI 設定・証明書も削除
+docker compose ps          # ヘルスチェック状態を確認
+docker compose logs -f web # ログ
+docker compose down        # 停止（ボリュームは残る）
+docker compose down -v     # 停止 + UI 設定・証明書も削除
 ```
 
 イメージは個別にもビルドできます。
 
 ```bash
-# Web GUI（SPA を多段ビルドで wwwroot に同梱）
+# Web GUI + OPC UA 公開（SPA を多段ビルドで wwwroot に同梱）
 docker build -f Dockerfile.web -t unified-device-simulator/web .
-docker run -p 5080:5080 unified-device-simulator/web
+docker run -p 5080:5080 -p 4840:4840 unified-device-simulator/web
 
-# OPC UA サーバ
+# OPC UA 単体（シミュレータを内蔵した専用イメージ）
 docker build -t unified-device-simulator/opcua .
 docker run -p 4840:4840 unified-device-simulator/opcua
 ```
 
-OPC UA は環境変数 `OPCUA_PORT` / `OPCUA_PKI_ROOT` / `OPCUA_RANGE` で設定変更可能です。
+設定方法の違い:
+
+| イメージ | 設定方法 |
+| --- | --- |
+| `Dockerfile.web` | GUI の「OPC UA 公開」設定、または `--opcua-port` / `--no-opcua` / `--opcua-pki-root` |
+| `Dockerfile`（単体） | 環境変数 `OPCUA_PORT` / `OPCUA_PKI_ROOT` / `OPCUA_RANGE` |
+
 Web ホストはイメージ内で `--bind 0.0.0.0 --port 5080` 固定のため、公開ポートは `-p` か compose で制御します。
 
 > **証明書の注意**: OPC UA の自己署名証明書には生成時のホスト名が SAN として焼き込まれます。
-> `OPCUA_PKI_ROOT` をボリュームで永続化する場合は、compose のように `hostname` を固定してください。
-> ホスト名が変わるとスタックが証明書を不正と判定して起動に失敗します。
+> 証明書ストア（`--opcua-pki-root` / `OPCUA_PKI_ROOT`）をボリュームで永続化する場合は、compose のように `hostname` を固定してください。
+> ホスト名が変わるとクライアントが証明書を不正と判定して接続に失敗します。
 > 証明書はコンテナ間ではなく **ホスト側から `localhost:4840`** で接続する前提の構成です。
 
 ## ライブラリとして使う
@@ -205,17 +212,17 @@ await client.DisconnectAsync();
 │   ├── UnifiedDeviceSimulator.Simulators/        # シミュレータ実装
 │   ├── UnifiedDeviceSimulator.Hosting/           # ヘッドレス運用基盤（設定 + REST API）
 │   ├── UnifiedDeviceSimulator.Web/               # Web GUI ホスト（SPA + API + SignalR）
-│   ├── UnifiedDeviceSimulator.OpcUa/             # OPC UA サーバ
-│   ├── UnifiedDeviceSimulator.OpcUaServer/       # OPC UA 起動ホスト（Docker 用）
+│   ├── UnifiedDeviceSimulator.OpcUa/             # OPC UA 公開レイヤ（ゲートウェイ + アドレス空間）
+│   ├── UnifiedDeviceSimulator.OpcUaServer/       # OPC UA 単体起動ホスト（Docker 用）
 │   └── UnifiedDeviceSimulator.Console/           # コンソールアプリ
 ├── tests/
 │   └── UnifiedDeviceSimulator.Tests/             # 単体・統合テスト
 ├── frontend/                                  # React フロントエンド（Web GUI）
 ├── examples/                                  # 設定ファイル例
 ├── docs/                                      # DocFX ドキュメント
-├── Dockerfile                                 # OPC UA サーバ イメージ
-├── Dockerfile.web                             # Web GUI イメージ（SPA + API）
-├── docker-compose.yml                         # web + opcua のローカル検証スタック
+├── Dockerfile                                 # OPC UA 単体イメージ（シミュレータ内蔵）
+├── Dockerfile.web                             # Web GUI + OPC UA 公開イメージ（SPA + API）
+├── docker-compose.yml                         # Web GUI + OPC UA 公開のローカル検証スタック
 └── UnifiedDeviceSimulator.sln
 ```
 
@@ -242,9 +249,18 @@ dotnet test --collect:"XPlat Code Coverage"
 | オムロン FINS（CP / CJ / CS） | ✅ |
 | Modbus TCP | ✅ |
 | キーエンス KV SLMP | ✅ |
-| OPC UA Server | ✅ |
 | S7comm（Siemens） | ❌ 対応予定なし |
 | EtherNet/IP（Rockwell） | ❌ 対応予定なし |
+
+### OPC UA
+
+OPC UA はシミュレータではなく、起動中のシミュレータ全体を公開するノースバウンドレイヤです。
+したがって「対応プロトコル」のシミュレータ一覧には含まれず、設定（GUI / `--opcua-*`）で有効化します。
+
+| 機能 | 対応状況 |
+| --- | --- |
+| OPC UA Server（公開） | ✅ |
+| OPC UA Client | ❌（クライアントモードは MC / FINS / SLMP / Modbus のみ） |
 
 ## 開発環境
 

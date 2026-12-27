@@ -25,7 +25,13 @@ public sealed class SimulatorApiHost : IAsyncDisposable
     /// <param name="port">リッスンポート。0 の場合は空きポートを自動選択</param>
     /// <param name="logLevel">ログレベル（"None" で無音化）</param>
     /// <param name="cancellationToken">キャンセルトークン</param>
-    public async Task StartAsync(SimulatorManager manager, int port = 8080, string logLevel = "Warning", CancellationToken cancellationToken = default)
+    /// <param name="opcua">OPC UA 公開サービス。指定すると <c>/api/opcua</c> を公開する (#47)</param>
+    public async Task StartAsync(
+        SimulatorManager manager,
+        int port = 8080,
+        string logLevel = "Warning",
+        CancellationToken cancellationToken = default,
+        OpcUaPublishingService? opcua = null)
     {
         ArgumentNullException.ThrowIfNull(manager);
 
@@ -40,7 +46,7 @@ public sealed class SimulatorApiHost : IAsyncDisposable
         builder.WebHost.UseUrls($"http://127.0.0.1:{port}");
 
         var app = builder.Build();
-        app.MapSimulatorApi(manager);
+        app.MapSimulatorApi(manager, opcua: opcua);
 
         await app.StartAsync(cancellationToken);
 

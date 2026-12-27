@@ -1,6 +1,6 @@
 # Unified Device Simulator Web GUI
-# React SPA と .NET Web ホスト（REST API + SignalR）を同一イメージに同梱し、
-# 単一ポートから UI と API を配信する。
+# React SPA と .NET Web ホスト（REST API + SignalR + OPC UA 公開）を同一イメージに同梱し、
+# 単一ポートから UI と API を配信する。OPC UA は 4840 で別途リッスンする (#47)。
 #
 #   docker compose up --build web
 #   http://localhost:5080/
@@ -52,6 +52,7 @@ RUN apt-get update \
 USER $APP_UID
 
 EXPOSE 5080
+EXPOSE 4840
 
 HEALTHCHECK --interval=15s --timeout=5s --start-period=20s --retries=3 \
     CMD curl -fsS http://127.0.0.1:5080/api/stats || exit 1

@@ -1,5 +1,5 @@
 import { createContext, useContext } from 'react'
-import type { LogEntryDto, ProtocolDto, RuntimeStatsDto, StartSimulatorRequest, UiSettingsDto } from './api/types'
+import type { LogEntryDto, OpcUaStatusDto, ProtocolDto, RuntimeStatsDto, StartSimulatorRequest, UiSettingsDto } from './api/types'
 
 /** ローカルに保持するシミュレータ設定（プロファイル）。サーバー未起動でも一覧に残す。 */
 export interface SimProfile {
@@ -35,6 +35,8 @@ export interface AppState {
 
   protocols: ProtocolDto[]
   settings: UiSettingsDto | null
+  /** OPC UA 公開の状態。サーバーが非対応の場合は null (#47) */
+  opcua: OpcUaStatusDto | null
   sims: SimulatorRow[]
   stats: RuntimeStatsDto
   /** スループットの時系列（SignalR の stats 配信から蓄積） */
@@ -56,6 +58,7 @@ export interface AppState {
   clearLogs: () => Promise<number>
   saveSettings: (next: UiSettingsDto) => Promise<void>
   resetSettings: () => Promise<UiSettingsDto>
+  refreshOpcUa: () => Promise<void>
   refresh: () => Promise<void>
 }
 
