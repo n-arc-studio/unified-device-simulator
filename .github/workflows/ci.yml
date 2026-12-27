@@ -154,7 +154,10 @@ jobs:
           dotnet-version: ${{ env.DOTNET_VERSION }}
 
       - name: Install DocFX
-        run: dotnet tool install --global docfx --version 2.75.2
+        # 2.75.2 は同梱 MSBuild が古く、自前で解決する SDK が 8.0.x 固定になる
+        # (global.json は参照されない)。net10.0 を targets すると metadata が
+        # NETSDK1045 で落ちるため、新しい SDK を選択する 2.82.0 系へ引き上げる。
+        run: dotnet tool install --global docfx --version 2.82.0
 
       - name: Restore & Build
         run: |

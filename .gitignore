@@ -17,6 +17,7 @@ publish/
 # DocFX generated files (リポジトリ直下のみ。`api/` だと frontend/src/api が消える)
 /_site/
 /api/
+/api-docs/
 /coverage/
 *.yml
 *.yaml
