@@ -28,6 +28,15 @@
   it reproduces identically on the `net8.0` control build and CI (ubuntu checkout) is unaffected. The user chose to record it
   as a known pre-existing failure and exclude it from this upgrade's gates. Do NOT add `.gitattributes` and do NOT change
   git config. Task 05's format gate is therefore informational only.
+- **Pre-existing `CS0618` warnings (13) are to be FIXED in task 04**, not left and not suppressed: 11 in
+  `tests\UnifiedDeviceSimulator.Tests\Integration\OpcUaRoundTripTests.cs` and 2 in `src\UnifiedDeviceSimulator.OpcUa\OpcUaServerHost.cs`.
+  They surface to task 05's gate once `OpcUaServer` joins the solution. The API mapping is recorded in
+  `tasks/04-opcuaserver-host/task.md`.
+- **`dotnet publish -r <rid>` rewrites every `packages.lock.json`** (appends `"net10.0/<rid>": {}`) because
+  `Directory.Build.props` sets `RestorePackagesWithLockFile=true`; the next `restore --locked-mode` then fails with `NU1004`.
+  Both escape hatches were tested and rejected (`-p:RestorePackagesWithLockFile=false` → `NU1005`, `--no-restore` → `NETSDK1047`).
+  The user chose the **operating rule** over a durable `Directory.Build.props` change: after any local RID publish, revert
+  `**/packages.lock.json` and verify none is dirty before committing.
 
 ## Upgrade Options
 
