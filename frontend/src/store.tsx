@@ -36,10 +36,9 @@ const defaultProfiles: SimProfile[] = [
     series: 'QJ71E71_Binary_Station1',
     tcp: 5000,
     udp: null,
-    scenario: null,
     serverId: null,
   },
-  { id: 'p-omron', protocol: 'omron', series: null, tcp: 9600, udp: 9600, scenario: null, serverId: null },
+  { id: 'p-omron', protocol: 'omron', series: null, tcp: 9600, udp: 9600, serverId: null },
 ]
 
 function loadProfiles(): SimProfile[] {
@@ -220,7 +219,6 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
         series: s.series,
         tcp: s.tcp,
         udp: s.udp,
-        scenario: null,
         serverId: s.id,
         running: s.running,
         connections: s.connections,
@@ -270,7 +268,6 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
           series: row.series,
           tcp: row.tcp,
           udp: row.udp,
-          scenario: row.scenario,
         })
         attachServerId(id, created.id)
         setServerSimsSync((prev) => [...prev.filter((s) => s.id !== created.id), created])
@@ -335,7 +332,6 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
         series: req.series ?? null,
         tcp: req.tcp ?? null,
         udp: req.udp ?? null,
-        scenario: req.scenario ?? null,
         serverId: created.id,
       }
       setProfilesSync((prev) => [...prev, profile])
@@ -382,7 +378,6 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
         series: req.series ?? null,
         tcp: req.tcp ?? null,
         udp: req.udp ?? null,
-        scenario: req.scenario ?? null,
       }
 
       try {

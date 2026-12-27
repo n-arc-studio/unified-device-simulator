@@ -33,7 +33,9 @@ services:
       - "--opcua-pki-root"
       - "/data/opcua-pki"
     volumes:
-      # UI 設定（~/.unified-device-simulator/settings.json）・スナップショット・OPC UA 証明書。
+      # UI 設定（$HOME/.unified-device-simulator/settings.json。HOME は /data）と OPC UA 証明書。
+      # スナップショットは --path-root（既定はカレントディレクトリ /app）配下に書かれるため、
+      # ボリュームへ残したい場合は --path-root /data を指定する。
       - web-data:/data
     restart: unless-stopped
     healthcheck:

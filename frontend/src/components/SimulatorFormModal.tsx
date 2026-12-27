@@ -10,7 +10,6 @@ export interface SimulatorFormValues {
   series: string | null
   tcp: number | null
   udp: number | null
-  scenario: string | null
 }
 
 /**
@@ -39,7 +38,6 @@ export function SimulatorFormModal({
   const [seriesName, setSeriesName] = useState(initial?.series ?? '')
   const [port, setPort] = useState(String(initial?.tcp ?? available[0]?.defaultPort ?? 5000))
   const [udp, setUdp] = useState(initial?.udp != null)
-  const [scenario, setScenario] = useState(initial?.scenario ?? '')
   const [busy, setBusy] = useState(false)
 
   // 初回は初期値を尊重し、プロトコルを切り替えたときだけ既定ポートへ追従させる。
@@ -79,7 +77,6 @@ export function SimulatorFormModal({
       series: seriesName === '' ? null : seriesName,
       tcp: Number(port) || null,
       udp: udp && supportsUdp ? udpPort : null,
-      scenario: scenario.trim() === '' ? null : scenario.trim(),
     })
   }
 
@@ -138,19 +135,10 @@ export function SimulatorFormModal({
             </label>
           </div>
         )}
-        <label className="col-span-2 text-xs text-slate-400">
-          {t('dash.new.scenario')}
-          <input
-            className="field mt-1 w-full font-mono"
-            placeholder="examples/scenario-timer.json"
-            value={scenario}
-            onChange={(e) => setScenario(e.target.value)}
-          />
-        </label>
       </div>
       <p className="mt-3 text-[11px] leading-relaxed text-slate-500">
         {t('dash.new.hintBefore')}
-        <code className="font-mono text-accent-400">--port --series --scenario</code>
+        <code className="font-mono text-accent-400">--port --series</code>
         {t('dash.new.hintAfter')}
       </p>
     </Modal>

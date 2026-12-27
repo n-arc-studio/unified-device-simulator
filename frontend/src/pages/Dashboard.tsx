@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { Card, Stat, StatusDot } from '../components/ui'
 import { ConfirmDialog } from '../components/Modal'
 import { DeviceMonitor } from '../components/DeviceMonitor'
@@ -7,11 +7,8 @@ import { SimulatorFormModal, type SimulatorFormValues } from '../components/Simu
 import { useToast } from '../toast-context'
 import { useAppState, type SimulatorRow } from '../app-context'
 import { useI18n } from '../i18n/locale-context'
-import { api } from '../api/client'
 import { formatUptime } from '../format'
 import type { StartSimulatorRequest } from '../api/types'
-
-const SNAPSHOT_KEY = 'pls.snapshotPath'
 
 /** 例外を UI 向けメッセージ文字列に潰す。 */
 function msg(e: unknown): string {
@@ -79,18 +76,9 @@ export default function Dashboard() {
   const toast = useToast()
   const { t } = useI18n()
 
-  const [target, setTarget] = useState('')
   const [showNew, setShowNew] = useState(false)
   const [editTarget, setEditTarget] = useState<SimulatorRow | null>(null)
   const [confirmStopAll, setConfirmStopAll] = useState(false)
-  const [scenarioPath, setScenarioPath] = useState('')
-  const [snapshotPath, setSnapshotPath] = useState(
-    () => localStorage.getItem(SNAPSHOT_KEY) ?? 'out/snapshot-{timestamp}.json',
-  )
-
-  const running = useMemo(() => sims.filter((s) => s.running), [sims])
-  const targetId =
-    target !== '' && running.some((s) => (s.serverId ?? '') === target) ? target : (running[0]?.serverId ?? '')
 
   const onToggle = async (row: SimulatorRow) => {
     try {
@@ -141,32 +129,7 @@ export default function Dashboard() {
     series: row.series,
     tcp: row.tcp,
     udp: row.udp,
-    scenario: row.scenario,
   })
-
-  const onSnapshot = async () => {
-    if (!targetId) {
-      toast.push(t('client.noSim'), 'error')
-      return
-    }
-    try {
-      localStorage.setItem(SNAPSHOT_KEY, snapshotPath)
-      const res = await api.snapshot(targetId, snapshotPath)
-      toast.push(t('dash.toast.snapshotOk', { path: res.path }), 'success')
-    } catch (e) {
-      toast.push(t('dash.toast.snapshotFailed', { msg: msg(e) }), 'error')
-    }
-  }
-
-  const onApplyScenario = async () => {
-    if (!targetId || scenarioPath.trim() === '') return
-    try {
-      await api.applyScenario(targetId, scenarioPath.trim())
-      toast.push(t('dash.toast.scenarioApplied'), 'success')
-    } catch (e) {
-      toast.push(t('dash.toast.scenarioFailed', { msg: msg(e) }), 'error')
-    }
-  }
 
   const peak = Math.max(1, ...statsHistory)
 
@@ -292,73 +255,22 @@ export default function Dashboard() {
 
       <DynamicsPanel />
 
-      <div className="grid gap-4 xl:grid-cols-3">
-        <Card title={t('dash.data')}>
-          <label className="block text-xs text-slate-400">
-            {t('client.simulator')}
-            <select className="field mt-1 w-full" value={targetId} onChange={(e) => setTarget(e.target.value)}>
-              {running.length === 0 && <option value="">-</option>}
-              {running.map((s) => (
-                <option key={s.serverId ?? s.id} value={s.serverId ?? ''}>
-                  {s.serverId} ({s.protocol})
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <label className="mt-3 block text-xs text-slate-400">
-            {t('dash.new.scenario')}
-            <input
-              className="field mt-1 w-full font-mono"
-              placeholder="examples/scenario-timer.json"
-              value={scenarioPath}
-              onChange={(e) => setScenarioPath(e.target.value)}
-            />
-          </label>
-          <button
-            className="btn btn-primary mt-2 w-full justify-center"
-            onClick={() => void onApplyScenario()}
-            disabled={!targetId || scenarioPath.trim() === ''}
-          >
-            {t('common.load')}
-          </button>
-
-          <label className="mt-4 block text-xs text-slate-400">
-            {t('dash.snapshot.aria')}
-            <input
-              className="field mt-1 w-full font-mono"
-              value={snapshotPath}
-              placeholder={t('dash.snapshot.ph')}
-              onChange={(e) => setSnapshotPath(e.target.value)}
-            />
-          </label>
-          <button
-            className="btn btn-ghost mt-2 w-full justify-center"
-            onClick={() => void onSnapshot()}
-            disabled={!targetId}
-          >
-            {t('dash.snapshot.btn')}
-          </button>
-          {running.length === 0 && <p className="mt-3 text-[11px] text-warn">{t('client.noSim')}</p>}
-        </Card>
-
-        <Card title={t('dash.throughput')} className="xl:col-span-2">
-          {statsHistory.length === 0 ? (
-            <p className="py-6 text-center text-sm text-slate-500">{t('common.loading')}</p>
-          ) : (
-            <div className="flex items-end gap-1" role="img" aria-label={t('dash.throughput')}>
-              {statsHistory.map((v, i) => (
-                <div
-                  key={i}
-                  className="flex-1 rounded-sm bg-accent-600/60 transition hover:bg-accent-500"
-                  style={{ height: Math.max(2, (v / peak) * 72) }}
-                  title={`${v.toFixed(1)} ops/s`}
-                />
-              ))}
-            </div>
-          )}
-        </Card>
-      </div>
+      <Card title={t('dash.throughput')}>
+        {statsHistory.length === 0 ? (
+          <p className="py-6 text-center text-sm text-slate-500">{t('common.loading')}</p>
+        ) : (
+          <div className="flex items-end gap-1" role="img" aria-label={t('dash.throughput')}>
+            {statsHistory.map((v, i) => (
+              <div
+                key={i}
+                className="flex-1 rounded-sm bg-accent-600/60 transition hover:bg-accent-500"
+                style={{ height: Math.max(2, (v / peak) * 72) }}
+                title={`${v.toFixed(1)} ops/s`}
+              />
+            ))}
+          </div>
+        )}
+      </Card>
 
       {showNew && (
         <SimulatorFormModal

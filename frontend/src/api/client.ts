@@ -14,7 +14,6 @@ import type {
   RuntimeStatsDto,
   SeriesDto,
   SimulatorDto,
-  SnapshotResultDto,
   StartSimulatorRequest,
   UiSettingsDto,
 } from './types'
@@ -129,19 +128,6 @@ export class ApiClient {
       `/devices/${encodeURIComponent(id)}/${encodeURIComponent(type)}/${address}?size=${size}`,
       { method: 'PUT', body: JSON.stringify(body) },
     )
-  }
-
-  // --- シナリオ / スナップショット --------------------------------------
-
-  applyScenario(simulatorId: string, path: string): Promise<{ simulatorId: string; path: string }> {
-    return this.request('/scenarios', { method: 'POST', body: JSON.stringify({ simulatorId, path }) })
-  }
-
-  snapshot(simulatorId: string, path: string): Promise<SnapshotResultDto> {
-    return this.request<SnapshotResultDto>(`/simulators/${encodeURIComponent(simulatorId)}/snapshot`, {
-      method: 'POST',
-      body: JSON.stringify({ path }),
-    })
   }
 
   // --- 値の自動変化（ダイナミクス） (#50) --------------------------------

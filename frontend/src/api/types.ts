@@ -190,11 +190,5 @@ export interface CliRunResultDto {
   elapsedMs: number
 }
 
-/** POST /api/simulators/{id}/snapshot の結果 */
-export interface SnapshotResultDto {
-  simulatorId: string
-  path: string
-}
-
 /** GET /api/cli/commands */
 export type CliCommandsDto = string[]

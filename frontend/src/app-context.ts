@@ -9,7 +9,6 @@ export interface SimProfile {
   series: string | null
   tcp: number | null
   udp: number | null
-  scenario: string | null
   /** 起動中に紐づくサーバー側 ID。停止中は null */
   serverId: string | null
 }

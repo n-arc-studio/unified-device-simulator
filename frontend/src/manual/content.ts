@@ -158,8 +158,8 @@ export const manualSections: ManualSection[] = [
       {
         kind: 'p',
         text: L(
-          '各行には「設定を変更」（✎）と「削除」（✕）があります。✎ ではプロトコル・シリーズ・ポート・シナリオを後から変更できます。停止中の行は設定の保存だけを行い、起動中の行は新しい設定で自動的に起動し直します。✕ は行を一覧から取り除きます。起動中の行を削除した場合は、まず停止してから取り除きます。他のクライアントや CLI が起動した行（✎ の無い行）は設定を変更できませんが、削除はできます。',
-          'Each row has Edit settings (✎) and Delete (✕). Use ✎ to change the protocol, series, port, or scenario afterwards. For a stopped row this only saves the settings; for a running row the simulator restarts with the new settings. Use ✕ to remove the row from the list; a running row is stopped first. Rows started by another client or the CLI (no ✎ button) cannot be edited, but can be deleted.',
+          '各行には「設定を変更」（✎）と「削除」（✕）があります。✎ ではプロトコル・シリーズ・ポートを後から変更できます。停止中の行は設定の保存だけを行い、起動中の行は新しい設定で自動的に起動し直します。✕ は行を一覧から取り除きます。起動中の行を削除した場合は、まず停止してから取り除きます。他のクライアントや CLI が起動した行（✎ の無い行）は設定を変更できませんが、削除はできます。',
+          'Each row has Edit settings (✎) and Delete (✕). Use ✎ to change the protocol, series, or port afterwards. For a stopped row this only saves the settings; for a running row the simulator restarts with the new settings. Use ✕ to remove the row from the list; a running row is stopped first. Rows started by another client or the CLI (no ✎ button) cannot be edited, but can be deleted.',
         ),
       },
       {
@@ -171,7 +171,10 @@ export const manualSections: ManualSection[] = [
       },
       {
         kind: 'p',
-        text: L('Scenario (JSON) はデバイス初期値やタイマ設定をまとめて定義する JSON です。「読み込み」で適用、「保存」で書き出します。スナップショット保存先はコンソールの --snapshot-out に対応します。', 'Scenario (JSON) defines device initial values and timers in one file. Load applies it, Save writes it out. The snapshot output path maps to the console --snapshot-out option.'),
+        text: L(
+          'シナリオ（デバイス初期値や値の自動変化の定義）とスナップショット（全デバイス値の書き出し）はサーバー側のファイルを扱うため、Web GUI からは行いません。コンソールの --scenario / --snapshot-out、設定 JSON の scenario、または REST API（POST /api/scenarios、POST /api/simulators/{id}/snapshot）をご利用ください。値の自動変化は「値の自動変化」パネルから起動中のシミュレータへ即時反映できます。',
+          'Scenarios (device initial values and value-dynamics definitions) and snapshots (a dump of every device value) work with files on the server, so the Web GUI does not offer them. Use the console --scenario / --snapshot-out options, the scenario key in the settings JSON, or the REST API (POST /api/scenarios, POST /api/simulators/{id}/snapshot). Value dynamics can still be applied to a running simulator from the "Value dynamics" panel.',
+        ),
       },
     ],
   },
