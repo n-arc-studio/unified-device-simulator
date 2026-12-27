@@ -4,7 +4,7 @@
 #   master push: 上記に加えて DocFX ドキュメントを GitHub Pages へ公開
 #   v* タグ    : テスト通過後、以下を自動公開
 #                - GitHub Release : Console の MSI / tar.gz
-#                - GHCR           : OPC UA サーバの Docker イメージ
+#                - GHCR           : Web GUI + OPC UA 公開の Docker イメージ
 #                - NuGet.org      : ライブラリパッケージ（NUGET_API_KEY 設定時のみ）
 #
 # 必要なシークレット:
@@ -257,7 +257,7 @@ jobs:
           path: release/
 
   # ────────────────────────────────────────────────────────
-  # Docker イメージ（OPC UA サーバ）→ GHCR
+  # Docker イメージ（Web GUI + OPC UA 公開）→ GHCR
   #   ghcr.io/<owner>/<repo>:1.2.3 / :1.2 / :latest
   #   GITHUB_TOKEN で認証するためシークレット追加は不要
   # ────────────────────────────────────────────────────────

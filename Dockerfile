@@ -1,29 +1,63 @@
-# Unified Device Simulator OPC UA 単体イメージ (#47)
-# シミュレータを内蔵し、それらを OPC UA で公開するコンテナ。
-# Web GUI 付きで運用する場合は Dockerfile.web（OPC UA 公開を内包）を使う。
+# Unified Device Simulator — 唯一の Docker イメージ
+# React SPA と .NET Web ホスト（REST API + SignalR + OPC UA 公開）を同一イメージに同梱し、
+# 単一ポートから UI と API を配信する。OPC UA は 4840 で別途リッスンする (#47)。
+# OPC UA だけを単独で使いたい場合もこのイメージで、4840 を見ればよい。
+#
+#   docker compose up --build -d      # http://localhost:5080/
+#   docker build -t unified-device-simulator/web .
+#
 # ci.yml の docker ジョブ（context: . / linux/amd64,linux/arm64 → GHCR）からビルドされる。
 
+# ---------- Stage 1: React SPA ビルド ----------
+FROM node:24-alpine AS spa
+WORKDIR /spa
+
+# npm ci のレイヤをキャッシュするため、まずマニフェストのみコピーする。
+COPY frontend/package.json frontend/package-lock.json ./
+RUN npm ci --no-audit --no-fund
+
+COPY frontend/ ./
+RUN npm run build
+
+# ---------- Stage 2: .NET publish ----------
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
 
-# 依存関係の復元をキャッシュするため、まずプロジェクトファイルのみをコピー。
+# 依存関係の復元をキャッシュするため、まずプロジェクトファイルのみをコピーする。
 COPY ["UnifiedDeviceSimulator.sln", "Directory.Build.props", "./"]
 COPY ["src/", "src/"]
 
-# OPC UA スタックはリフレクションに依存するためトリミングしない。
+# SPA は Stage 1 の成果物を後段で直接配置するため、ImportSpaDist ターゲットは発火しない。
 # 参照プロジェクトの .nupkg 生成（GeneratePackageOnBuild）は Docker ビルドでは不要なので無効化。
-RUN dotnet publish src/UnifiedDeviceSimulator.OpcUaServer/UnifiedDeviceSimulator.OpcUaServer.csproj \
+RUN dotnet publish src/UnifiedDeviceSimulator.Web/UnifiedDeviceSimulator.Web.csproj \
     -c Release -o /app/publish \
     /p:UseAppHost=false /p:GeneratePackageOnBuild=false
 
-FROM mcr.microsoft.com/dotnet/runtime:10.0 AS runtime
+# ---------- Stage 3: runtime ----------
+FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
 WORKDIR /app
 
+# コンテナ内は常に本番設定。バインドアドレスはイメージ内で固定（0.0.0.0）し、
+# 公開ポートは compose / docker run の -p で制御する。
+ENV ASPNETCORE_ENVIRONMENT=Production
+ENV HOME=/data
+
 COPY --from=build /app/publish ./
+COPY --from=spa /spa/dist ./wwwroot/
 
-# OPC UA 標準ポート。環境変数 OPCUA_PORT / OPCUA_PKI_ROOT で上書き可能。
+# ヘルスチェック用の HTTP クライアント。イメージ軽量化のため最小構成で導入する。
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends curl \
+    && rm -rf /var/lib/apt/lists/* \
+    && mkdir -p /data \
+    && chown -R $APP_UID:$APP_UID /data
+
+USER $APP_UID
+
+EXPOSE 5080
 EXPOSE 4840
-ENV OPCUA_PORT=4840
-ENV OPCUA_PKI_ROOT=/app/pki
 
-ENTRYPOINT ["dotnet", "UnifiedDeviceSimulator.OpcUaServer.dll"]
+HEALTHCHECK --interval=15s --timeout=5s --start-period=20s --retries=3 \
+    CMD curl -fsS http://127.0.0.1:5080/api/stats || exit 1
+
+ENTRYPOINT ["dotnet", "UnifiedDeviceSimulator.Web.dll", "--bind", "0.0.0.0", "--port", "5080"]

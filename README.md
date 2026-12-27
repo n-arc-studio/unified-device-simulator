@@ -197,24 +197,15 @@ docker compose down        # 停止（ボリュームは残る）
 docker compose down -v     # 停止 + UI 設定・証明書も削除
 ```
 
-イメージは個別にもビルドできます。
+イメージは個別にもビルドできます（リポジトリ直下の `Dockerfile` が唯一のイメージ定義です）。
 
 ```bash
 # Web GUI + OPC UA 公開（SPA を多段ビルドで wwwroot に同梱）
-docker build -f Dockerfile.web -t unified-device-simulator/web .
+docker build -t unified-device-simulator/web .
 docker run -p 5080:5080 -p 4840:4840 unified-device-simulator/web
-
-# OPC UA 単体（シミュレータを内蔵した専用イメージ）
-docker build -t unified-device-simulator/opcua .
-docker run -p 4840:4840 unified-device-simulator/opcua
 ```
 
-設定方法の違い:
-
-| イメージ | 設定方法 |
-| --- | --- |
-| `Dockerfile.web` | GUI の「OPC UA 公開」設定、または `--opcua-port` / `--no-opcua` / `--opcua-pki-root` |
-| `Dockerfile`（単体） | 環境変数 `OPCUA_PORT` / `OPCUA_PKI_ROOT` / `OPCUA_RANGE` |
+OPC UA の設定は、GUI の「OPC UA 公開」設定、または `--opcua-port` / `--no-opcua` / `--opcua-pki-root` で行います。
 
 Web ホストはイメージ内で `--bind 0.0.0.0 --port 5080` 固定のため、公開ポートは `-p` か compose で制御します。
 
@@ -294,8 +285,7 @@ await client.DisconnectAsync();
 ├── frontend/                                  # React フロントエンド（Web GUI）
 ├── examples/                                  # 設定ファイル例
 ├── docs/                                      # DocFX ドキュメント
-├── Dockerfile                                 # OPC UA 単体イメージ（シミュレータ内蔵）
-├── Dockerfile.web                             # Web GUI + OPC UA 公開イメージ（SPA + API）
+├── Dockerfile                                 # Web GUI + OPC UA 公開イメージ（SPA + API + SignalR）
 ├── docker-compose.yml                         # Web GUI + OPC UA 公開のローカル検証スタック
 └── UnifiedDeviceSimulator.sln
 ```

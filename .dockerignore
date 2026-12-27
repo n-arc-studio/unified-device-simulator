@@ -23,6 +23,6 @@ coverage/
 **/node_modules/
 frontend/dist/
 
-# Web ホストの wwwroot は Dockerfile.web が SPA ビルド成果物で置き換える。
+# Web ホストの wwwroot は Dockerfile が SPA ビルド成果物で置き換える。
 # ローカルビルドの名残が混ざると古い UI が配信されるため、必ず除外する。
 src/UnifiedDeviceSimulator.Web/wwwroot/
