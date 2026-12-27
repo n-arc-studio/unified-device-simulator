@@ -138,5 +138,5 @@ await simulator.StopAsync();
 
 ## 関連リンク
 
-- [プロジェクト概要](../README.md)
+- [プロジェクト概要](../index.md)
 - [GitHubリポジトリ](https://github.com/n-arc-studio/unified-device-simulator)

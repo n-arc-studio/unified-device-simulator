@@ -22,9 +22,11 @@ publish/
 *.yml
 *.yaml
 
-# 上記は DocFX の生成物用。Docker Compose の定義は追跡対象にする。
+# 上記は DocFX の生成物用。追跡対象にする yml をここで戻す。
 !docker-compose.yml
 !docker-compose.*.yml
+# DocFX のサイト構成 (ビルド済み api/toc.yml とは別物)
+!toc.yml
 
 # フロントエンド (React + Vite)
 node_modules/
