@@ -15,6 +15,12 @@ public sealed class OpcUaServerHost : IAsyncDisposable
     private readonly string _pkiRoot;
     private ApplicationInstance? _application;
 
+    /// <summary>
+    /// OPC UA スタックの診断用テレメトリ。ログプロバイダを登録しないため、
+    /// 従来 <c>TraceConfiguration.TraceMasks = 0</c> で得られていたのと同じく出力は静音。
+    /// </summary>
+    private static readonly ITelemetryContext Telemetry = DefaultTelemetry.Create(static _ => { });
+
     /// <summary>サーバがリッスンしている OPC UA エンドポイント URL。</summary>
     public string EndpointUrl { get; private set; } = string.Empty;
 
@@ -40,7 +46,7 @@ public sealed class OpcUaServerHost : IAsyncDisposable
         var configuration = BuildConfiguration();
         await configuration.ValidateAsync(ApplicationType.Server, cancellationToken).ConfigureAwait(false);
 
-        _application = new ApplicationInstance(configuration)
+        _application = new ApplicationInstance(configuration, Telemetry)
         {
             ApplicationType = ApplicationType.Server,
         };
@@ -131,10 +137,6 @@ public sealed class OpcUaServerHost : IAsyncDisposable
             ClientConfiguration = new ClientConfiguration
             {
                 DefaultSessionTimeout = 60000,
-            },
-            TraceConfiguration = new TraceConfiguration
-            {
-                TraceMasks = 0,
             },
             DisableHiResClock = true,
         };

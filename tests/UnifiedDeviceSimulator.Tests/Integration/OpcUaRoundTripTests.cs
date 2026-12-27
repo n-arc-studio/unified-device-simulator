@@ -15,6 +15,12 @@ namespace UnifiedDeviceSimulator.Tests.Integration;
 /// </summary>
 public class OpcUaRoundTripTests
 {
+    /// <summary>OPC UA クライアントの診断用テレメトリ。ログプロバイダを登録しないため出力は静音。</summary>
+    private static readonly ITelemetryContext Telemetry = DefaultTelemetry.Create(static _ => { });
+
+    /// <summary>セッション生成ファクトリ。廃止された <c>Session.Create</c> 静的メソッドの代替。</summary>
+    private static readonly ISessionFactory SessionFactory = new DefaultSessionFactory(Telemetry);
+
     private static SimulatorDeviceSource CreateSource(IDeviceSimulator simulator) =>
         new(
             "Mitsubishi",
@@ -65,12 +71,15 @@ public class OpcUaRoundTripTests
         return configuration;
     }
 
-    private static async Task<Session> ConnectAsync(ApplicationConfiguration configuration, string endpointUrl)
+    private static async Task<ISession> ConnectAsync(ApplicationConfiguration configuration, string endpointUrl)
     {
-        var endpoint = CoreClientUtils.SelectEndpoint(configuration, endpointUrl, false, 15000);
-        var configuredEndpoint = new ConfiguredEndpoint(null, endpoint, EndpointConfiguration.Create(configuration));
+        var endpoint = await CoreClientUtils.SelectEndpointAsync(configuration, endpointUrl, false, 15000, Telemetry, CancellationToken.None);
+        // SelectEndpointAsync is nullable-annotated (unlike the obsolete sync SelectEndpoint): fail with a
+        // readable message instead of an opaque NullReferenceException deep inside the stack.
+        endpoint.Should().NotBeNull($"the server must advertise an endpoint at {endpointUrl}");
+        var configuredEndpoint = new ConfiguredEndpoint(null, endpoint!, EndpointConfiguration.Create(configuration));
         var identity = new UserIdentity(new AnonymousIdentityToken());
-        return await Session.Create(
+        return await SessionFactory.CreateAsync(
             configuration,
             configuredEndpoint,
             updateBeforeConnect: false,
@@ -81,29 +90,29 @@ public class OpcUaRoundTripTests
             ct: CancellationToken.None);
     }
 
-    private static object? ReadValue(Session session, NodeId nodeId)
+    private static async Task<object?> ReadValueAsync(ISession session, NodeId nodeId)
     {
         var nodesToRead = new ReadValueIdCollection
         {
             new ReadValueId { NodeId = nodeId, AttributeId = Attributes.Value },
         };
-        session.Read(null, 0, TimestampsToReturn.Both, nodesToRead, out var results, out _);
-        results[0].StatusCode.Code.Should().Be((uint)StatusCodes.Good);
-        return results[0].Value;
+        var response = await session.ReadAsync(null, 0, TimestampsToReturn.Both, nodesToRead, CancellationToken.None);
+        response.Results[0].StatusCode.Code.Should().Be((uint)StatusCodes.Good);
+        return response.Results[0].Value;
     }
 
-    private static void WriteValue(Session session, NodeId nodeId, object value)
+    private static async Task WriteValueAsync(ISession session, NodeId nodeId, object value)
     {
         var nodesToWrite = new WriteValueCollection
         {
             new WriteValue { NodeId = nodeId, AttributeId = Attributes.Value, Value = new DataValue { Value = value } },
         };
-        session.Write(null, nodesToWrite, out var results, out _);
-        results[0].Code.Should().Be((uint)StatusCodes.Good);
+        var response = await session.WriteAsync(null, nodesToWrite, CancellationToken.None);
+        response.Results[0].Code.Should().Be((uint)StatusCodes.Good);
     }
 
     /// <summary>階層参照をたどって子ノードを一覧する。</summary>
-    private static ReferenceDescriptionCollection BrowseChildren(Session session, NodeId nodeId)
+    private static async Task<ReferenceDescriptionCollection> BrowseChildrenAsync(ISession session, NodeId nodeId)
     {
         var description = new BrowseDescription
         {
@@ -115,25 +124,24 @@ public class OpcUaRoundTripTests
             ResultMask = (uint)BrowseResultMask.All,
         };
 
-        session.Browse(
+        var response = await session.BrowseAsync(
             null,
             null,
             0,
             new BrowseDescriptionCollection { description },
-            out var results,
-            out _);
+            CancellationToken.None);
 
-        results.Should().HaveCount(1);
-        results[0].StatusCode.Code.Should().Be((uint)StatusCodes.Good);
-        var references = results[0].References;
+        response.Results.Should().HaveCount(1);
+        response.Results[0].StatusCode.Code.Should().Be((uint)StatusCodes.Good);
+        var references = response.Results[0].References;
         references.Should().NotBeEmpty($"{nodeId} の子を閲覧できるべき");
         return references;
     }
 
     /// <summary>親ノード配下から BrowseName が一致する子を 1 つだけ取り出す（重複があれば失敗）。</summary>
-    private static NodeId BrowseSingle(Session session, NodeId parentId, string browseName)
+    private static async Task<NodeId> BrowseSingleAsync(ISession session, NodeId parentId, string browseName)
     {
-        var matches = BrowseChildren(session, parentId)
+        var matches = (await BrowseChildrenAsync(session, parentId))
             .Where(r => r.BrowseName.Name == browseName)
             .ToList();
 
@@ -150,7 +158,7 @@ public class OpcUaRoundTripTests
         await simulator.StartAsync(0);
         var host = new OpcUaServerHost(new[] { CreateSource(simulator) });
         var configuration = await CreateClientConfigurationAsync();
-        Session? session = null;
+        ISession? session = null;
         try
         {
             await host.StartAsync();
@@ -160,14 +168,14 @@ public class OpcUaRoundTripTests
             var deviceSet = new NodeId(DeviceNodeManager.DeviceSetName, nsIndex);
 
             // DeviceSet -> CtrlConfigurationType -> Resources -> CtrlResourceType -> GlobalVars
-            var configurationId = BrowseSingle(session, deviceSet, DeviceNodeManager.ConfigurationName);
-            var resourcesId = BrowseSingle(session, configurationId, DeviceNodeManager.ResourcesName);
-            var resourceId = BrowseSingle(session, resourcesId, "Mitsubishi");
+            var configurationId = await BrowseSingleAsync(session, deviceSet, DeviceNodeManager.ConfigurationName);
+            var resourcesId = await BrowseSingleAsync(session, configurationId, DeviceNodeManager.ResourcesName);
+            var resourceId = await BrowseSingleAsync(session, resourcesId, "Mitsubishi");
 
-            BrowseSingle(session, resourceId, DeviceNodeManager.TasksName);
-            BrowseSingle(session, resourceId, DeviceNodeManager.ProgramsName);
+            await BrowseSingleAsync(session, resourceId, DeviceNodeManager.TasksName);
+            await BrowseSingleAsync(session, resourceId, DeviceNodeManager.ProgramsName);
 
-            var globalVarsRef = BrowseChildren(session, resourceId)
+            var globalVarsRef = (await BrowseChildrenAsync(session, resourceId))
                 .Single(r => r.BrowseName.Name == DeviceNodeManager.GlobalVarsName);
             var globalVarsId = ExpandedNodeId.ToNodeId(globalVarsRef.NodeId, session.NamespaceUris)!;
 
@@ -177,15 +185,19 @@ public class OpcUaRoundTripTests
             globalVarsRef.BrowseName.NamespaceIndex.Should().Be((ushort)plcopenIndex);
 
             // デバイス値は GlobalVars 配下に公開される。
-            var d0 = BrowseSingle(session, globalVarsId, "D0");
-            ReadValue(session, d0).Should().Be((ushort)0);
+            var d0 = await BrowseSingleAsync(session, globalVarsId, "D0");
+            (await ReadValueAsync(session, d0)).Should().Be((ushort)0);
 
-            WriteValue(session, d0, (ushort)4321);
-            ReadValue(session, d0).Should().Be((ushort)4321);
+            await WriteValueAsync(session, d0, (ushort)4321);
+            (await ReadValueAsync(session, d0)).Should().Be((ushort)4321);
         }
         finally
         {
-            session?.Close();
+            if (session != null)
+            {
+                await session.CloseAsync(CancellationToken.None);
+            }
+
             await host.DisposeAsync();
             await simulator.StopAsync();
         }
@@ -198,7 +210,7 @@ public class OpcUaRoundTripTests
         await simulator.StartAsync(0);
         var host = new OpcUaServerHost(new[] { CreateSource(simulator) });
         var configuration = await CreateClientConfigurationAsync();
-        Session? session = null;
+        ISession? session = null;
         try
         {
             await host.StartAsync();
@@ -219,11 +231,11 @@ public class OpcUaRoundTripTests
             foreach (var (typeName, superType) in expected)
             {
                 var typeNode = new NodeId($"Types/{typeName}", nsIndex);
-                var node = session.NodeCache.Find(typeNode);
+                var node = await session.NodeCache.FindAsync(typeNode, CancellationToken.None);
                 node.Should().NotBeNull($"{typeName} がアドレス空間に存在するべき");
                 node!.BrowseName.NamespaceIndex.Should().Be(plcopenIndex);
 
-                var subtypes = BrowseChildren(session, superType)
+                var subtypes = (await BrowseChildrenAsync(session, superType))
                     .Where(r => r.BrowseName.Name == typeName)
                     .ToList();
                 subtypes.Should().HaveCount(1, $"{typeName} が {superType} のサブタイプとして閲覧できるべき");
@@ -231,7 +243,11 @@ public class OpcUaRoundTripTests
         }
         finally
         {
-            session?.Close();
+            if (session != null)
+            {
+                await session.CloseAsync(CancellationToken.None);
+            }
+
             await host.DisposeAsync();
             await simulator.StopAsync();
         }
@@ -244,7 +260,7 @@ public class OpcUaRoundTripTests
         await simulator.StartAsync(0);
         var host = new OpcUaServerHost(new[] { CreateSource(simulator) });
         var configuration = await CreateClientConfigurationAsync();
-        Session? session = null;
+        ISession? session = null;
         try
         {
             await host.StartAsync();
@@ -255,21 +271,25 @@ public class OpcUaRoundTripTests
             var d0 = new NodeId("D0", (ushort)nsIndex);
 
             // 初期値は 0。
-            ReadValue(session, d0).Should().Be((ushort)0);
+            (await ReadValueAsync(session, d0)).Should().Be((ushort)0);
 
             // OPC UA 経由の書き込み -> シミュレータのデバイスメモリへ反映。
-            WriteValue(session, d0, (ushort)1234);
+            await WriteValueAsync(session, d0, (ushort)1234);
             var raw = simulator.GetDeviceValue(new DeviceAddress("D", 0, 1));
             raw.Should().NotBeNull();
             BitConverter.ToUInt16(raw!, 0).Should().Be(1234);
 
             // シミュレータへの書き込み -> OPC UA 読み取りへ反映。
             simulator.SetDeviceValue(new DeviceAddress("D", 1, 1), BitConverter.GetBytes((ushort)9999));
-            ReadValue(session, new NodeId("D1", (ushort)nsIndex)).Should().Be((ushort)9999);
+            (await ReadValueAsync(session, new NodeId("D1", (ushort)nsIndex))).Should().Be((ushort)9999);
         }
         finally
         {
-            session?.Close();
+            if (session != null)
+            {
+                await session.CloseAsync(CancellationToken.None);
+            }
+
             await host.DisposeAsync();
             await simulator.StopAsync();
         }
@@ -282,7 +302,7 @@ public class OpcUaRoundTripTests
         await simulator.StartAsync(0);
         var host = new OpcUaServerHost(new[] { CreateSource(simulator) });
         var configuration = await CreateClientConfigurationAsync();
-        Session? session = null;
+        ISession? session = null;
         try
         {
             await host.StartAsync();
@@ -291,17 +311,21 @@ public class OpcUaRoundTripTests
             var nsIndex = session.NamespaceUris.GetIndex(DeviceNodeManager.NamespaceUri);
             var m0 = new NodeId("M0", (ushort)nsIndex);
 
-            ReadValue(session, m0).Should().Be(false);
+            (await ReadValueAsync(session, m0)).Should().Be(false);
 
             // OPC UA 経由で true を書き込む -> シミュレータのビットが立つ。
-            WriteValue(session, m0, true);
+            await WriteValueAsync(session, m0, true);
             var raw = simulator.GetDeviceValue(new DeviceAddress("M", 0, 1));
             raw.Should().NotBeNull();
             raw![0].Should().NotBe(0);
         }
         finally
         {
-            session?.Close();
+            if (session != null)
+            {
+                await session.CloseAsync(CancellationToken.None);
+            }
+
             await host.DisposeAsync();
             await simulator.StopAsync();
         }
@@ -318,8 +342,9 @@ public class OpcUaRoundTripTests
         {
             await host.StartAsync();
             // セキュアエンドポイントの選択を要求し、Basic256Sha256 が提供されていることを確認する。
-            var secured = CoreClientUtils.SelectEndpoint(configuration, host.EndpointUrl, true, 15000);
-            secured.SecurityPolicyUri.Should().Be(SecurityPolicies.Basic256Sha256);
+            var secured = await CoreClientUtils.SelectEndpointAsync(configuration, host.EndpointUrl, true, 15000, Telemetry, CancellationToken.None);
+            secured.Should().NotBeNull("セキュリティで保護されたエンドポイントが提供されているべき");
+            secured!.SecurityPolicyUri.Should().Be(SecurityPolicies.Basic256Sha256);
         }
         finally
         {
