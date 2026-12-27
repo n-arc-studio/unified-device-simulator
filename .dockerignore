@@ -14,3 +14,15 @@ docfx.json
 filterConfig.yml
 CodeCoverage.runsettings
 unified-device-simulator.code-workspace
+
+# ローカルのリリース / カバレッジ成果物（ビルドコンテキストを肥大させるだけなので除外）
+publish/
+coverage/
+
+# フロントエンド: イメージ内で `npm ci` + `vite build` するため、ローカル成果物は使わない。
+**/node_modules/
+frontend/dist/
+
+# Web ホストの wwwroot は Dockerfile.web が SPA ビルド成果物で置き換える。
+# ローカルビルドの名残が混ざると古い UI が配信されるため、必ず除外する。
+src/UnifiedDeviceSimulator.Web/wwwroot/

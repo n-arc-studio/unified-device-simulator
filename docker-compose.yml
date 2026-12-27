@@ -1,0 +1,63 @@
+# Unified Device Simulator — ローカル検証用スタック
+#
+#   docker compose up --build -d
+#     web    : http://localhost:5080/        (React SPA + REST API + SignalR)
+#     opcua  : opc.tcp://localhost:4840/...  (OPC UA サーバ / OPC 30000 アドレス空間)
+#
+#   docker compose down          # 停止
+#   docker compose down -v       # 停止 + 永続ボリューム（設定・証明書）も削除
+
+name: unified-device-simulator
+
+services:
+  # Web GUI（フロントエンド）: SPA・REST API・SignalR を同一ポートで配信する。
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile.web
+    image: unified-device-simulator/web:local
+    container_name: uds-web
+    ports:
+      - "5080:5080"
+    volumes:
+      # UI 設定（~/.unified-device-simulator/settings.json）とスナップショットの保存先。
+      - web-data:/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:5080/api/stats"]
+      interval: 15s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
+
+  # OPC UA サーバ: 全プロトコルのシミュレータを標準アドレス空間として公開する。
+  opcua:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: unified-device-simulator/opcua:local
+    container_name: uds-opcua
+    # 自己署名証明書の SAN には生成時のホスト名が焼き込まれる。ホスト名が替わると
+    # スタックが証明書を不正と判定して起動に失敗するため、固定する。
+    hostname: unified-device-simulator
+    ports:
+      - "4840:4840"
+    environment:
+      OPCUA_PORT: "4840"
+      OPCUA_PKI_ROOT: /app/pki
+    volumes:
+      # 自己署名証明書と信頼ストア。再作成（＝クライアント側の再信頼）を防ぐため永続化する。
+      - opcua-pki:/app/pki
+    restart: unless-stopped
+    healthcheck:
+      # OPC UA は HTTP を持たないため、TCP バインドの生死を確認する。
+      # /bin/sh は dash なので /dev/tcp 非対応。bash を明示的に使う。
+      test: ["CMD", "/usr/bin/bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/4840"]
+      interval: 15s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
+
+volumes:
+  web-data:
+  opcua-pki:

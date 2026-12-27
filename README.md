@@ -109,12 +109,43 @@ curl http://localhost:8080/api/devices/mitsubishi-0/D/0
 
 ### Docker
 
+Web GUI（フロントエンド）と OPC UA サーバをまとめて起動します。
+
 ```bash
-docker build -t unified-device-simulator .
-docker run -p 4840:4840 unified-device-simulator
+docker compose up --build -d
 ```
 
-OPC UA 標準ポート 4840 でシミュレータの全デバイスが公開されます。環境変数 `OPCUA_PORT` / `OPCUA_PKI_ROOT` で設定変更可能です。
+| サービス | アドレス | 内容 |
+| --- | --- | --- |
+| `web` | http://localhost:5080/ | React SPA + REST API（`/api`）+ SignalR（`/hubs/live`） |
+| `opcua` | `opc.tcp://localhost:4840/unified-device-simulator` | OPC UA サーバ（OPC 30000 アドレス空間） |
+
+```bash
+docker compose ps                 # ヘルスチェック状態を確認
+docker compose logs -f web opcua  # ログ
+docker compose down               # 停止（ボリュームは残る）
+docker compose down -v            # 停止 + UI 設定・証明書も削除
+```
+
+イメージは個別にもビルドできます。
+
+```bash
+# Web GUI（SPA を多段ビルドで wwwroot に同梱）
+docker build -f Dockerfile.web -t unified-device-simulator/web .
+docker run -p 5080:5080 unified-device-simulator/web
+
+# OPC UA サーバ
+docker build -t unified-device-simulator/opcua .
+docker run -p 4840:4840 unified-device-simulator/opcua
+```
+
+OPC UA は環境変数 `OPCUA_PORT` / `OPCUA_PKI_ROOT` / `OPCUA_RANGE` で設定変更可能です。
+Web ホストはイメージ内で `--bind 0.0.0.0 --port 5080` 固定のため、公開ポートは `-p` か compose で制御します。
+
+> **証明書の注意**: OPC UA の自己署名証明書には生成時のホスト名が SAN として焼き込まれます。
+> `OPCUA_PKI_ROOT` をボリュームで永続化する場合は、compose のように `hostname` を固定してください。
+> ホスト名が変わるとスタックが証明書を不正と判定して起動に失敗します。
+> 証明書はコンテナ間ではなく **ホスト側から `localhost:4840`** で接続する前提の構成です。
 
 ## ライブラリとして使う
 
@@ -173,6 +204,7 @@ await client.DisconnectAsync();
 │   ├── UnifiedDeviceSimulator.Protocols.Keyence/
 │   ├── UnifiedDeviceSimulator.Simulators/        # シミュレータ実装
 │   ├── UnifiedDeviceSimulator.Hosting/           # ヘッドレス運用基盤（設定 + REST API）
+│   ├── UnifiedDeviceSimulator.Web/               # Web GUI ホスト（SPA + API + SignalR）
 │   ├── UnifiedDeviceSimulator.OpcUa/             # OPC UA サーバ
 │   ├── UnifiedDeviceSimulator.OpcUaServer/       # OPC UA 起動ホスト（Docker 用）
 │   └── UnifiedDeviceSimulator.Console/           # コンソールアプリ
@@ -181,6 +213,9 @@ await client.DisconnectAsync();
 ├── frontend/                                  # React フロントエンド（Web GUI）
 ├── examples/                                  # 設定ファイル例
 ├── docs/                                      # DocFX ドキュメント
+├── Dockerfile                                 # OPC UA サーバ イメージ
+├── Dockerfile.web                             # Web GUI イメージ（SPA + API）
+├── docker-compose.yml                         # web + opcua のローカル検証スタック
 └── UnifiedDeviceSimulator.sln
 ```
 
