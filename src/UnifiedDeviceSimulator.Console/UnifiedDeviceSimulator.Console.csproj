@@ -2,7 +2,7 @@
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <TargetFramework>net8.0</TargetFramework>
+    <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <!-- アプリ（コンソール）は NuGet 配布対象外 (#31)。 -->
@@ -12,12 +12,11 @@
   <ItemGroup>
     <!-- OPC UA スタック (OPCFoundation.NetStandard.Opc.Ua 1.5.378.210) が Microsoft.Extensions.*
          10.0.16 を要求するため、Hosting 経由で参照する本プロジェクトも同じ版に揃える (#47)。
-         いずれも net8.0 アセットが提供されている。 -->
+         いずれも net10.0 アセットが提供されている。 -->
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="10.0.16" />
     <PackageReference Include="Microsoft.Extensions.Logging.Console" Version="10.0.16" />
-    <!-- GHSA-hh2w-p6rv-4g7w / GHSA-8g4q-xg66-9fp4 対策。推移的に入る System.Text.Json は
-         OPC UA スタック要求の 10.0.16 でパッチ済み (#47)。 -->
-    <PackageReference Include="System.Text.Json" Version="10.0.16" />
+    <!-- GHSA-hh2w-p6rv-4g7w / GHSA-8g4q-xg66-9fp4 対策の System.Text.Json ピンクは net10.0 では
+         共有フレームワーク (10.0.16) に内包されるため不要になった (NU1510)。 -->
     <ProjectReference Include="..\UnifiedDeviceSimulator.Core\UnifiedDeviceSimulator.Core.csproj" />
     <ProjectReference Include="..\UnifiedDeviceSimulator.Protocols.Mitsubishi\UnifiedDeviceSimulator.Protocols.Mitsubishi.csproj" />
     <ProjectReference Include="..\UnifiedDeviceSimulator.Protocols.Omron\UnifiedDeviceSimulator.Protocols.Omron.csproj" />

@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework>net8.0</TargetFramework>
+    <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <Description>ヘッドレス運用基盤：設定ファイル（simulator.json）の読み込みと REST API（ASP.NET Core Minimal API）を提供 (#29)。</Description>

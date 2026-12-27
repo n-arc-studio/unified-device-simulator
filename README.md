@@ -21,7 +21,7 @@ C# で開発されたマルチプロトコル産業デバイスシミュレー�
 
 ### 前提条件
 
-- [.NET 8.0 SDK](https://dotnet.microsoft.com/download/dotnet/8.0)
+- [.NET 10.0 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)
 - Node.js（`frontend/` の Web GUI を起動する場合のみ）
 
 ### 起動
@@ -213,7 +213,7 @@ dotnet test --collect:"XPlat Code Coverage"
 
 ## 開発環境
 
-- .NET 8.0 SDK
+- .NET 10.0 SDK
 - Visual Studio 2022 / VS Code
 - xUnit テストランナー
 

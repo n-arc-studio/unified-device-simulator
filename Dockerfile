@@ -2,7 +2,7 @@
 # シミュレータ群を OPC UA サーバとして公開するコンテナイメージ。
 # ci.yml の docker ジョブ（context: . / linux/amd64,linux/arm64 → GHCR）からビルドされる。
 
-FROM mcr.microsoft.com/dotnet/sdk:8.0 AS build
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
 
 # 依存関係の復元をキャッシュするため、まずプロジェクトファイルのみをコピー。
@@ -15,7 +15,7 @@ RUN dotnet publish src/UnifiedDeviceSimulator.OpcUaServer/UnifiedDeviceSimulator
     -c Release -o /app/publish \
     /p:UseAppHost=false /p:GeneratePackageOnBuild=false
 
-FROM mcr.microsoft.com/dotnet/runtime:8.0 AS runtime
+FROM mcr.microsoft.com/dotnet/runtime:10.0 AS runtime
 WORKDIR /app
 
 COPY --from=build /app/publish ./

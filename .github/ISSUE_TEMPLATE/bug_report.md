@@ -23,7 +23,7 @@ A clear and concise description of what actually happened.
 
 ## Environment
 - OS: [e.g. Windows 11, Ubuntu 22.04]
-- .NET Version: [e.g. 8.0.0]
+- .NET Version: [e.g. 10.0.0]
 - Simulator Version: [e.g. 1.0.0]
 - Protocol / Series: [e.g. MC Q/L/iQ-R, FINS CJ/CS, SLMP KV, Modbus TCP]
 - Protocol: [e.g. Binary, ASCII]

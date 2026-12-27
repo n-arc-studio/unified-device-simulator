@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework>net8.0</TargetFramework>
+    <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <!-- テストプロジェクトは NuGet 配布対象外 (#31)。 -->
@@ -9,14 +9,12 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- OPC UA Core 1.5.378.210 が Microsoft.Extensions.Logging >= 10.0.16 を要求するため、
-         テストプロジェクトの Microsoft.Extensions.* を 10.0.16 に統一 (#47)。 -->
+    <!-- OPC UA Core 1.5.378.210 が Microsoft.Extensions.Logging >= 10.0.16 を要求するが (#47)、
+         net10.0 + Microsoft.AspNetCore.App 共有フレームワークが 10.0.16 を内包するため、
+         Microsoft.Extensions.* の明示的な PackageReference は不要になった (NU1510)。 -->
     <!-- REST API の統合テストを実ポートへバインドせずインメモリで実行するため、
-         ASP.NET Core TestHost を使用 (#33)。ランタイム (8.0.34) と同一バージョンに固定。 -->
-    <PackageReference Include="Microsoft.AspNetCore.TestHost" Version="8.0.34" />
-    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="10.0.16" />
-    <PackageReference Include="Microsoft.Extensions.Logging" Version="10.0.16" />
-    <PackageReference Include="Microsoft.Extensions.Logging.Console" Version="10.0.16" />
+         ASP.NET Core TestHost を使用 (#33)。net10.0 ランタイムと同一バージョン (10.0.16) に固定。 -->
+    <PackageReference Include="Microsoft.AspNetCore.TestHost" Version="10.0.16" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.8.0" />
     <PackageReference Include="OPCFoundation.NetStandard.Opc.Ua.Client" Version="1.5.378.210" />
     <!-- GHSA-7jgj-8wvc-jh57 / GHSA-cmhx-cq75-c4mj 対策。xunit 2.6.1 は NETStandard.Library 1.6.1

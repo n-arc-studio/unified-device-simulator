@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework>net8.0</TargetFramework>
+    <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
 
@@ -15,7 +15,8 @@
     <ProjectReference Include="..\UnifiedDeviceSimulator.Core\UnifiedDeviceSimulator.Core.csproj" />
   </ItemGroup>
 
-  <!-- OPC UA スタックは 1.5.x（netstandard2.0）に固定。2.0.x は net10.0 専用で net8.0 では使えない (#47)。 -->
+  <!-- OPC UA スタックは 1.5.x に固定。2.0.x は net10.0 専用なので本プロジェクトでも利用可能だが、
+       API 変更を追従していないため段階的に移行する (#47)。 -->
   <ItemGroup>
     <PackageReference Include="OPCFoundation.NetStandard.Opc.Ua.Configuration" Version="1.5.378.210" />
     <PackageReference Include="OPCFoundation.NetStandard.Opc.Ua.Server" Version="1.5.378.210" />
