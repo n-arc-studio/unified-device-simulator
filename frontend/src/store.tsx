@@ -5,7 +5,29 @@ import { LiveConnection } from './api/live'
 import type { LogEntryDto, RuntimeStatsDto, SimulatorDto, StartSimulatorRequest, UiSettingsDto } from './api/types'
 
 const PROFILES_KEY = 'pls.profiles'
+const WATCH_KEY = 'pls.watch'
 const HISTORY_LEN = 40
+
+const defaultWatch = ['D100', 'D101', 'M0', 'M1']
+
+function loadWatch(): string[] {
+  try {
+    const raw = localStorage.getItem(WATCH_KEY)
+    if (!raw) return defaultWatch
+    const parsed = JSON.parse(raw) as string[]
+    return Array.isArray(parsed) ? parsed : defaultWatch
+  } catch {
+    return defaultWatch
+  }
+}
+
+function saveWatch(list: string[]): void {
+  try {
+    localStorage.setItem(WATCH_KEY, JSON.stringify(list))
+  } catch {
+    // ストレージエラー（プライベートモード等）は無視
+  }
+}
 
 const defaultProfiles: SimProfile[] = [
   {
@@ -62,6 +84,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   const [settings, setSettings] = useState<AppState['settings']>(null)
   const [opcua, setOpcua] = useState<AppState['opcua']>(null)
   const [profiles, setProfiles] = useState<SimProfile[]>(loadProfiles)
+  const [watch, setWatch] = useState<string[]>(loadWatch)
   const [serverSims, setServerSims] = useState<SimulatorDto[]>([])
   const [stats, setStats] = useState<RuntimeStatsDto>(emptyStats)
   const [statsHistory, setStatsHistory] = useState<number[]>([])
@@ -389,6 +412,31 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     [attachServerId, setProfilesSync, setServerSimsSync],
   )
 
+  // --- デバイスモニタの監視アドレス --------------------------------------
+  // クライアント画面の「監視に追加」とダッシュボードのモニタが同じ一覧を使う。
+  const watchRef = useRef(watch)
+  const setWatchSync = useCallback((updater: (prev: string[]) => string[]) => {
+    const next = updater(watchRef.current)
+    watchRef.current = next
+    saveWatch(next)
+    setWatch(next)
+  }, [])
+
+  const addWatch = useCallback(
+    (addr: string) => {
+      const normalized = addr.trim().toUpperCase()
+      if (normalized === '' || watchRef.current.includes(normalized)) return false
+      setWatchSync((prev) => [normalized, ...prev])
+      return true
+    },
+    [setWatchSync],
+  )
+
+  const removeWatch = useCallback(
+    (addr: string) => setWatchSync((prev) => prev.filter((x) => x !== addr)),
+    [setWatchSync],
+  )
+
   const refreshLogs = useCallback(async () => {
     try {
       setLogs(await apiRef.current.logs({ take: 1000 }))
@@ -442,6 +490,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       stats,
       statsHistory,
       logs,
+      watch,
       runningCount: sims.filter((s) => s.running).length,
       connectionCount: sims.reduce((a, s) => a + (s.running ? s.connections : 0), 0),
       startRow,
@@ -451,6 +500,8 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       addSimulator,
       updateRow,
       removeRow,
+      addWatch,
+      removeWatch,
       refreshLogs,
       clearLogs,
       saveSettings,
@@ -469,6 +520,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       stats,
       statsHistory,
       logs,
+      watch,
       startRow,
       stopRow,
       startAll,
@@ -476,6 +528,8 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       addSimulator,
       updateRow,
       removeRow,
+      addWatch,
+      removeWatch,
       refreshLogs,
       clearLogs,
       saveSettings,

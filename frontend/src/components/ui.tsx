@@ -17,9 +17,9 @@ export function Card({
   return (
     <section className={`card p-4 ${className}`}>
       {(title || actions) && (
-        <header className="mb-3 flex items-center justify-between gap-3">
+        <header className="mb-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
           {title && <h2 className="card-title">{title}</h2>}
-          {actions && <div className="flex items-center gap-2">{actions}</div>}
+          {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
         </header>
       )}
       {children}
@@ -80,9 +80,11 @@ export function Sparkline({ data, width = 96, height = 24 }: { data: number[]; w
   const min = Math.min(...data)
   const max = Math.max(...data)
   const span = max - min || 1
+  // 1 点のときは 0 除算になるので分母を 1 に張る
+  const steps = Math.max(data.length - 1, 1)
   const pts = data
     .map((v, i) => {
-      const x = (i / (data.length - 1)) * (width - 2) + 1
+      const x = (i / steps) * (width - 2) + 1
       const y = height - 2 - ((v - min) / span) * (height - 4)
       return `${x.toFixed(1)},${y.toFixed(1)}`
     })

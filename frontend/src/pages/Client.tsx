@@ -1,48 +1,22 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Card, Sparkline } from '../components/ui'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Card } from '../components/ui'
 import { useToast } from '../toast-context'
 import { useI18n } from '../i18n/locale-context'
 import { useAppState } from '../app-context'
 import { api } from '../api/client'
+import { formatWord, readFormats, type ReadFormat } from '../format'
 import type { DeviceInfoDto } from '../api/types'
 
-const readFormats = ['short', 'dec', 'hex', 'bin', 'float'] as const
-type ReadFormat = (typeof readFormats)[number]
-
-const TREND_LEN = 24
-
-interface Monitored {
-  type: string
-  address: number
-  label: string
-  value: string
-  trend: number[]
+function message(e: unknown): string {
+  return e instanceof Error ? e.message : String(e)
 }
 
-/** ワード値を指定書式で表示する。 */
-function formatWord(word: number | null, bytes: number[], fmt: ReadFormat): string {
-  if (word === null) {
-    if (bytes.length === 0) return '—'
-    return bytes.map((b) => b.toString(16).padStart(2, '0')).join(' ')
-  }
-  switch (fmt) {
-    case 'hex':
-      return `0x${word.toString(16).toUpperCase().padStart(4, '0')}`
-    case 'bin':
-      return word.toString(2).padStart(16, '0')
-    case 'float': {
-      const view = new DataView(new ArrayBuffer(4))
-      view.setUint16(0, word & 0xffff, true)
-      view.setUint16(2, 0, true)
-      return view.getFloat32(0, true).toFixed(4)
-    }
-    default:
-      return String(word)
-  }
-}
-
+/**
+ * クライアント画面。起動中のシミュレータを対象にデバイスの読み書きと、
+ * 対応デバイス種別の参照を行う。継続監視はダッシュボードのデバイスモニタに一本化している。
+ */
 export default function Client() {
-  const { sims, protocols } = useAppState()
+  const { sims, protocols, addWatch } = useAppState()
   const toast = useToast()
   const { t } = useI18n()
 
@@ -50,9 +24,6 @@ export default function Client() {
 
   const [target, setTarget] = useState('')
   const [attached, setAttached] = useState('')
-  const [list, setList] = useState<Monitored[]>([])
-  const [monitoring, setMonitoring] = useState(false)
-  const [intervalMs, setIntervalMs] = useState('1000')
   const [format, setFormat] = useState<ReadFormat>('short')
   const [kind, setKind] = useState('D')
   const [number, setNumber] = useState('100')
@@ -67,6 +38,8 @@ export default function Client() {
   // 接続先が停止・削除されたら自動的に切断扱いになる
   const serverId = running.some((s) => (s.serverId ?? '') === attached) ? attached : ''
   const connected = serverId !== ''
+
+  const addr = useMemo(() => `${kind.toUpperCase()}${number}`, [kind, number])
 
   // --- デバイス種別カタログ ---------------------------------------------
   useEffect(() => {
@@ -101,8 +74,6 @@ export default function Client() {
     }
   }, [devProtocol])
 
-  const addr = useMemo(() => `${kind.toUpperCase()}${number}`, [kind, number])
-
   const doRead = useCallback(async () => {
     if (!serverId) return
     try {
@@ -132,49 +103,13 @@ export default function Client() {
     }
   }, [addr, format, kind, number, serverId, t, toast, writeVal, words])
 
-  // --- 監視ポーリング ----------------------------------------------------
-  const pollRef = useRef(false)
-  useEffect(() => {
-    if (!monitoring || !serverId || list.length === 0) return
-    const ms = Math.max(250, Number(intervalMs) || 1000)
-
-    const tick = async () => {
-      if (pollRef.current) return
-      pollRef.current = true
-      try {
-        for (const m of list) {
-          try {
-            const snap = await api.readDevice(serverId, m.type, m.address)
-            const num = snap.word ?? 0
-            setList((prev) =>
-              prev.map((x) =>
-                x.label === m.label
-                  ? { ...x, value: formatWord(snap.word, snap.bytes, format), trend: [...x.trend, num].slice(-TREND_LEN) }
-                  : x,
-              ),
-            )
-          } catch {
-            /* 一時的な読み取り失敗は無視 */
-          }
-        }
-      } finally {
-        pollRef.current = false
-      }
-    }
-
-    void tick()
-    const id = setInterval(() => void tick(), ms)
-    return () => clearInterval(id)
-  }, [format, intervalMs, list, monitoring, serverId])
-
-  const addMonitored = () => {
-    const label = addr
-    if (list.some((d) => d.label === label)) {
-      toast.push(t('client.toast.monExists', { addr: label }), 'warn')
+  /** 監視対象はダッシュボードのデバイスモニタと共通の一覧を使う。 */
+  const addToMonitor = () => {
+    if (!addWatch(addr)) {
+      toast.push(t('client.toast.monExists', { addr }), 'warn')
       return
     }
-    setList((p) => [...p, { type: kind.toUpperCase(), address: Number(number) || 0, label, value: '—', trend: [] }])
-    toast.push(t('client.toast.monAdded', { addr: label }), 'success')
+    toast.push(t('client.toast.monAdded', { addr }), 'success')
   }
 
   return (
@@ -195,7 +130,13 @@ export default function Client() {
           </label>
           <label className="text-xs text-slate-400">
             {t('common.protocol')}
-            <input className="field mt-1 w-full" value={protocols.find((p) => p.id === running.find((s) => s.serverId === target)?.protocol)?.displayName ?? '-'} readOnly />
+            <input
+              className="field mt-1 w-full"
+              value={
+                protocols.find((p) => p.id === running.find((s) => s.serverId === target)?.protocol)?.displayName ?? '-'
+              }
+              readOnly
+            />
           </label>
           <label className="text-xs text-slate-400">
             {t('common.host')}
@@ -217,7 +158,6 @@ export default function Client() {
               className="btn btn-danger"
               onClick={() => {
                 setAttached('')
-                setMonitoring(false)
                 toast.push(t('client.toast.disconnected'), 'warn')
               }}
             >
@@ -272,14 +212,14 @@ export default function Client() {
             <input className="field mt-1 w-full font-mono" value={writeVal} onChange={(e) => setWriteVal(e.target.value)} />
           </label>
         </div>
-        <div className="mt-3 flex gap-2">
+        <div className="mt-3 flex flex-wrap gap-2">
           <button className="btn btn-ghost" disabled={!connected} onClick={() => void doRead()}>
             {t('client.btnRead')}
           </button>
           <button className="btn btn-primary" disabled={!connected} onClick={() => void doWrite()}>
             {t('client.btnWrite')}
           </button>
-          <button className="btn btn-ghost" onClick={addMonitored}>
+          <button className="btn btn-ghost" onClick={addToMonitor}>
             {t('client.btnAddMon')}
           </button>
           {!connected && <span className="self-center text-[11px] text-slate-500">{t('client.needConnect')}</span>}
@@ -289,6 +229,7 @@ export default function Client() {
           <div className="mt-1 font-mono text-lg text-accent-400" aria-live="polite">
             {readResult ?? '—'} <span className="text-xs text-slate-500">({format}, {addr})</span>
           </div>
+          <p className="mt-2 text-[11px] text-slate-500">{t('client.monHint')}</p>
         </div>
       </Card>
 
@@ -346,88 +287,6 @@ export default function Client() {
           </table>
         </div>
       </Card>
-
-      <Card
-        title={t('client.monTitle')}
-        actions={
-          <>
-            <label className="text-xs text-slate-400">
-              {t('client.monInterval')}
-              <input
-                className="field ml-2 w-20 font-mono"
-                value={intervalMs}
-                onChange={(e) => setIntervalMs(e.target.value)}
-              />
-            </label>
-            {monitoring ? (
-              <button
-                className="btn btn-danger"
-                onClick={() => {
-                  setMonitoring(false)
-                  toast.push(t('client.toast.monStopped'), 'warn')
-                }}
-              >
-                {t('client.monStop')}
-              </button>
-            ) : (
-              <button
-                className="btn btn-primary"
-                disabled={!connected || list.length === 0}
-                onClick={() => {
-                  setMonitoring(true)
-                  toast.push(t('client.toast.monStarted'), 'success')
-                }}
-              >
-                {t('client.monStart')}
-              </button>
-            )}
-          </>
-        }
-      >
-        <table className="tbl">
-          <thead>
-            <tr>
-              <th className="w-28">{t('client.monCol.device')}</th>
-              <th className="w-32">{t('client.monCol.value')}</th>
-              <th className="w-28">{t('client.monCol.trend')}</th>
-              <th className="text-right">{t('common.actions')}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {list.map((d) => (
-              <tr key={d.label}>
-                <td className="font-mono font-semibold text-accent-400">{d.label}</td>
-                <td className="font-mono text-slate-200">{d.value}</td>
-                <td>
-                  <Sparkline data={d.trend} />
-                </td>
-                <td className="text-right">
-                  <button
-                    className="btn btn-ghost"
-                    onClick={() => {
-                      setList((p) => p.filter((x) => x.label !== d.label))
-                      toast.push(t('client.toast.monRemoved', { addr: d.label }), 'info')
-                    }}
-                  >
-                    {t('common.delete')}
-                  </button>
-                </td>
-              </tr>
-            ))}
-            {list.length === 0 && (
-              <tr>
-                <td colSpan={4} className="py-10 text-center text-slate-500">
-                  {t('client.monEmpty')}
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-      </Card>
     </div>
   )
-}
-
-function message(e: unknown): string {
-  return e instanceof Error ? e.message : String(e)
 }

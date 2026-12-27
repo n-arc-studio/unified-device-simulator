@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Card } from '../components/ui'
+import { HostConfigEditor } from '../components/HostConfigEditor'
 import { useToast } from '../toast-context'
 import { useI18n } from '../i18n/locale-context'
 import type { TKey } from '../i18n/dict'
@@ -22,18 +23,12 @@ const restRows: Array<[string, string, TKey]> = [
   ['PUT', '/api/devices/{id}/{type}/{address}', 'cli.rest.write'],
   ['GET', '/api/scenarios', 'cli.rest.scenList'],
   ['POST', '/api/scenarios', 'cli.rest.scenApply'],
+  ['GET', '/api/dynamics?simulatorId={id}', 'cli.rest.dynList'],
+  ['PUT', '/api/dynamics/{simulatorId}', 'cli.rest.dynReplace'],
+  ['PATCH', '/api/dynamics/{simulatorId}/{ruleId}', 'cli.rest.dynToggle'],
+  ['DELETE', '/api/dynamics/{simulatorId}/{ruleId}', 'cli.rest.dynRemove'],
+  ['DELETE', '/api/dynamics/{simulatorId}', 'cli.rest.dynClear'],
 ]
-
-const logLevels = ['Trace', 'Debug', 'Information', 'Warning', 'Error', 'Critical', 'None']
-
-const configJson = `{
-  "simulators": [
-    { "protocol": "mitsubishi", "series": "QJ71E71_Binary_Station1", "tcp": 5000, "udp": 5100 },
-    { "protocol": "omron", "tcp": 9600, "scenario": "examples/scenario-timer.json" }
-  ],
-  "api": { "enabled": true, "port": 8080 },
-  "logging": { "level": "Information" }
-}`
 
 export default function Cli() {
   const toast = useToast()
@@ -226,6 +221,8 @@ export default function Cli() {
         )}
       </Card>
 
+      <HostConfigEditor />
+
       <div className="grid gap-4 lg:grid-cols-2">
         <Card title={t('cli.exitCodes')}>
           <table className="tbl">
@@ -246,26 +243,7 @@ export default function Cli() {
           </table>
         </Card>
 
-        <Card title={t('cli.headless.title')}>
-          <p className="mb-2 text-xs text-slate-500">
-            <code className="font-mono text-accent-400">UnifiedDeviceSimulator.Web --config simulator.json</code>
-            {t('cli.headless.descAfter')}
-          </p>
-          <pre className="scroll-thin max-h-56 overflow-auto rounded-md bg-ink-950 p-3 font-mono text-[11px] leading-relaxed text-slate-300">
-            {configJson}
-          </pre>
-          <div className="mt-3 flex gap-2">
-            <button
-              className="btn btn-ghost"
-              onClick={() => void copy().then(() => navigator.clipboard.writeText(configJson))}
-            >
-              {t('common.copy')}
-            </button>
-          </div>
-        </Card>
-      </div>
-
-      <Card title={t('cli.rest.title', { n: restRows.length, scope: protocol })}>
+        <Card title={t('cli.rest.title', { n: restRows.length, scope: protocol })}>
         <table className="tbl">
           <thead>
             <tr>
@@ -284,20 +262,8 @@ export default function Cli() {
             ))}
           </tbody>
         </table>
-      </Card>
-
-      <Card title={t('cli.logLevel')}>
-        <div className="flex flex-wrap gap-1">
-          {logLevels.map((l) => (
-            <span
-              key={l}
-              className={`badge ${l === 'Information' ? 'bg-accent-600/20 text-accent-400' : 'bg-ink-700 text-slate-400'}`}
-            >
-              {l}
-            </span>
-          ))}
-        </div>
-      </Card>
+        </Card>
+      </div>
     </div>
   )
 }

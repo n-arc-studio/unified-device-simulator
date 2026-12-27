@@ -1,4 +1,5 @@
 ﻿using System.Text.Json.Serialization;
+using UnifiedDeviceSimulator.Core;
 
 namespace UnifiedDeviceSimulator.Hosting;
 
@@ -27,6 +28,13 @@ public sealed class SimulatorConfig
     /// <summary>起動時に適用するシナリオファイルのパス（省略可）。</summary>
     [JsonPropertyName("scenario")]
     public string? Scenario { get; set; }
+
+    /// <summary>
+    /// 起動時に登録する値の自動変化ルール (#50)。
+    /// <see cref="Scenario"/> の <c>dynamics</c> より後に適用されるため、同一 ID はこちらが優先される。
+    /// </summary>
+    [JsonPropertyName("dynamics")]
+    public List<DynamicValueRule> Dynamics { get; set; } = new();
 }
 
 /// <summary>REST API の設定 (#29)。</summary>

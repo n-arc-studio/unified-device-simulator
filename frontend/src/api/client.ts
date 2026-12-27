@@ -5,6 +5,8 @@ import type {
   DeviceInfoDto,
   DeviceSnapshotDto,
   DeviceWriteBody,
+  DynamicRuleDto,
+  DynamicValueDto,
   LogEntryDto,
   OpcUaSettingsDto,
   OpcUaStatusDto,
@@ -139,6 +141,44 @@ export class ApiClient {
     return this.request<SnapshotResultDto>(`/simulators/${encodeURIComponent(simulatorId)}/snapshot`, {
       method: 'POST',
       body: JSON.stringify({ path }),
+    })
+  }
+
+  // --- 値の自動変化（ダイナミクス） (#50) --------------------------------
+
+  /** 登録済みルール一覧。simulatorId を省略すると全シミュレータ分を返す。 */
+  listDynamics(simulatorId?: string): Promise<DynamicValueDto[]> {
+    const q = simulatorId ? `?simulatorId=${encodeURIComponent(simulatorId)}` : ''
+    return this.request<DynamicValueDto[]>(`/dynamics${q}`)
+  }
+
+  /** ルールをまとめて置換する。空配列で全削除と同じ。 */
+  replaceDynamics(simulatorId: string, rules: DynamicRuleDto[]): Promise<DynamicValueDto[]> {
+    return this.request<DynamicValueDto[]>(`/dynamics/${encodeURIComponent(simulatorId)}`, {
+      method: 'PUT',
+      body: JSON.stringify(rules),
+    })
+  }
+
+  /** ルールの有効 / 無効を切り替える。 */
+  setDynamicEnabled(simulatorId: string, ruleId: string, enabled: boolean): Promise<DynamicValueDto> {
+    return this.request<DynamicValueDto>(`/dynamics/${encodeURIComponent(simulatorId)}/${encodeURIComponent(ruleId)}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ enabled }),
+    })
+  }
+
+  /** ルールを 1 件削除する。 */
+  removeDynamic(simulatorId: string, ruleId: string): Promise<void> {
+    return this.request<void>(`/dynamics/${encodeURIComponent(simulatorId)}/${encodeURIComponent(ruleId)}`, {
+      method: 'DELETE',
+    })
+  }
+
+  /** 全ルールを削除する。 */
+  clearDynamics(simulatorId: string): Promise<{ simulatorId: string; cleared: number }> {
+    return this.request<{ simulatorId: string; cleared: number }>(`/dynamics/${encodeURIComponent(simulatorId)}`, {
+      method: 'DELETE',
     })
   }
 

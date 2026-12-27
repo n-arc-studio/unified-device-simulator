@@ -98,6 +98,12 @@ public sealed class SimulatorManager : IAsyncDisposable
                 ApplyScenarioTo(id, config.Scenario!);
             }
 
+            // シナリオ記載の dynamics より後に適用するので、同一 ID は simulator.json 側が優先される (#50)。
+            if (config.Dynamics.Count > 0)
+            {
+                UpsertDynamics(id, config.Dynamics);
+            }
+
             _logger.LogInformation(
                 "シミュレータを開始しました: {Id} ({Protocol}) TCP={Tcp} UDP={Udp}",
                 id, config.Protocol, config.Tcp, config.Udp);
@@ -259,13 +265,140 @@ public sealed class SimulatorManager : IAsyncDisposable
     /// <summary>適用中のシナリオ一覧を取得する。</summary>
     public IReadOnlyList<ScenarioInfo> ListScenarios() =>
         _appliedScenarios
-            .Select(static kv => new ScenarioInfo(
+            .Select(kv => new ScenarioInfo(
                 kv.Key,
                 kv.Value.Name,
                 kv.Value.Protocol,
-                kv.Value.Devices.Count))
+                kv.Value.Devices.Count,
+                DynamicCount(kv.Key)))
             .OrderBy(static s => s.SimulatorId, StringComparer.Ordinal)
             .ToList();
+
+    // --- 値の自動変化（ダイナミクス） (#50) --------------------------------
+
+    /// <summary>
+    /// 起動中シミュレータに設定されたダイナミクスルールの一覧を取得する。
+    /// </summary>
+    /// <param name="simulatorId">対象シミュレータ ID。null または空なら全シミュレータ。</param>
+    /// <returns>ルールと実行状態の一覧。ID 指定時に見つからなければ null。</returns>
+    public IReadOnlyList<DynamicValueDto>? ListDynamics(string? simulatorId = null)
+    {
+        if (string.IsNullOrWhiteSpace(simulatorId))
+        {
+            return _running.Values
+                .SelectMany(static e => Engines(e).Select(r => DynamicValueDto.From(e.Id, r)))
+                .OrderBy(static d => d.SimulatorId, StringComparer.Ordinal)
+                .ThenBy(static d => d.Id, StringComparer.Ordinal)
+                .ToList();
+        }
+
+        if (!_running.TryGetValue(simulatorId, out var entry))
+        {
+            return null;
+        }
+
+        return Engines(entry)
+            .Select(r => DynamicValueDto.From(entry.Id, r))
+            .OrderBy(static d => d.Id, StringComparer.Ordinal)
+            .ToList();
+    }
+
+    /// <summary>
+    /// シミュレータのダイナミクスルールをまとめて置き換える。
+    /// </summary>
+    /// <param name="simulatorId">対象シミュレータ ID</param>
+    /// <param name="rules">新しいルール群。空なら全削除と同じ。</param>
+    /// <returns>適用後の一覧。シミュレータが見つからなければ null</returns>
+    /// <exception cref="ArgumentException">ルールが不正な場合</exception>
+    public IReadOnlyList<DynamicValueDto>? ReplaceDynamics(string simulatorId, IEnumerable<DynamicValueRule> rules)
+    {
+        ArgumentNullException.ThrowIfNull(rules);
+
+        if (!_running.TryGetValue(simulatorId, out var entry))
+        {
+            return null;
+        }
+
+        var normalized = rules.Select(static r => r.Normalize()).ToList();
+        var applied = RequireEngine(entry).Replace(normalized);
+
+        _logger.LogInformation(
+            "ダイナミクスルールを {Count} 件適用しました: {Id}",
+            applied.Count, simulatorId);
+
+        return applied
+            .Select(r => DynamicValueDto.From(simulatorId, r))
+            .OrderBy(static d => d.Id, StringComparer.Ordinal)
+            .ToList();
+    }
+
+    /// <summary>
+    /// ルールの有効 / 無効を切り替える。
+    /// </summary>
+    /// <param name="simulatorId">対象シミュレータ ID</param>
+    /// <param name="ruleId">ルール ID</param>
+    /// <param name="enabled">有効にするか</param>
+    /// <returns>切り替え結果。シミュレータまたはルールが見つからなければ false</returns>
+    public bool SetDynamicEnabled(string simulatorId, string ruleId, bool enabled)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(ruleId);
+        return _running.TryGetValue(simulatorId, out var entry) && RequireEngine(entry).SetEnabled(ruleId, enabled);
+    }
+
+    /// <summary>
+    /// ルールを 1 件削除する。
+    /// </summary>
+    /// <param name="simulatorId">対象シミュレータ ID</param>
+    /// <param name="ruleId">ルール ID</param>
+    /// <returns>削除結果。シミュレータまたはルールが見つからなければ false</returns>
+    public bool RemoveDynamic(string simulatorId, string ruleId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(ruleId);
+        return _running.TryGetValue(simulatorId, out var entry) && RequireEngine(entry).Remove(ruleId);
+    }
+
+    /// <summary>
+    /// シミュレータの全ダイナミクスルールを削除する。
+    /// </summary>
+    /// <param name="simulatorId">対象シミュレータ ID</param>
+    /// <returns>削除件数。シミュレータが見つからなければ null</returns>
+    public int? ClearDynamics(string simulatorId)
+    {
+        if (!_running.TryGetValue(simulatorId, out var entry))
+        {
+            return null;
+        }
+
+        var cleared = RequireEngine(entry).Clear();
+        _logger.LogInformation("ダイナミクスルールを {Count} 件削除しました: {Id}", cleared, simulatorId);
+        return cleared;
+    }
+
+    private void UpsertDynamics(string id, IEnumerable<DynamicValueRule> rules)
+    {
+        if (!_running.TryGetValue(id, out var entry))
+        {
+            return;
+        }
+
+        var engine = RequireEngine(entry);
+        foreach (var rule in rules)
+        {
+            engine.Upsert(rule);
+        }
+
+        _logger.LogInformation("ダイナミクスルールを {Count} 件登録しました: {Id}", engine.Count, id);
+    }
+
+    private static IEnumerable<DynamicValueRuntime> Engines(RunningSimulator entry) =>
+        entry.Simulator is DeviceSimulatorBase simulator ? simulator.ListDynamics() : [];
+
+    private static DynamicValueEngine RequireEngine(RunningSimulator entry) =>
+        (entry.Simulator as DeviceSimulatorBase)?.Dynamics ??
+        throw new InvalidOperationException($"シミュレータ {entry.Id} は値の自動変化に対応していません");
+
+    private int DynamicCount(string simulatorId) =>
+        _running.TryGetValue(simulatorId, out var entry) ? Engines(entry).Count() : 0;
 
     /// <summary>
     /// ホスト設定に従い、全シミュレータを起動する (#29, #33)。

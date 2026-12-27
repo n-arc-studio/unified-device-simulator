@@ -54,6 +54,12 @@ export interface AppState {
   updateRow: (id: string, req: StartSimulatorRequest) => Promise<void>
   removeRow: (id: string) => Promise<void>
 
+  /** デバイスモニタの監視アドレス。ブラウザに保存し、クライアント画面からも共有する */
+  watch: string[]
+  /** 監視アドレスを追加する。既に監視済みの場合は false を返す。 */
+  addWatch: (addr: string) => boolean
+  removeWatch: (addr: string) => void
+
   refreshLogs: () => Promise<void>
   clearLogs: () => Promise<number>
   saveSettings: (next: UiSettingsDto) => Promise<void>

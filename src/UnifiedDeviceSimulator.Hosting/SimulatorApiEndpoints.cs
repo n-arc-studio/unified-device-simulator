@@ -2,6 +2,7 @@
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Logging;
+using UnifiedDeviceSimulator.Core;
 
 namespace UnifiedDeviceSimulator.Hosting;
 
@@ -39,6 +40,7 @@ public static class SimulatorApiEndpoints
 
         MapCatalog(group);
         MapRuntimeStats(group, manager);
+        MapDynamics(group, manager);
 
         // GET /api/simulators — 起動中のシミュレータ一覧
         group.MapGet("/simulators", () => Results.Ok(manager.List()));
@@ -255,6 +257,71 @@ public static class SimulatorApiEndpoints
     {
         // GET /api/stats — システム全体の稼働統計
         group.MapGet("/stats", () => Results.Ok(manager.Stats()));
+    }
+
+    /// <summary>
+    /// 値の自動変化（ダイナミクス）エンドポイント (#50)。
+    /// インクリメント・乱数・正弦波などのルールを起動中シミュレータへ登録・変更する。
+    /// </summary>
+    private static void MapDynamics(RouteGroupBuilder group, SimulatorManager manager)
+    {
+        // GET /api/dynamics — 登録済みルール一覧（simulatorId 省略で全体）
+        group.MapGet("/dynamics", (string? simulatorId) =>
+        {
+            var list = manager.ListDynamics(simulatorId);
+            return list is null
+                ? Results.NotFound(new { error = $"シミュレータが見つかりません: {simulatorId}" })
+                : Results.Ok(list);
+        });
+
+        // PUT /api/dynamics/{simulatorId} — ルールをまとめて置換
+        group.MapPut("/dynamics/{simulatorId}", (string simulatorId, List<DynamicValueRule> body) =>
+        {
+            if (body is null)
+            {
+                return Results.BadRequest(new { error = "ルール配列を指定してください。" });
+            }
+
+            try
+            {
+                var applied = manager.ReplaceDynamics(simulatorId, body);
+                return applied is null
+                    ? Results.NotFound(new { error = $"シミュレータが見つかりません: {simulatorId}" })
+                    : Results.Ok(applied);
+            }
+            catch (ArgumentException ex)
+            {
+                return Results.BadRequest(new { error = ex.Message });
+            }
+        });
+
+        // PATCH /api/dynamics/{simulatorId}/{ruleId} — 有効 / 無効の切り替え
+        group.MapPatch("/dynamics/{simulatorId}/{ruleId}", (string simulatorId, string ruleId, DynamicEnabledRequest body) =>
+        {
+            if (!manager.SetDynamicEnabled(simulatorId, ruleId, body.Enabled))
+            {
+                return Results.NotFound(new { error = $"ルールが見つかりません: {simulatorId}/{ruleId}" });
+            }
+
+            var list = manager.ListDynamics(simulatorId)!;
+            var updated = list.FirstOrDefault(d => string.Equals(d.Id, ruleId, StringComparison.OrdinalIgnoreCase));
+            return updated is null ? Results.NoContent() : Results.Ok(updated);
+        });
+
+        // DELETE /api/dynamics/{simulatorId}/{ruleId} — 1 件削除
+        group.MapDelete("/dynamics/{simulatorId}/{ruleId}", (string simulatorId, string ruleId) =>
+            manager.RemoveDynamic(simulatorId, ruleId)
+                ? Results.NoContent()
+                : Results.NotFound(new { error = $"ルールが見つかりません: {simulatorId}/{ruleId}" }));
+
+        // DELETE /api/dynamics/{simulatorId} — 全削除
+        group.MapDelete("/dynamics/{simulatorId}", (string simulatorId) =>
+        {
+            var cleared = manager.ClearDynamics(simulatorId);
+            return cleared is null
+                ? Results.NotFound(new { error = $"シミュレータが見つかりません: {simulatorId}" })
+                : Results.Ok(new { simulatorId, cleared });
+        });
     }
 
     /// <summary>ログ一覧エンドポイント (#33)。</summary>

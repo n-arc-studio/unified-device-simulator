@@ -1,5 +1,6 @@
 ﻿using System.Text.Json.Serialization;
 using UnifiedDeviceSimulator.Core;
+using UnifiedDeviceSimulator.Simulators;
 
 namespace UnifiedDeviceSimulator.Hosting;
 
@@ -77,7 +78,58 @@ public sealed record ScenarioInfo(
     [property: JsonPropertyName("simulatorId")] string SimulatorId,
     [property: JsonPropertyName("name")] string Name,
     [property: JsonPropertyName("protocol")] string Protocol,
-    [property: JsonPropertyName("deviceCount")] int DeviceCount);
+    [property: JsonPropertyName("deviceCount")] int DeviceCount,
+    [property: JsonPropertyName("dynamicCount")] int DynamicCount = 0);
+
+/// <summary>
+/// 値の自動変化ルールとその実行状態を表す DTO (#50)。
+/// ルールの設定項目と実行時情報を 1 行に並べ、UI が追加取得なしで描画できるようにする。
+/// </summary>
+public sealed record DynamicValueDto(
+    [property: JsonPropertyName("simulatorId")] string SimulatorId,
+    [property: JsonPropertyName("id")] string Id,
+    [property: JsonPropertyName("type")] string Type,
+    [property: JsonPropertyName("address")] int Address,
+    [property: JsonPropertyName("mode")] string Mode,
+    [property: JsonPropertyName("intervalMs")] int IntervalMs,
+    [property: JsonPropertyName("step")] double Step,
+    [property: JsonPropertyName("min")] double Min,
+    [property: JsonPropertyName("max")] double Max,
+    [property: JsonPropertyName("wrap")] bool Wrap,
+    [property: JsonPropertyName("format")] string? Format,
+    [property: JsonPropertyName("values")] double[] Values,
+    [property: JsonPropertyName("periodMs")] int PeriodMs,
+    [property: JsonPropertyName("initial")] double? Initial,
+    [property: JsonPropertyName("enabled")] bool Enabled,
+    [property: JsonPropertyName("lastValue")] double? LastValue,
+    [property: JsonPropertyName("lastAppliedAt")] DateTime? LastAppliedAt,
+    [property: JsonPropertyName("appliedCount")] long AppliedCount)
+{
+    /// <summary>エンジン側の状態から DTO を生成する。</summary>
+    public static DynamicValueDto From(string simulatorId, DynamicValueRuntime runtime)
+    {
+        var rule = runtime.Rule;
+        return new DynamicValueDto(
+            simulatorId,
+            rule.ResolvedId,
+            rule.Type,
+            rule.Address,
+            rule.Mode,
+            rule.IntervalMs,
+            rule.Step,
+            rule.Min,
+            rule.Max,
+            rule.Wrap,
+            rule.Format,
+            rule.Values.ToArray(),
+            rule.PeriodMs,
+            rule.Initial,
+            rule.Enabled,
+            runtime.LastValue,
+            runtime.LastAppliedAt,
+            runtime.AppliedCount);
+    }
+}
 
 /// <summary>デバイス値の読み取り結果 DTO (#29)。</summary>
 public sealed record DeviceSnapshot(
@@ -176,4 +228,12 @@ public sealed class SnapshotRequest
     /// </summary>
     [JsonPropertyName("path")]
     public string Path { get; set; } = string.Empty;
+}
+
+/// <summary>ダイナミクスルールの有効 / 無効切り替え要求 DTO (#50)。</summary>
+public sealed class DynamicEnabledRequest
+{
+    /// <summary>true で変化を再開、false で停止。</summary>
+    [JsonPropertyName("enabled")]
+    public bool Enabled { get; set; } = true;
 }

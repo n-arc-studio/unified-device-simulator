@@ -1,0 +1,73 @@
+{
+  "name": "温度・流量の揺らぎシミュレーション",
+  "protocol": "Mitsubishi",
+  "series": "QJ71E71_Binary_Station1",
+  "devices": [
+    { "type": "D", "address": 200, "value": 250, "format": "short" },
+    { "type": "D", "address": 201, "value": 0, "format": "short" },
+    { "type": "D", "address": 202, "value": 0, "format": "short" },
+    { "type": "D", "address": 203, "value": 0, "format": "short" },
+    { "type": "M", "address": 20, "value": false },
+    { "type": "M", "address": 21, "value": false }
+  ],
+  "dynamics": [
+    {
+      "id": "temperature",
+      "type": "D",
+      "address": 200,
+      "mode": "sine",
+      "intervalMs": 200,
+      "min": 180,
+      "max": 320,
+      "periodMs": 12000,
+      "format": "short"
+    },
+    {
+      "id": "counter",
+      "type": "D",
+      "address": 201,
+      "mode": "increment",
+      "intervalMs": 500,
+      "step": 1,
+      "min": 0,
+      "max": 9999,
+      "wrap": true
+    },
+    {
+      "id": "flow-noise",
+      "type": "D",
+      "address": 202,
+      "mode": "random",
+      "intervalMs": 1000,
+      "min": 400,
+      "max": 600
+    },
+    {
+      "id": "stage",
+      "type": "D",
+      "address": 203,
+      "mode": "sequence",
+      "intervalMs": 3000,
+      "values": [0, 100, 250, 100]
+    },
+    {
+      "id": "running-lamp",
+      "type": "M",
+      "address": 20,
+      "mode": "toggle",
+      "intervalMs": 1000,
+      "format": "bool"
+    },
+    {
+      "id": "alarm-flap",
+      "type": "M",
+      "address": 21,
+      "mode": "random",
+      "intervalMs": 2000,
+      "min": 0,
+      "max": 1,
+      "format": "bool",
+      "enabled": false
+    }
+  ]
+}

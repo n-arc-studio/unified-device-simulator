@@ -182,4 +182,11 @@ public sealed class SimulationScenario
     /// </summary>
     [JsonPropertyName("devices")]
     public List<ScenarioDevice> Devices { get; set; } = new();
+
+    /// <summary>
+    /// 起動後に値を自動変化するルールのリスト (#50)。
+    /// インクリメント・乱数・正弦波など、シナリオへ「時間の変化」まで含めて記述できる。
+    /// </summary>
+    [JsonPropertyName("dynamics")]
+    public List<DynamicValueRule> Dynamics { get; set; } = new();
 }

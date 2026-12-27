@@ -107,6 +107,75 @@ curl -X PUT http://localhost:8080/api/devices/mitsubishi-0/D/0 \
 curl http://localhost:8080/api/devices/mitsubishi-0/D/0
 ```
 
+### 値の自動変化（dynamics）
+
+`D0 を 1 秒ごとに +1`、`W100 を 0〜4095 のサイン波で揺らす` といった**値の自動変化**を
+ルールとして定義できます。ルールはシナリオファイルと `simulator.json` の両方に書け、
+起動中のシミュレータには REST API（または Web GUI の「値の自動変化」パネル）から反映します。
+
+| モード | 挙動 | 主なパラメータ |
+| --- | --- | --- |
+| `increment` | `step` ずつ加算し、`max` を超えたら `min` へ折り返し | `step` |
+| `decrement` | `step` ずつ減算し、`min` を下回ったら `max` へ折り返し | `step` |
+| `random` | `min`〜`max` の乱数 | — |
+| `sine` | `min`〜`max` を `periodMs` でサイン波描画 | `periodMs` |
+| `toggle` | `values` の値を周期ごとに切替（省略時は `min` / `max`） | `values` |
+| `sequence` | `values` を先頭から順に適用し、末尾から周回 | `values` |
+
+シナリオファイル（`examples/scenario-dynamic.json`）:
+
+```json
+{
+  "name": "温度・流量の揺らぎシミュレーション",
+  "protocol": "Mitsubishi",
+  "devices": [
+    { "type": "D", "address": 200, "value": 250, "format": "short" },
+    { "type": "M", "address": 20, "value": false }
+  ],
+  "dynamics": [
+    { "id": "temperature", "type": "D", "address": 200, "mode": "sine", "intervalMs": 200, "min": 180, "max": 320, "periodMs": 12000, "format": "short" },
+    { "id": "counter", "type": "D", "address": 201, "mode": "increment", "intervalMs": 500, "step": 1, "min": 0, "max": 9999 },
+    { "id": "running-lamp", "type": "M", "address": 20, "mode": "toggle", "intervalMs": 1000, "format": "bool" }
+  ]
+}
+```
+
+`simulator.json`（シナリオと同じ形式をインラインで指定）:
+
+```json
+{
+  "simulators": [
+    {
+      "protocol": "mitsubishi",
+      "tcp": 5000,
+      "dynamics": [
+        { "type": "D", "address": 100, "mode": "increment", "intervalMs": 1000, "step": 1, "min": 0, "max": 9999 }
+      ]
+    }
+  ]
+}
+```
+
+共通フィールドは `type` / `address` / `mode` / `intervalMs` / `step` / `min` / `max` / `values` /
+`periodMs` / `format` / `wrap` / `enabled` / `id`。`id` を省略すると `{TYPE}{ADDRESS}` になり、
+同じ ID のルールは置き換わります。シナリオの `dynamics` を適用した後に
+`simulator.json` の `dynamics` が重ねて適用されるため、同一 ID では `simulator.json` 側が優先されます。
+
+```bash
+# 起動中のシミュレータへ 2 件反映
+curl -X PUT http://localhost:8080/api/dynamics/mitsubishi-0 \
+  -H "Content-Type: application/json" \
+  -d '[{"type":"D","address":0,"mode":"increment","intervalMs":500,"step":1,"min":0,"max":9999},
+       {"type":"D","address":1,"mode":"random","intervalMs":1000,"min":0,"max":255}]'
+
+# ルール 1 件を一時停止
+curl -X PATCH http://localhost:8080/api/dynamics/mitsubishi-0/D0 \
+  -H "Content-Type: application/json" -d '{"enabled": false}'
+```
+
+ルールはシミュレータの起動／停止に追従します（停止中は一時停止、再起動で再開）。
+`intervalMs` の分解能は 25 ms が下限です。
+
 ### Docker
 
 Web GUI（フロントエンド）と OPC UA 公開を同一コンテナで起動します。
@@ -198,6 +267,11 @@ await client.DisconnectAsync();
 | PUT | `/api/devices/{id}/{type}/{address}` | デバイス値設定 |
 | GET | `/api/scenarios` | 適用中シナリオ一覧 |
 | POST | `/api/scenarios` | シナリオ読込・適用 |
+| GET | `/api/dynamics?simulatorId=<id>` | 値の自動変化ルール一覧（ID 指定時は 1 件） |
+| PUT | `/api/dynamics/{simulatorId}` | ルールの置換（配列をそのまま POST） |
+| PATCH | `/api/dynamics/{simulatorId}/{ruleId}` | ルールの有効 / 無効切替（`{"enabled": true}`） |
+| DELETE | `/api/dynamics/{simulatorId}/{ruleId}` | ルール 1 件を解除 |
+| DELETE | `/api/dynamics/{simulatorId}` | ルールを全解除 |
 
 ## プロジェクト構造
 

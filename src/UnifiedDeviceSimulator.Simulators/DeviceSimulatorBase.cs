@@ -18,6 +18,7 @@ public abstract class DeviceSimulatorBase : IDeviceSimulator, IDisposable, IAsyn
 {
     protected readonly ConcurrentDictionary<string, byte[]> _deviceMemory = new();
     private readonly ConcurrentDictionary<string, IDeviceBehavior> _behaviors = new();
+    private DynamicValueEngine? _dynamics;
     private CancellationTokenSource? _tickCancellationTokenSource;
     private Task? _tickTask;
     protected TcpListener? _tcpListener;
@@ -85,6 +86,55 @@ public abstract class DeviceSimulatorBase : IDeviceSimulator, IDisposable, IAsyn
     public int TimerResolutionMs { get; set; } = 10;
 
     /// <summary>
+    /// 値の自動変化（ダイナミクス）エンジン (#50)。初回アクセス時に生成される。
+    /// シナリオの <c>dynamics</c> や <c>simulator.json</c> の <c>simulators[].dynamics</c>、
+    /// REST API からルールを登録すると、指定間隔でデバイスメモリ上の値が変化する。
+    /// </summary>
+    public DynamicValueEngine Dynamics
+    {
+        get
+        {
+            lock (_lockObject)
+            {
+                return _dynamics ??= new DynamicValueEngine(this, _logger);
+            }
+        }
+    }
+
+    /// <summary>
+    /// ダイナミクスエンジンを生成済みかどうか (#50)。未生成ならルールは 1 件も無い。
+    /// </summary>
+    public bool HasDynamics
+    {
+        get
+        {
+            lock (_lockObject)
+            {
+                return _dynamics is { Count: > 0 };
+            }
+        }
+    }
+
+    /// <summary>
+    /// ルール群をシミュレータへ一括適用する (#50)。既存ルールはすべて置き換わる。
+    /// </summary>
+    /// <param name="rules">適用するルール</param>
+    /// <returns>適用後の状態一覧</returns>
+    public IReadOnlyList<DynamicValueRuntime> ApplyDynamics(IEnumerable<DynamicValueRule> rules) =>
+        Dynamics.Replace(rules);
+
+    /// <summary>
+    /// 登録済みダイナミクスルールの状態を一覧化する (#50)。
+    /// </summary>
+    public IReadOnlyList<DynamicValueRuntime> ListDynamics()
+    {
+        lock (_lockObject)
+        {
+            return _dynamics?.Snapshot() ?? [];
+        }
+    }
+
+    /// <summary>
     /// DeviceSimulatorBaseクラスの新しいインスタンスを初期化します
     /// </summary>
     /// <param name="logger">ログ出力に使用するロガーインスタンス。nullの場合はNullLoggerを使用します。</param>
@@ -125,6 +175,12 @@ public abstract class DeviceSimulatorBase : IDeviceSimulator, IDisposable, IAsyn
 
             // デバイス挙動（タイマ・カウンタ）のティックループを開始 (#27)
             StartBehaviorTickLoop();
+
+            // 停止前に登録されていたダイナミクスルールを再開 (#50)
+            lock (_lockObject)
+            {
+                _dynamics?.Start();
+            }
         }
         catch (Exception ex)
         {
@@ -164,6 +220,12 @@ public abstract class DeviceSimulatorBase : IDeviceSimulator, IDisposable, IAsyn
 
             // デバイス挙動のティックループを開始 (#27)
             StartBehaviorTickLoop();
+
+            // 停止前に登録されていたダイナミクスルールを再開 (#50)
+            lock (_lockObject)
+            {
+                _dynamics?.Start();
+            }
         }
         catch (Exception ex)
         {
@@ -210,6 +272,12 @@ public abstract class DeviceSimulatorBase : IDeviceSimulator, IDisposable, IAsyn
 
         // デバイス挙動のティックループを停止 (#27)
         StopBehaviorTickLoop();
+
+        // ダイナミクスエンジンも停止 (#50)。ルールは保持され、再起動時に再開する。
+        lock (_lockObject)
+        {
+            _dynamics?.Stop();
+        }
 
         _logger.LogInformation("{ProtocolName} シミュレータが停止されました", Protocol.ProtocolName);
         await Task.CompletedTask;
@@ -560,6 +628,7 @@ public abstract class DeviceSimulatorBase : IDeviceSimulator, IDisposable, IAsyn
                 {
                     _logger.LogWarning(ex, "StopAsync の同期破棄中にエラーが発生しました");
                 }
+                _dynamics?.Dispose();
                 _cancellationTokenSource?.Dispose();
             }
             _disposed = true;
@@ -590,6 +659,7 @@ public abstract class DeviceSimulatorBase : IDeviceSimulator, IDisposable, IAsyn
             {
                 _logger.LogWarning(ex, "StopAsync 中にエラーが発生しました");
             }
+            _dynamics?.Dispose();
             _cancellationTokenSource?.Dispose();
             _disposed = true;
         }

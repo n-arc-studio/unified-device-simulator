@@ -43,6 +43,47 @@ export interface StartSimulatorRequest {
   tcp?: number | null
   udp?: number | null
   scenario?: string | null
+  dynamics?: DynamicRuleDto[]
+}
+
+/**
+ * 値の自動変化ルール（DynamicValueRule）。
+ * シナリオの `dynamics` と `simulator.json` の `simulators[].dynamics` で共通 (#50)。
+ */
+export interface DynamicRuleDto {
+  /** 一意 ID。省略時は `${type}${address}` */
+  id?: string | null
+  type: string
+  address: number
+  mode: DynamicMode
+  intervalMs: number
+  step: number
+  min: number
+  max: number
+  wrap: boolean
+  format?: string | null
+  values: number[]
+  periodMs: number
+  initial?: number | null
+  enabled: boolean
+}
+
+/** 値の自動変化モード (#50) */
+export type DynamicMode = 'increment' | 'decrement' | 'random' | 'sine' | 'toggle' | 'sequence'
+
+export const dynamicModes: DynamicMode[] = ['increment', 'decrement', 'random', 'sine', 'toggle', 'sequence']
+
+/** 値の解釈書式 (#50) */
+export type DynamicFormat = 'ushort' | 'short' | 'int' | 'float' | 'bool'
+
+export const dynamicFormats: DynamicFormat[] = ['ushort', 'short', 'int', 'float', 'bool']
+
+/** GET /api/dynamics の 1 件（DynamicValueDto）。設定値と実行状態を 1 行に並べた形 (#50)。 */
+export interface DynamicValueDto extends DynamicRuleDto {
+  simulatorId: string
+  lastValue: number | null
+  lastAppliedAt: string | null
+  appliedCount: number
 }
 
 /** 起動中シミュレータ（RunningSimulatorInfo） */

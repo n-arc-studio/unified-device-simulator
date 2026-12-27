@@ -12,6 +12,7 @@ Unified Device Simulator は、C# で開発されたマルチプロトコル産�
 - [`DeviceAddress`](xref:UnifiedDeviceSimulator.Core.DeviceAddress) - デバイスアドレスの表現
 - [`DeviceData`](xref:UnifiedDeviceSimulator.Core.DeviceData) - デバイスデータの格納と変換
 - [`IDeviceProtocol`](xref:UnifiedDeviceSimulator.Core.IDeviceProtocol) - デバイスプロトコルのインターフェース
+- [`DynamicValueRule`](xref:UnifiedDeviceSimulator.Core.DynamicValueRule) - 値の自動変化ルールの定義 (#50)
 
 ### Mitsubishi Protocol (`UnifiedDeviceSimulator.Protocols.Mitsubishi`)
 三菱PLCとの通信を実装したプロトコルライブラリです。
@@ -30,6 +31,7 @@ Unified Device Simulator は、C# で開発されたマルチプロトコル産�
 - [`DeviceSimulatorBase`](xref:UnifiedDeviceSimulator.Simulators.DeviceSimulatorBase) - シミュレータ基底クラス
 - [`MitsubishiMCSimulator`](xref:UnifiedDeviceSimulator.Simulators.MitsubishiMCSimulator) - 三菱MCプロトコルシミュレータ
 - [`OmronFINSSimulator`](xref:UnifiedDeviceSimulator.Simulators.OmronFINSSimulator) - オムロンFINSプロトコルシミュレータ
+- [`DynamicValueEngine`](xref:UnifiedDeviceSimulator.Simulators.DynamicValueEngine) - 値の自動変化を実行するスケジューラ (#50)
 
 ### Hosting (`UnifiedDeviceSimulator.Hosting`)
 GUI・CLI・HTTP の共通基盤です。
@@ -77,6 +79,11 @@ dotnet run --project src/UnifiedDeviceSimulator.Web
 | `PUT /api/devices/{id}/{type}/{address}?size=<n>` | デバイス書き込み（`word` / `bit` / `bytes`） |
 | `GET /api/scenarios` | 適用中シナリオ一覧 |
 | `POST /api/scenarios` | シナリオファイルの読み込み / 適用 |
+| `GET /api/dynamics?simulatorId=<id>` | 値の自動変化ルール一覧（`simulatorId` 指定時は 1 件、不明 ID は `404`） |
+| `PUT /api/dynamics/{simulatorId}` | ルールの置換（本文は `DynamicValueRule` の配列） |
+| `PATCH /api/dynamics/{simulatorId}/{ruleId}` | ルールの有効 / 無効切替（`{"enabled": <bool>}`） |
+| `DELETE /api/dynamics/{simulatorId}/{ruleId}` | ルール 1 件の解除 |
+| `DELETE /api/dynamics/{simulatorId}` | ルールの全解除 |
 | `POST /api/simulators/{id}/snapshot` | デバイス値のスナップショット保存 |
 | `GET /api/stats` | スループットなどの統計 |
 | `GET /api/logs?level=&source=&text=&after=&take=` | ログ検索（`take` は**最新 N 件**、時系列順） |
@@ -131,6 +138,19 @@ await simulator.StopAsync();
 #### オムロンFINSプロトコル
 - **ビットデバイス**: IO, WR, HR, AR, TS, CS, TKB, TKS
 - **ワードデバイス**: DM, EM, EB, IR, DR, TN, CN
+
+### 値の自動変化（dynamics）
+
+インクリメント・乱数・サイン波などをルールとして定義し、起動中のデバイス値を周期で変化させます (#50)。
+
+- **定義場所**: シナリオファイルの `dynamics`、`simulator.json` の `simulators[].dynamics`、REST API
+- **モード**: `increment` / `decrement` / `random` / `sine` / `toggle` / `sequence`
+- **実行**: [`DynamicValueEngine`](xref:UnifiedDeviceSimulator.Simulators.DynamicValueEngine) が
+  25 ms 分解能の `PeriodicTimer` で各ルールを評価します。シミュレータの停止中は一時停止し、再起動で再開します
+- **優先順位**: シナリオの `dynamics` を適用後に `simulator.json` の `dynamics` を同一 ID で上書きします
+- **GUI**: Web GUI のダッシュボードにある「値の自動変化」パネルから、起動中シミュレータへ即時反映できます
+
+書式と curl の例は [README の「値の自動変化（dynamics）」](../README.md#値の自動変化dynamics) を参照してください。
 
 ## APIドキュメント
 

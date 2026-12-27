@@ -4,16 +4,68 @@
       "protocol": "mitsubishi",
       "series": "QJ71E71_Binary_Station1",
       "tcp": 5000,
-      "udp": 5000
+      "udp": 5000,
+      "dynamics": [
+        {
+          "id": "setpoint",
+          "type": "D",
+          "address": 100,
+          "mode": "increment",
+          "intervalMs": 1000,
+          "step": 1,
+          "min": 0,
+          "max": 9999,
+          "wrap": true
+        },
+        {
+          "id": "sensor-noise",
+          "type": "D",
+          "address": 101,
+          "mode": "random",
+          "intervalMs": 500,
+          "min": 100,
+          "max": 200
+        },
+        {
+          "id": "heartbeat",
+          "type": "M",
+          "address": 10,
+          "mode": "toggle",
+          "intervalMs": 1000,
+          "format": "bool"
+        }
+      ]
     },
     {
       "protocol": "omron",
       "tcp": 9600,
-      "udp": 9600
+      "udp": 9600,
+      "dynamics": [
+        {
+          "type": "DM",
+          "address": 100,
+          "mode": "sine",
+          "intervalMs": 200,
+          "min": 0,
+          "max": 4095,
+          "periodMs": 10000
+        }
+      ]
     },
     {
       "protocol": "modbus",
-      "tcp": 502
+      "tcp": 502,
+      "dynamics": [
+        {
+          "type": "4X",
+          "address": 0,
+          "mode": "increment",
+          "intervalMs": 1000,
+          "step": 5,
+          "min": 0,
+          "max": 65535
+        }
+      ]
     },
     {
       "protocol": "keyence",

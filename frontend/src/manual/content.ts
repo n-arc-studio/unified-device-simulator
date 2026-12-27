@@ -20,7 +20,7 @@ export interface ManualSection {
 }
 
 /** 説明書の最終更新日（表示用） */
-export const manualUpdatedAt = '2026-12-26'
+export const manualUpdatedAt = '2026-12-27'
 
 export const manualSections: ManualSection[] = [
   {
@@ -164,11 +164,10 @@ export const manualSections: ManualSection[] = [
       },
       {
         kind: 'p',
-        text: L('Available Simulators は設定画面で有効化したプロトコルモジュールだけが表示されます。無効なモジュールはボタンがグレーアウトし「設定で有効化が必要」と表示されます。', 'Available Simulators lists only the protocol modules enabled in Settings. Disabled modules show a greyed-out button labelled "Enable in Settings".'),
-      },
-      {
-        kind: 'p',
-        text: L('Device Monitor ではアドレスでの絞り込みと、監視デバイス行の追加ができます。入力欄にアドレス（例: D200）を入れて Enter を押すか「追加」ボタンを押してください。既に監視中のアドレスは警告が出ます。', 'In Device Monitor you can filter by address and add monitored devices. Type an address (for example D200) and press Enter or Add. Adding an address that is already monitored shows a warning.'),
+        text: L(
+          'Device Monitor は継続監視を行う唯一の場所です。アドレスでの絞り込み、監視行の追加と削除、更新間隔、表示フォーマット（short / dec / hex / bin / float）をまとめて操作できます。入力欄にアドレス（例: D200）を入れて Enter を押すか「追加」を押してください。既に監視中のアドレスは警告が出ます。監視アドレス・更新間隔・フォーマットはブラウザに保存され、再起動後も引き継がれます。クライアント画面の「監視に追加」も同じ一覧を使います。',
+          'Device Monitor is the only place where continuous monitoring happens. Filter by address, add and remove rows, and set the refresh interval and display format (short / dec / hex / bin / float). Type an address (for example D200) and press Enter or Add; adding an address that is already monitored shows a warning. The address list, interval and format are stored in your browser and survive a restart. The "Add to Monitor" button on the Client screen feeds the same list.',
+        ),
       },
       {
         kind: 'p',
@@ -232,7 +231,10 @@ export const manualSections: ManualSection[] = [
       },
       {
         kind: 'p',
-        text: L('Continuous Monitoring では、監視に追加したデバイスの値とトレンドを一定間隔で追跡します。間隔はミリ秒で指定します。', 'Continuous Monitoring tracks the values and trend of devices you added, at the interval you set in milliseconds.'),
+        text: L(
+          'この画面では継続監視を行いません。「監視に追加」を押すと、そのアドレスがダッシュボードの Device Monitor に登録され、値と推移が一定間隔で追跡されます。監視の間隔やフォーマットを変えたいときはダッシュボードで操作してください。',
+          'This screen does not run continuous monitoring. Pressing "Add to Monitor" registers the address with the Device Monitor on the dashboard, which then tracks its value and trend. Change the interval or format on the dashboard.',
+        ),
       },
     ],
   },
@@ -319,7 +321,114 @@ export const manualSections: ManualSection[] = [
           ['PUT', '/api/devices/{id}/{type}/{address}', L('デバイス値設定', 'Set a device value')],
           ['GET', '/api/scenarios', L('適用中シナリオ一覧', 'List applied scenarios')],
           ['POST', '/api/scenarios', L('シナリオ読込・適用', 'Load and apply a scenario')],
+          ['GET', '/api/dynamics?simulatorId={id}', L('値の自動変化ルール一覧', 'List value-dynamics rules')],
+          ['PUT', '/api/dynamics/{simulatorId}', L('ルールの一括置換', 'Replace all rules')],
+          ['PATCH', '/api/dynamics/{simulatorId}/{ruleId}', L('ルールの有効 / 無効切替', 'Enable or disable one rule')],
+          ['DELETE', '/api/dynamics/{simulatorId}/{ruleId}', L('ルール 1 件の解除', 'Remove one rule')],
+          ['DELETE', '/api/dynamics/{simulatorId}', L('ルールの全解除', 'Remove all rules')],
         ],
+      },
+      { kind: 'h3', text: L('ヘッドレス設定 simulator.json', 'Headless configuration: simulator.json') },
+      {
+        kind: 'p',
+        text: L(
+          'Web ホストまたはコンソールを --config <path> で起動すると、GUI を使わずに複数のシミュレータと REST API をまとめて起動できます。設定ファイルは次の形式です。',
+          'Start the Web host or the console with --config <path> to bring up several simulators and the REST API without the GUI. The file looks like this.',
+        ),
+      },
+      {
+        kind: 'code',
+        text: [
+          '{',
+          '  "simulators": [',
+          '    { "protocol": "mitsubishi", "series": "QJ71E71_Binary_Station1", "tcp": 5000, "udp": 5000 },',
+          '    { "protocol": "omron", "tcp": 9600, "udp": 9600 },',
+          '    { "protocol": "modbus", "tcp": 502 },',
+          '    { "protocol": "keyence", "tcp": 5001, "scenario": "examples/scenario-timer.json" }',
+          '  ],',
+          '  "scenario": "examples/scenario-timer.json",',
+          '  "api": { "enabled": true, "port": 8080 },',
+          '  "logging": { "level": "Information" },',
+          '  "opcua": { "enabled": true, "port": 4840, "range": 100, "pkiRoot": "/app/pki" }',
+          '}',
+        ].join('\n'),
+      },
+      {
+        kind: 'table',
+        head: [
+          L('フィールド', 'Field'),
+          L('型', 'Type'),
+          L('必須', 'Required'),
+          L('既定値', 'Default'),
+          L('説明', 'Description'),
+        ],
+        rows: [
+          ['simulators', 'array', L('必須', 'Required'), '[]', L('起動するシミュレータの一覧', 'The simulators to start')],
+          ['simulators[].protocol', 'string', L('省略可', 'Optional'), '"mitsubishi"', 'mitsubishi / omron / keyence / modbus'],
+          ['simulators[].series', 'string', L('省略可', 'Optional'), 'null', L('シリーズ名。省略で既定シリーズ', 'Series name; omitted means the protocol default')],
+          ['simulators[].tcp', 'number', L('省略可', 'Optional'), 'null', L('TCP ポート。省略で OS が空きポートを払い出し', 'TCP port; omitted means the OS assigns a free port')],
+          ['simulators[].udp', 'number', L('省略可', 'Optional'), 'null', L('UDP ポート。指定すると TCP と同時に待ち受ける', 'UDP port; when set the simulator also listens over UDP')],
+          ['simulators[].scenario', 'string', L('省略可', 'Optional'), 'null', L('そのシミュレータに適用するシナリオ', 'Scenario applied to this simulator')],
+          ['simulators[].dynamics', 'array', L('省略可', 'Optional'), '[]', L('起動と同時に適用する値の自動変化ルール（シナリオの dynamics と同形式）', 'Value-dynamics rules applied at startup (same shape as scenario dynamics)')],
+          ['scenario', 'string', L('省略可', 'Optional'), 'null', L('個別指定のないシミュレータに適用される共通シナリオ', 'Scenario applied to simulators without their own')],
+          ['api.enabled', 'boolean', L('省略可', 'Optional'), 'true', L('REST API を起動するか', 'Whether to start the REST API')],
+          ['api.port', 'number', L('省略可', 'Optional'), '8080', L('REST API のリッスンポート', 'REST API listen port')],
+          ['logging.level', 'string', L('省略可', 'Optional'), '"Information"', 'Trace / Debug / Information / Warning / Error / Critical / None'],
+          ['opcua.enabled', 'boolean', L('省略可', 'Optional'), 'true', L('起動中のシミュレータを OPC UA で公開するか', 'Whether to publish running simulators over OPC UA')],
+          ['opcua.port', 'number', L('省略可', 'Optional'), '4840', L('OPC UA のリッスンポート。0 で自動選択', 'OPC UA listen port; 0 picks a free port')],
+          ['opcua.range', 'number', L('省略可', 'Optional'), '100', L('デバイス種別ごとに公開するアドレス数（1 以上）', 'Published addresses per device type (at least 1)')],
+          ['opcua.pkiRoot', 'string', L('省略可', 'Optional'), 'null', L('自己署名証明書の保存先', 'Where self-signed certificates are stored')],
+        ],
+      },
+      {
+        kind: 'note',
+        text: L(
+          'JSON はコメント（//）と末尾カンマを読み込み時に許容します。未知のフィールドはエラーにならず黙って無視されるため、キーのスペルミスは設定が反映されない原因になります。CLI / 設定ファイル画面のエディタを使うと、フォームと JSON を行き来しながら検証したうえでファイルとして保存できます。',
+          'The loader accepts // comments and trailing commas. Unknown fields do not raise an error — they are silently ignored, so a misspelled key is a common reason for a setting to have no effect. The editor on the CLI / Config screen lets you switch between form and JSON, validates the result, and saves it as a file.',
+        ),
+      },
+      { kind: 'h3', text: L('値の自動変化（dynamics）', 'Value dynamics') },
+      {
+        kind: 'p',
+        text: L(
+          'インクリメント・乱数・サイン波などをルールとして定義し、起動中のデバイス値を周期で変化させます。ルールはシナリオファイルの dynamics、simulator.json の simulators[].dynamics、REST API、そしてダッシュボードの「値の自動変化」パネルから指定できます。',
+          'Define rules such as increment or random to drive live device values on a schedule. Rules can come from the dynamics array of a scenario file, simulators[].dynamics in simulator.json, the REST API, or the "Value dynamics" panel on the dashboard.',
+        ),
+      },
+      {
+        kind: 'table',
+        head: [L('モード', 'Mode'), L('挙動', 'Behaviour'), L('主なパラメータ', 'Key parameters')],
+        rows: [
+          ['increment', L('step ずつ加算し、max を超えたら min へ折り返す', 'Adds step, wrapping from max back to min'), 'step'],
+          ['decrement', L('step ずつ減算し、min を下回ったら max へ折り返す', 'Subtracts step, wrapping from min back to max'), 'step'],
+          ['random', L('min〜max の乱数を毎回設定する', 'Picks a random value between min and max'), '—'],
+          ['sine', L('min〜max を periodMs でサイン波描画する', 'Sweeps min..max as a sine wave over periodMs'), 'periodMs'],
+          ['toggle', L('values を周期ごとに切替（省略時は min / max）', 'Toggles through values, or min / max when omitted'), 'values'],
+          ['sequence', L('values を先頭から順に適用し、末尾から周回する', 'Steps through values and loops back to the start'), 'values'],
+        ],
+      },
+      {
+        kind: 'code',
+        text: [
+          '{',
+          '  "devices": [',
+          '    { "type": "D", "address": 200, "value": 250, "format": "short" }',
+          '  ],',
+          '  "dynamics": [',
+          '    { "id": "temperature", "type": "D", "address": 200, "mode": "sine",',
+          '      "intervalMs": 200, "min": 180, "max": 320, "periodMs": 12000, "format": "short" },',
+          '    { "id": "counter", "type": "D", "address": 201, "mode": "increment",',
+          '      "intervalMs": 500, "step": 1, "min": 0, "max": 9999 }',
+          '  ]',
+          '}',
+        ].join('\n'),
+      },
+      {
+        kind: 'note',
+        text: L(
+          'id を省略すると {TYPE}{ADDRESS} が ID になります。同じ ID のルールは置き換わり、シナリオの dynamics より後に simulator.json の dynamics が適用されるため、同一 ID では設定ファイル側が優先されます。実行は 25 ms 分解能のタイマーで、シミュレータの停止中は一時停止し、再起動で再開します。',
+          'Omitting id gives the rule the ID {TYPE}{ADDRESS}. Rules with the same ID replace each other, and simulators[].dynamics is applied after the scenario dynamics, so the config file wins for a shared ID. Rules run on a 25 ms resolution timer; they pause while the simulator is stopped and resume when it starts again.',
+        ),
       },
     ],
   },
@@ -331,21 +440,25 @@ export const manualSections: ManualSection[] = [
     blocks: [
       {
         kind: 'p',
-        text: L('設定画面では表示言語、プロトコルモジュールの有効 / 無効、OPC UA 公開、ランタイム動作、接続情報をまとめて管理します。', 'Settings holds the display language, protocol module switches, OPC UA publishing, runtime behaviour and connection info.'),
+        text: L(
+          '設定画面で編集できるのは表示言語と OPC UA 公開だけです。それ以外はサーバーが返す参照情報として表示しています。',
+          'Only the display language and OPC UA publishing are editable in Settings. Everything else is reference information reported by the server.',
+        ),
       },
       {
         kind: 'ul',
         items: [
           L('表示設定 — UI の表示言語を切り替えます。選択はブラウザに保存され、リロード後も維持されます。', 'Appearance — switch the UI language. The choice is stored in your browser and survives reloads.'),
-          L('Protocol Modules — ON にしたモジュールだけがダッシュボードの「Available Simulators」に表示されます。', 'Protocol Modules — only modules switched ON appear under "Available Simulators" on the dashboard.'),
+          L('Protocol Modules — このサーバーが対応するプロトコル、ベンダー、シリーズ、トランスポート、既定ポートの一覧です。参照専用で、起動はダッシュボードの「＋ 新規」から行います。', 'Protocol Modules — the protocols this server supports, with vendor, series, transports and default ports. It is read-only; start simulators with "＋ New" on the dashboard.'),
           L('OPC UA 公開 — 有効にすると、起動中のシミュレータ全体が OPC UA で公開されます。ポートと公開アドレス数を指定でき、現在の接続先エンドポイントと公開中のシミュレータを一覧で確認できます。', 'OPC UA publishing — when enabled, every running simulator is published over OPC UA. Set the port and the number of published addresses, and see the current endpoint and published simulators.'),
-          L('Runtime — 自動更新の有無、更新間隔、ログのリングバッファ上限、起動時の状態復元を指定します。', 'Runtime — auto refresh on/off, refresh interval, log ring-buffer limit, and state restore on startup.'),
-          L('接続情報 — このアプリが接続しているサーバーのアドレスを表示します。', 'Connection info — shows the address of the server this application is connected to.'),
         ],
       },
       {
         kind: 'note',
-        text: L('「リセット」で初期値に戻し、「設定を保存」で確定します。', 'Use Reset to return to defaults and Save Settings to apply.'),
+        text: L(
+          '「リセット」で初期値に戻し、「設定を保存」で確定します。サーバー側で効かない項目（自動更新の間隔や接続 URL など）は、画面を混乱させないため設定画面から削除しました。自動更新の間隔はダッシュボードの Device Monitor で指定します。',
+          'Use Reset to return to defaults and Save Settings to apply. Items the server ignores (refresh interval, connection URLs) were removed from this screen to avoid confusion; set the refresh interval in the Device Monitor on the dashboard.',
+        ),
       },
     ],
   },

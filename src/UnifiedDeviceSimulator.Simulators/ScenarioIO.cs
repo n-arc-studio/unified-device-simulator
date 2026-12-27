@@ -50,14 +50,24 @@ public static class ScenarioIO
     }
 
     /// <summary>
-    /// シナリオのデバイス初期値をシミュレータへ適用します。
+    /// シナリオのデバイス初期値とダイナミクスルールをシミュレータへ適用します (#28, #50)。
+    /// <paramref name="simulator"/> が <see cref="DeviceSimulatorBase"/> の場合、既存のダイナミクスルールは
+    /// シナリオ記載のものへ置き換わります。それ以外のシミュレータでは初期値の適用のみ行います。
     /// </summary>
     public static void ApplyScenario(IDeviceSimulator simulator, SimulationScenario scenario)
     {
+        ArgumentNullException.ThrowIfNull(simulator);
+        ArgumentNullException.ThrowIfNull(scenario);
+
         foreach (var device in scenario.Devices)
         {
             var address = new DeviceAddress(device.Type, device.Address);
             simulator.SetDeviceValue(address, device.ToBytes());
+        }
+
+        if (scenario.Dynamics.Count > 0 && simulator is DeviceSimulatorBase baseSimulator)
+        {
+            baseSimulator.ApplyDynamics(scenario.Dynamics);
         }
     }
 
