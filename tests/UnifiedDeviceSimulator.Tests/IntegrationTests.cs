@@ -463,7 +463,16 @@ public class IntegrationTests : TestBase
             using var serverStream = server.GetStream();
             // 要求を読み取るが応答は返さない（接続は生かしたまま）
             var buf = new byte[1024];
-            await serverStream.ReadAsync(buf);
+            // CA2022: ReadAsync の戻り値（実際に読み取ったバイト数）を無視しない。
+            // この偽サーバーは要求の内容を検査しないが、対向クライアントが実際に要求を送ったこと
+            // だけは確認する。0 は対向がストリームを閉じたことを意味し、その場合はテストの前提が
+            // 崩れているので失敗させる。
+            var requestBytes = await serverStream.ReadAsync(buf);
+            if (requestBytes == 0)
+            {
+                throw new IOException("対向クライアントから要求が届かなかった");
+            }
+
             await Task.Delay(1000);
         });
 

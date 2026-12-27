@@ -121,8 +121,10 @@ public class SimulatorApiCatalogTests
 
         series.Should().NotBeNull();
         series!.Select(s => s.Name).Should().BeEquivalentTo("Server");
-        series[0].Protocol.Should().Be("opcua");
-        series[0].DefaultPort.Should().Be(4840);
+        // CS8602 対策: 添字アクセス箇所でも null 非許容を明示する（挙動は不変）。
+        var serverSeries = series![0];
+        serverSeries.Protocol.Should().Be("opcua");
+        serverSeries.DefaultPort.Should().Be(4840);
 
         var devices = await host.Client.GetFromJsonAsync<List<DeviceInfoDto>>("/api/catalog/devices?protocol=opcua");
 

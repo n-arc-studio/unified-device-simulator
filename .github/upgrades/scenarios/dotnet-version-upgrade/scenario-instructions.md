@@ -23,6 +23,11 @@
   to `UnifiedDeviceSimulator.sln` so `dotnet build` / `dotnet test` and the CI `test` job compile it. Chosen over adding a
   dedicated CI build leg.
 - **No `global.json`**: the SDK is deliberately left unpinned, matching the current repository. Do not add one.
+- **`dotnet format --verify-no-changes` ENDOFLINE failure is out of scope**: it is pre-existing and Windows-local
+  (`core.autocrlf=true` + 170 files at `index=LF / working=CRLF` + `.editorconfig end_of_line = lf` + no `.gitattributes`);
+  it reproduces identically on the `net8.0` control build and CI (ubuntu checkout) is unaffected. The user chose to record it
+  as a known pre-existing failure and exclude it from this upgrade's gates. Do NOT add `.gitattributes` and do NOT change
+  git config. Task 05's format gate is therefore informational only.
 
 ## Upgrade Options
 

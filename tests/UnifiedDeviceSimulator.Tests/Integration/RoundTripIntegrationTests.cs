@@ -346,7 +346,15 @@ public class RoundTripIntegrationTests : TestBase
             using var server = await listener.AcceptTcpClientAsync();
             using var serverStream = server.GetStream();
             var buf = new byte[1024];
-            await serverStream.ReadAsync(buf); // 要求を読み捨てる
+            // CA2022: ReadAsync の戻り値（実際に読み取ったバイト数）を無視しない。
+            // 要求を読み捨てるだけだが、0（= 対向がストリームを閉じた）ならエラー応答を送っても
+            // 意味がないので、テストの前提が崩れたことを明示的に失敗させる。
+            var requestBytes = await serverStream.ReadAsync(buf);
+            if (requestBytes == 0)
+            {
+                throw new IOException("対向クライアントから要求が届かなかった");
+            }
+
             var errorResponse = BuildBinaryErrorResponse(0xC059);
             await serverStream.WriteAsync(errorResponse);
         });
@@ -382,7 +390,15 @@ public class RoundTripIntegrationTests : TestBase
             using var server = await listener.AcceptTcpClientAsync();
             using var serverStream = server.GetStream();
             var buf = new byte[1024];
-            await serverStream.ReadAsync(buf); // 要求を読み取るが応答は返さない
+            // CA2022: ReadAsync の戻り値（実際に読み取ったバイト数）を無視しない。
+            // 0（= 対向がストリームを閉じた）なら「無応答を待つ」シナリオ自体が成立しないため、
+            // テストの前提が崩れたことを明示的に失敗させる。
+            var requestBytes = await serverStream.ReadAsync(buf);
+            if (requestBytes == 0)
+            {
+                throw new IOException("対向クライアントから要求が届かなかった");
+            }
+
             await Task.Delay(1000);
         });
 
