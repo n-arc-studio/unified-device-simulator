@@ -13,7 +13,7 @@
     <!-- OPC UA スタック (OPCFoundation.NetStandard.Opc.Ua 1.5.378.210) が Microsoft.Extensions.*
          10.0.16 を要求するため、Hosting 経由で参照する本プロジェクトも同じ版に揃える (#47)。
          いずれも net10.0 アセットが提供されている。 -->
-    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="10.0.16" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="11.0.1" />
     <PackageReference Include="Microsoft.Extensions.Logging.Console" Version="11.0.1" />
     <!-- GHSA-hh2w-p6rv-4g7w / GHSA-8g4q-xg66-9fp4 対策の System.Text.Json ピンクは net10.0 では
          共有フレームワーク (10.0.16) に内包されるため不要になった (NU1510)。 -->
