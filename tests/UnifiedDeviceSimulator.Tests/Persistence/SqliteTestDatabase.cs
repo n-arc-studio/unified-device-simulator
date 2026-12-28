@@ -1,4 +1,4 @@
-using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.EntityFrameworkCore;
 using UnifiedDeviceSimulator.Data;
 using IoPath = System.IO.Path;
 

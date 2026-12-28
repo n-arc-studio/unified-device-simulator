@@ -1,4 +1,4 @@
-namespace UnifiedDeviceSimulator.Data;
+﻿namespace UnifiedDeviceSimulator.Data;
 
 /// <summary>
 /// アプリ設定を保持する 1 行ドキュメント (#70)。

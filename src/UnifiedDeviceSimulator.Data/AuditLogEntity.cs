@@ -1,4 +1,4 @@
-namespace UnifiedDeviceSimulator.Data;
+﻿namespace UnifiedDeviceSimulator.Data;
 
 /// <summary>
 /// 監査ログの行 (#72)。「誰がいつ何をしたか」をアプリ設定と同じ DB に残す。

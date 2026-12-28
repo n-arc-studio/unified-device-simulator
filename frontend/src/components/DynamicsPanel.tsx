@@ -16,6 +16,11 @@ function msg(e: unknown): string {
   return e instanceof Error ? e.message : String(e)
 }
 
+/** サーバーがルールを識別するキー（未指定 ID は `種別+アドレス` に落ちる）。 */
+function ruleKey(rule: DynamicRuleDto): string {
+  return rule.id && rule.id !== '' ? rule.id : `${rule.type}${rule.address}`
+}
+
 function byId(list: DynamicValueDto[]): Record<string, DynamicValueDto> {
   const out: Record<string, DynamicValueDto> = {}
   for (const d of list) out[d.id ?? `${d.type}${d.address}`] = d
@@ -23,9 +28,12 @@ function byId(list: DynamicValueDto[]): Record<string, DynamicValueDto> {
 }
 
 /**
- * 起動中シミュレータの「値の自動変化」をライブで操作するパネル (#50)。
- * 編集はローカル状態で行い、「反映」でまとめてサーバーへ送る。
- * 有効 / 無効のチェックだけは現場で素早く切り替えたいので即反映する。
+ * ダッシュボードの行（シミュレータ構成）に紐づく「値の自動変化」を操作するパネル (#50, #76)。
+ *
+ * 対象は構成 ID なので、シミュレータが停止していても一覧・編集ができる。
+ * ルールの出所は構成に保存した永続ルールで、起動中のときだけ実行状態（現在値・次実行時刻）を
+ * `/api/dynamics` からマージして見せる。
+ * 起動中に適用すると実行中エンジンへそのまま乗り、サーバー側が同じ内容を永続ルールへ書き戻す。
  */
 export function DynamicsPanel() {
   const { sims } = useAppState()
@@ -43,23 +51,20 @@ export function DynamicsPanel() {
   const dirtyRef = useRef(false)
   const loadingRef = useRef(false)
 
-  const running = useMemo(() => sims.filter((s) => s.running), [sims])
-  const targetId =
-    target !== '' && running.some((s) => (s.serverId ?? '') === target) ? target : (running[0]?.serverId ?? '')
-  const targetSim = useMemo(() => running.find((s) => (s.serverId ?? '') === targetId), [running, targetId])
-  const deviceTypes = useDeviceTypes(targetSim?.protocol, targetSim?.series)
+  const targetId = sims.some((s) => s.id === target) ? target : (sims[0]?.id ?? '')
+  const row = useMemo(() => sims.find((s) => s.id === targetId), [sims, targetId])
+  const deviceTypes = useDeviceTypes(row?.protocol, row?.series)
 
   const dirty = useMemo(() => targetId !== '' && JSON.stringify(rules) !== saved, [rules, saved, targetId])
 
-  /** サーバーの実態を編集値へ揃える。 */
-  const resetTo = useCallback((list: DynamicValueDto[]) => {
-    const next = list.map(toRule)
+  /** 編集値と実行状態をサーバーの実態へ揃える。 */
+  const resetTo = useCallback((next: DynamicRuleDto[], nextStatuses: Record<string, DynamicValueDto>) => {
     const serialized = JSON.stringify(next)
     savedRef.current = serialized
     dirtyRef.current = false
     setRulesState(next)
     setSaved(serialized)
-    setStatuses(byId(list))
+    setStatuses(nextStatuses)
   }, [])
 
   const setRules = useCallback((next: DynamicRuleDto[]) => {
@@ -67,31 +72,40 @@ export function DynamicsPanel() {
     setRulesState(next)
   }, [])
 
-  /** 実行状態を取り込む。未反映の編集がある場合は状態だけ更新し、編集内容へは触らない。 */
+  /**
+   * 永続ルールと実行状態を取り込む。未反映の編集がある場合は状態だけ更新し、編集内容へは触らない。
+   */
   const refresh = useCallback(
     async (silent = false) => {
-      if (!targetId || loadingRef.current) return
+      if (!row || loadingRef.current) return
       loadingRef.current = true
       try {
-        const list = await api.listDynamics(targetId)
-        if (dirtyRef.current) {
-          setStatuses(byId(list))
+        if (row.orphan) {
+          // 構成に紐づかないインスタンス（他端末や CLI が起動したもの）は永続ルールを持たない。
+          if (!row.serverId) return
+          const list = await api.listDynamics(row.serverId)
+          if (dirtyRef.current) {
+            setStatuses(byId(list))
+            return
+          }
+          resetTo(list.map(toRule), byId(list))
           return
         }
-        const next = list.map(toRule)
-        const serialized = JSON.stringify(next)
-        savedRef.current = serialized
-        dirtyRef.current = false
-        setRulesState(next)
-        setSaved(serialized)
-        setStatuses(byId(list))
+
+        const persisted = await api.getProfileDynamics(row.id)
+        const live = row.running && row.serverId ? await api.listDynamics(row.serverId) : []
+        if (dirtyRef.current) {
+          setStatuses(byId(live))
+          return
+        }
+        resetTo(persisted, byId(live))
       } catch (e) {
         if (!silent) toast.push(t('dyn.toast.loadFailed', { msg: msg(e) }), 'error')
       } finally {
         loadingRef.current = false
       }
     },
-    [t, toast, targetId],
+    [row, t, toast, resetTo],
   )
 
   useEffect(() => {
@@ -104,10 +118,19 @@ export function DynamicsPanel() {
   }, [refresh, targetId])
 
   const apply = async () => {
-    if (!targetId) return
+    if (!row) return
     setBusy(true)
     try {
-      resetTo(await api.replaceDynamics(targetId, rules))
+      if (row.running && row.serverId) {
+        // 起動中はその場で効かせ、サーバー側が同じ内容を永続ルールへ書き戻す (#76)。
+        const applied = await api.replaceDynamics(row.serverId, rules)
+        resetTo(applied.map(toRule), byId(applied))
+      } else if (row.orphan) {
+        toast.push(t('dyn.toast.noPersist'), 'warn')
+        return
+      } else {
+        resetTo(await api.replaceProfileDynamics(row.id, rules), {})
+      }
       toast.push(t('dyn.toast.applied', { n: rules.length }), 'success')
     } catch (e) {
       toast.push(t('dyn.toast.applyFailed', { msg: msg(e) }), 'error')
@@ -117,12 +140,20 @@ export function DynamicsPanel() {
   }
 
   const clearAll = async () => {
-    if (!targetId) return
+    if (!row) return
     setBusy(true)
     try {
-      const res = await api.clearDynamics(targetId)
-      resetTo([])
-      toast.push(t('dyn.toast.cleared', { n: res.cleared }), 'info')
+      if (row.running && row.serverId) {
+        const res = await api.clearDynamics(row.serverId)
+        resetTo([], {})
+        toast.push(t('dyn.toast.cleared', { n: res.cleared }), 'info')
+      } else if (row.orphan) {
+        toast.push(t('dyn.toast.noPersist'), 'warn')
+      } else {
+        const cleared = rules.length
+        resetTo(await api.replaceProfileDynamics(row.id, []), {})
+        toast.push(t('dyn.toast.cleared', { n: cleared }), 'info')
+      }
     } catch (e) {
       toast.push(t('dyn.toast.applyFailed', { msg: msg(e) }), 'error')
     } finally {
@@ -130,39 +161,47 @@ export function DynamicsPanel() {
     }
   }
 
-  /** チェックボックスは即反映。まだ未適用のルールは PATCH せずローカル状態だけ変える。 */
+  /**
+   * チェックボックスは即反映。
+   * 起動中なら実行中エンジン（＝永続ルールにも書き戻される）、停止中なら永続ルールそのものを PATCH する。
+   * まだ保存していないルールはサーバーに PATCH せずローカル状態だけ変える。
+   */
   const toggleEnabled = (rule: DynamicRuleDto, index: number, enabled: boolean) => {
+    const id = ruleKey(rule)
     const next = rules.map((r, i) => (i === index ? { ...r, enabled } : r))
     setRulesState(next)
 
-    const id = rule.id && rule.id !== '' ? rule.id : `${rule.type}${rule.address}`
-    if (!targetId || statuses[id] === undefined) {
-      dirtyRef.current = JSON.stringify(next) !== savedRef.current
-      return
-    }
-
-    // 有効 / 無効は PATCH で即反映されるため、保存済み基準にも同じ変更を織り込んで「未適用」表示を避ける。
+    // 保存済み基準にも同じ変更を織り込んで「未適用」表示を避ける。
+    let persisted = false
     try {
       const base = JSON.parse(savedRef.current) as DynamicRuleDto[]
-      const at = base.findIndex((b) => (b.id && b.id !== '' ? b.id : `${b.type}${b.address}`) === id)
+      const at = base.findIndex((b) => ruleKey(b) === id)
       if (at >= 0) {
         base[at] = { ...base[at], enabled }
         savedRef.current = JSON.stringify(base)
         setSaved(savedRef.current)
+        persisted = true
       }
     } catch {
       /* 基準が不整合なら次回ポーリングで揃う */
     }
     dirtyRef.current = JSON.stringify(next) !== savedRef.current
 
-    void api
-      .setDynamicEnabled(targetId, id, enabled)
-      .then((updated) => setStatuses((prev) => ({ ...prev, [id]: updated })))
-      .catch((e: unknown) => toast.push(t('dyn.toast.applyFailed', { msg: msg(e) }), 'error'))
+    if (!persisted || !row) return
+
+    const call =
+      row.running && row.serverId
+        ? api
+            .setDynamicEnabled(row.serverId, id, enabled)
+            .then((updated) => setStatuses((prev) => ({ ...prev, [id]: updated })))
+        : row.orphan
+          ? Promise.resolve()
+          : api.setProfileDynamicEnabled(row.id, id, enabled)
+    void call.catch((e: unknown) => toast.push(t('dyn.toast.applyFailed', { msg: msg(e) }), 'error'))
   }
 
   // 対象未選択時は前回の編集内容を見せない。
-  const visible = targetId ? rules : []
+  const visible = row ? rules : []
   const enabledCount = visible.filter((r) => r.enabled).length
 
   return (
@@ -173,25 +212,22 @@ export function DynamicsPanel() {
           <label className="text-xs text-slate-400">
             {t('client.simulator')}
             <select className="field ml-2 w-32 sm:w-40" value={targetId} onChange={(e) => setTarget(e.target.value)}>
-              {running.length === 0 && <option value="">-</option>}
-              {running.map((s) => (
-                <option key={s.serverId ?? s.id} value={s.serverId ?? ''}>
-                  {s.serverId} ({s.protocol})
+              {sims.length === 0 && <option value="">-</option>}
+              {sims.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.id} ({s.protocol}
+                  {s.running ? '' : `, ${t('dyn.stopped')}`})
                 </option>
               ))}
             </select>
           </label>
-          <button className="btn btn-ghost" onClick={() => void refresh()} disabled={!targetId}>
+          <button className="btn btn-ghost" onClick={() => void refresh()} disabled={!row}>
             {t('dyn.reload')}
           </button>
-          <button
-            className="btn btn-danger"
-            onClick={() => void clearAll()}
-            disabled={!targetId || busy || visible.length === 0}
-          >
+          <button className="btn btn-danger" onClick={() => void clearAll()} disabled={!row || busy || visible.length === 0}>
             {t('dyn.clearAll')}
           </button>
-          <button className="btn btn-primary" onClick={() => void apply()} disabled={!targetId || busy || !dirty}>
+          <button className="btn btn-primary" onClick={() => void apply()} disabled={!row || busy || !dirty}>
             {busy && <span className="spinner" aria-hidden="true" />}
             {t('dyn.apply')}
           </button>
@@ -209,14 +245,15 @@ export function DynamicsPanel() {
         ) : (
           <span className="badge bg-ok/15 text-ok">{t('dyn.synced')}</span>
         )}
-        {running.length === 0 && <span className="text-warn">{t('client.noSim')}</span>}
+        {sims.length === 0 && <span className="text-warn">{t('dyn.noRows')}</span>}
+        {row && !row.running && !row.orphan && <span className="text-slate-400">{t('dyn.stoppedHint')}</span>}
       </div>
 
       <DynamicsEditor
         rules={visible}
         onChange={setRules}
         statuses={statuses}
-        defaultType={pickDefaultDeviceType(targetSim?.protocol ?? 'mitsubishi', deviceTypes)}
+        defaultType={pickDefaultDeviceType(row?.protocol ?? 'mitsubishi', deviceTypes)}
         deviceTypes={deviceTypes}
         onToggleEnabled={toggleEnabled}
       />

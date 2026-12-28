@@ -1,4 +1,5 @@
-using System.Text.Json.Serialization;
+﻿using System.Text.Json.Serialization;
+using UnifiedDeviceSimulator.Core;
 
 namespace UnifiedDeviceSimulator.Hosting;
 
@@ -92,4 +93,55 @@ public interface IProfileStore
 
     /// <summary>構成一覧を <see cref="SimulatorProfile.CreateDefaults"/> へ戻し、永続化する。</summary>
     IReadOnlyList<SimulatorProfile> Reset();
+
+    /// <summary>
+    /// 構成に保存された値の自動変化ルールを表示順で取得する (#76)。
+    /// シミュレータが停止していても取得できる。
+    /// </summary>
+    /// <param name="profileId">構成 ID</param>
+    /// <returns>ルール一覧。構成が見つからなければ null</returns>
+    IReadOnlyList<DynamicValueRule>? GetDynamics(string profileId);
+
+    /// <summary>
+    /// 構成の値の自動変化ルールを一覧ごと置き換える (#76)。
+    /// </summary>
+    /// <param name="profileId">構成 ID</param>
+    /// <param name="rules">新しいルール群。空なら全削除と同じ</param>
+    /// <returns>永続化されたルール一覧。構成が見つからなければ null</returns>
+    /// <exception cref="ArgumentException">ルールが不正、またはルール ID が重複している場合</exception>
+    /// <remarks>他プロセスが先に更新していた場合は永続化層が同時実行例外を投げる。API 層で 409 へマップする。</remarks>
+    IReadOnlyList<DynamicValueRule>? ReplaceDynamics(string profileId, IEnumerable<DynamicValueRule> rules);
+
+    /// <summary>
+    /// 保存済みルールの有効 / 無効を切り替える (#76)。
+    /// </summary>
+    /// <param name="profileId">構成 ID</param>
+    /// <param name="ruleId">ルール ID</param>
+    /// <param name="enabled">有効にするか</param>
+    /// <returns>切り替え結果</returns>
+    DynamicRuleOutcome SetDynamicEnabled(string profileId, string ruleId, bool enabled);
+
+    /// <summary>
+    /// 保存済みルールを 1 件削除する (#76)。
+    /// </summary>
+    /// <param name="profileId">構成 ID</param>
+    /// <param name="ruleId">ルール ID</param>
+    /// <returns>削除結果</returns>
+    DynamicRuleOutcome RemoveDynamic(string profileId, string ruleId);
+}
+
+/// <summary>
+/// 永続ルールに対する部分更新の結果 (#76)。
+/// 構成そのものが無い場合と、構成はあるがルールが無い場合でエラーメッセージを変えたい。
+/// </summary>
+public enum DynamicRuleOutcome
+{
+    /// <summary>更新できた。</summary>
+    Updated,
+
+    /// <summary>構成が見つからない。</summary>
+    ProfileNotFound,
+
+    /// <summary>構成は見つかったが、ルールが見つからない。</summary>
+    RuleNotFound,
 }

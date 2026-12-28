@@ -98,7 +98,10 @@ internal static class Program
 
         // /api・/hubs が要求するポリシーを登録する (#72)。
         builder.Services.AddSimulatorAuthorization();
-        builder.Services.AddSingleton(sp => new SimulatorManager(sp.GetRequiredService<ILoggerFactory>()));
+        builder.Services.AddSingleton(sp => new SimulatorManager(
+            sp.GetRequiredService<ILoggerFactory>(),
+            // 構成に保存した値の自動変化ルールを起動時に注入し、実行中の変更を書き戻す (#76)。
+            sp.GetRequiredService<IProfileStore>()));
         // OPC UA はシミュレータではなく公開レイヤ。起動中のシミュレータを常時アドレス空間へ写す (#47)。
         // 設定は DB 由来 (#70)。マイグレーション直後に読むため、解決は初回取得時まで遅延させる。
         builder.Services.AddSingleton(sp => new OpcUaPublishingService(

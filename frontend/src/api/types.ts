@@ -44,6 +44,8 @@ export interface StartSimulatorRequest {
   udp?: number | null
   scenario?: string | null
   dynamics?: DynamicRuleDto[]
+  /** 起動元となるダッシュボード構成の ID。指定すると構成に保存した値の自動変化ルールが起動時に注入される (#76) */
+  profileId?: string | null
 }
 
 /**
@@ -62,6 +64,10 @@ export interface DynamicRuleDto {
   max: number
   wrap: boolean
   format?: string | null
+  /** 確保するワード数。省略時は書式から自動決定（`int` / `float` は 2、それ以外 1）(#75) */
+  size?: number | null
+  /** 32bit 値を複数ワードへ展開する際の語順。既定は `little` (#75) */
+  byteOrder?: string | null
   values: number[]
   periodMs: number
   initial?: number | null
@@ -78,8 +84,22 @@ export type DynamicFormat = 'ushort' | 'short' | 'int' | 'float' | 'bool'
 
 export const dynamicFormats: DynamicFormat[] = ['ushort', 'short', 'int', 'float', 'bool']
 
+/** 32bit 値の語順 (#75) */
+export type DynamicByteOrder = 'little' | 'big' | 'littleWordSwap' | 'bigWordSwap'
+
+export const dynamicByteOrders: DynamicByteOrder[] = ['little', 'big', 'littleWordSwap', 'bigWordSwap']
+
+/** その書式が自然に収まるワード数 (#75)。サーバーの `DynamicValueFormats.NaturalWordCount` に対応。 */
+export function naturalWordCount(format?: string | null): number {
+  return format === 'int' || format === 'float' ? 2 : 1
+}
+
 /** GET /api/dynamics の 1 件（DynamicValueDto）。設定値と実行状態を 1 行に並べた形 (#50)。 */
 export interface DynamicValueDto extends DynamicRuleDto {
+  /** 書式未指定（自動）ときにサーバーが解決した書式 (#75) */
+  resolvedFormat: string
+  /** 実際に確保されるワード数 (#75) */
+  resolvedSize: number
   simulatorId: string
   lastValue: number | null
   lastAppliedAt: string | null

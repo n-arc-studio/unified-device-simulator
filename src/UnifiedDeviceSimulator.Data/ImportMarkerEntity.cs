@@ -1,4 +1,4 @@
-namespace UnifiedDeviceSimulator.Data;
+﻿namespace UnifiedDeviceSimulator.Data;
 
 /// <summary>
 /// 旧 <c>settings.json</c> からの一度きりの取り込み状態を記録する行 (#70)。

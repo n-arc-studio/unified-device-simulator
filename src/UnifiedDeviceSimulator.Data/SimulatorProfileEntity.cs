@@ -1,4 +1,4 @@
-namespace UnifiedDeviceSimulator.Data;
+﻿namespace UnifiedDeviceSimulator.Data;
 
 /// <summary>
 /// ダッシュボードに登録するシミュレータ構成 1 件 (#70)。

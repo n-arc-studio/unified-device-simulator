@@ -1,4 +1,4 @@
-namespace UnifiedDeviceSimulator.Hosting;
+﻿namespace UnifiedDeviceSimulator.Hosting;
 
 /// <summary>
 /// 他プロセスが先に同じレコードを更新していたことを示す例外 (#70)。

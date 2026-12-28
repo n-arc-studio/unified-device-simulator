@@ -1,4 +1,4 @@
-using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.EntityFrameworkCore;
 using UnifiedDeviceSimulator.Hosting.Security;
 
 namespace UnifiedDeviceSimulator.Data;

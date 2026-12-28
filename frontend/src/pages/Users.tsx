@@ -184,12 +184,12 @@ function CreateUserModal({
       <form onSubmit={(e) => void submit(e)} className="space-y-3">
         <label className="block text-xs text-slate-400">
           {t('auth.user')}
-          <input className="input mt-1" value={userName} onChange={(e) => setUserName(e.target.value)} autoFocus required />
+          <input className="field mt-1 w-full" value={userName} onChange={(e) => setUserName(e.target.value)} autoFocus required />
         </label>
         <label className="block text-xs text-slate-400">
           {t('auth.newPassword')}
           <input
-            className="input mt-1"
+            className="field mt-1 w-full"
             type="password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
@@ -259,7 +259,7 @@ function ResetPasswordModal({
         <label className="block text-xs text-slate-400">
           {t('auth.newPassword')}
           <input
-            className="input mt-1"
+            className="field mt-1 w-full"
             type="password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}

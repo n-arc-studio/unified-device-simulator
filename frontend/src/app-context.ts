@@ -1,5 +1,6 @@
 import { createContext, useContext } from 'react'
 import type { LogEntryDto, OpcUaStatusDto, ProtocolDto, RuntimeStatsDto, StartSimulatorRequest, UiSettingsDto } from './api/types'
+import type { ByteOrderName, ReadFormat } from './format'
 
 /**
  * サーバー側に保存するシミュレータ設定（プロファイル）(#71)。
@@ -13,6 +14,21 @@ export interface SimProfile {
   series: string | null
   tcp: number | null
   udp: number | null
+}
+
+/**
+ * デバイスモニタの監視エントリ 1 件 (#74)。
+ * 書式・語数・語順はアドレス単位で持つ。従来は監視リスト全体に一律だったため、
+ * `int` と `float` を同時に見られなかった。
+ */
+export interface WatchEntry {
+  /** `D100` のような正規化済みアドレス */
+  addr: string
+  format: ReadFormat
+  /** 読み出す語数。`int` / `uint` / `float` は 2 が既定だが手動上書きできる */
+  size: number
+  /** 32bit 値の語順。シミュレータ内部はリトルエンディアン保存 */
+  byteOrder: ByteOrderName
 }
 
 /** ダッシュボードの表に渡す 1 行 = プロファイル + 実行状態 */
@@ -94,10 +110,12 @@ export interface AppState {
   /** 構成一覧をサーバー側の既定値へ戻す (#71)。保存済みの構成は失われる。 */
   resetProfiles: () => Promise<void>
 
-  /** デバイスモニタの監視アドレス。ブラウザに保存し、クライアント画面からも共有する */
-  watch: string[]
-  /** 監視アドレスを追加する。既に監視済みの場合は false を返す。 */
-  addWatch: (addr: string) => boolean
+  /** デバイスモニタの監視エントリ。ブラウザに保存し、クライアント画面からも共有する (#74) */
+  watch: WatchEntry[]
+  /** 監視エントリを追加する。既に監視済みのアドレスの場合は false を返す。書式等を省略すると既定値 (#74)。 */
+  addWatch: (addr: string, format?: ReadFormat, size?: number, byteOrder?: ByteOrderName) => boolean
+  /** 監視エントリの書式・語数・語順をアドレス単位で変更する (#74)。 */
+  updateWatch: (addr: string, patch: Partial<Omit<WatchEntry, 'addr'>>) => void
   removeWatch: (addr: string) => void
 
   refreshLogs: () => Promise<void>

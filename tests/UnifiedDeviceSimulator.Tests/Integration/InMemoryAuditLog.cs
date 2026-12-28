@@ -1,4 +1,4 @@
-using UnifiedDeviceSimulator.Hosting.Security;
+﻿using UnifiedDeviceSimulator.Hosting.Security;
 
 namespace UnifiedDeviceSimulator.Tests.Integration;
 

@@ -1,4 +1,4 @@
-namespace UnifiedDeviceSimulator.Hosting.Security;
+﻿namespace UnifiedDeviceSimulator.Hosting.Security;
 
 /// <summary>
 /// 組み込みロール名 (#72)。

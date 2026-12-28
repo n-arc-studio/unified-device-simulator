@@ -5,7 +5,9 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
 
-    <!-- 共通メタデータは Directory.Build.props (#31)。 -->
+    <!-- 共通メタデータは Directory.Build.props (#31)。
+         DLL は UnifiedDeviceSimulator 単一パッケージに同梱して配布するため、個別公開はしない (#31)。 -->
+    <IsPackable>false</IsPackable>
     <PackageId>UnifiedDeviceSimulator.Protocols.Mitsubishi</PackageId>
     <Description>Mitsubishi MC Protocol (Q / iQ-R / iQ-F series) client implementation for Unified Device Simulator</Description>
     <PackageTags>PLC;Mitsubishi;MC;QSeries;iQ;Protocol</PackageTags>

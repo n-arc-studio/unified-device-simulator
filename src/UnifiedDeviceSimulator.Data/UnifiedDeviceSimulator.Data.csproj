@@ -4,6 +4,8 @@
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <!-- Web ホスト内部の永続化層（EF Core / Identity）は NuGet で配布しない (#31)。 -->
+    <IsPackable>false</IsPackable>
     <Description>永続化層。SQLite + EF Core 上の 1 データベースへアプリ設定・シミュレータ構成・ユーザー情報を集約する (#70)。</Description>
     <PackageTags>sqlite;ef-core;persistence;identity</PackageTags>
   </PropertyGroup>

@@ -1,4 +1,4 @@
-namespace UnifiedDeviceSimulator.Hosting;
+﻿namespace UnifiedDeviceSimulator.Hosting;
 
 /// <summary>
 /// <see cref="UiSettings"/> を永続化するストアの抽象 (#70)。
