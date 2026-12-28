@@ -67,7 +67,9 @@ async function seed() {
   await api('POST', '/api/simulators', { protocol: 'mitsubishi', series: 'QJ71E71_Binary_Station1', tcp: 5000 });
   await api('POST', '/api/simulators', { protocol: 'omron', tcp: 9600, udp: 9600 });
   await api('POST', '/api/simulators', { protocol: 'keyence', tcp: 5001 });
-  await api('POST', '/api/simulators', { protocol: 'modbus', tcp: 502 });
+  // Modbus の標準ポート 502 は特権ポート（Linux では root でないとバインドできない）ため、
+  // CI の GitHub Runner ではバインドに失敗する。撮影は非特権ポートを使う。
+  await api('POST', '/api/simulators', { protocol: 'modbus', tcp: 5020 });
 
   const list = await api('GET', '/api/simulators');
   const mitsubishi = list.find((s) => s.protocol === 'mitsubishi');
