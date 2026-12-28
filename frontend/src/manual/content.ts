@@ -458,7 +458,14 @@ export const manualSections: ManualSection[] = [
       {
         kind: 'ol',
         items: [
-          L('「＋ 追加」で起動したいシミュレータを 1 行ずつ登録します。', 'Add one row per simulator with "+ Add".'),
+          L(
+            '「＋ 追加」で起動したいシミュレータを 1 枚ずつカードとして登録します。カードのヘッダにプロトコル・シリーズ・ポートの要約が表示され、「複製」で既存の設定を引き継げます。',
+            'Add one card per simulator with "+ Add". The card header summarises the protocol, series and ports, and "Duplicate" clones an existing entry.',
+          ),
+          L(
+            'カード内の「値の自動変化」を開くと、そのシミュレータだけの動的ルールを編集できます。',
+            'Open "Dynamic values" inside a card to edit the dynamic rules for that simulator only.',
+          ),
           L('REST API・ログレベル・共通シナリオ・OPC UA 公開を設定します。', 'Set the REST API, log level, shared scenario and OPC UA publishing.'),
           L('「JSON をコピー」または「simulator.json を保存」でファイルとして書き出します。', 'Export it with "Copy JSON" or "Save simulator.json".'),
           L('UnifiedDeviceSimulator.Web --config simulator.json で起動します。', 'Start it with UnifiedDeviceSimulator.Web --config simulator.json.'),
@@ -467,8 +474,8 @@ export const manualSections: ManualSection[] = [
       {
         kind: 'p',
         text: L(
-          'フォームと JSON は双方向です。JSON 側で編集した内容もフォームに反映され、設定に問題がある場合はフィールドの近くにエラーとして出ます。設定項目の意味が分からないときは、下の「設定項目」表に JSON のプロパティと 1:1 で対応する説明があります。',
-          'The form and the JSON stay in sync. Edits made in the JSON are reflected in the form, and problems are reported next to the offending field. The "Settings reference" table below maps 1:1 to the JSON properties.',
+          '編集モードは「フォーム」「JSON」「フォーム + JSON」の 3 択で、「フォーム + JSON」では広い画面でフォームと JSON を並べて同時に見られます。フォームと JSON は双方向で、エラーはフィールドの直下に、下部の「エラー N 件」から該当項目へジャンプできます。TCP ポートを空欄にすると起動時に自動で払い出されます。UDP 非対応のプロトコルでは UDP フィールドは無効になります。設定項目の意味が分からないときは、下の「設定項目」表に JSON のプロパティと 1:1 で対応する説明があります。',
+          'The editor has three modes — Form, JSON, and Form + JSON; the last shows both side by side on wide screens. They stay in sync, errors appear directly under the offending field, and the "N error(s)" line at the bottom jumps to each one. Leave the TCP port blank to have it auto-assigned at start-up. The UDP field is disabled for protocols that do not use UDP. The "Settings reference" table below maps 1:1 to the JSON properties.',
         ),
       },
     ],
