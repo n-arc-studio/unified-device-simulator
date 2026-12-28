@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Card } from '../components/ui'
 import { CliRunner } from '../components/CliRunner'
+import { ExecutionHistory } from '../components/ExecutionHistory'
 import { useToast } from '../toast-context'
 import { useI18n } from '../i18n/locale-context'
 import { useAppState } from '../app-context'
@@ -17,7 +18,7 @@ function message(e: unknown): string {
  * 対応デバイス種別の参照を行う。継続監視はダッシュボードのデバイスモニタに一本化している。
  */
 export default function Client() {
-  const { sims, protocols, addWatch } = useAppState()
+  const { sims, protocols, addWatch, pushExecution } = useAppState()
   const toast = useToast()
   const { t } = useI18n()
 
@@ -104,32 +105,95 @@ export default function Client() {
 
   const doRead = useCallback(async () => {
     if (!serverId) return
+    const startedAt = performance.now()
+    const size = Number(words) || 1
     try {
-      const snap = await api.readDevice(serverId, kind.toUpperCase(), Number(number) || 0, Number(words) || 1)
+      const snap = await api.readDevice(serverId, kind.toUpperCase(), Number(number) || 0, size)
       if (snap.bytes.length === 0) {
         setReadResult(null)
         toast.push(t('client.toast.readEmpty', { addr }), 'warn')
+        pushExecution({
+          kind: 'read',
+          label: addr,
+          exitCode: 1,
+          statusText: t('client.toast.readEmpty', { addr }),
+          ok: false,
+          elapsedMs: Math.round(performance.now() - startedAt),
+          output: '',
+          errorText: t('client.toast.readEmpty', { addr }),
+          detail: `${serverId} · size=${size}`,
+        })
         return
       }
-      setReadResult(formatWord(snap.word, snap.bytes, format))
+      const value = formatWord(snap.word, snap.bytes, format)
+      setReadResult(value)
       toast.push(t('client.toast.read', { addr }), 'info')
+      pushExecution({
+        kind: 'read',
+        label: addr,
+        exitCode: 0,
+        statusText: value,
+        ok: true,
+        elapsedMs: Math.round(performance.now() - startedAt),
+        output: value,
+        errorText: '',
+        detail: `${serverId} · size=${size} · format=${format}`,
+      })
     } catch (e) {
-      toast.push(t('client.toast.readFailed', { msg: message(e) }), 'error')
+      const msg = message(e)
+      toast.push(t('client.toast.readFailed', { msg }), 'error')
+      pushExecution({
+        kind: 'read',
+        label: addr,
+        exitCode: 1,
+        statusText: msg,
+        ok: false,
+        elapsedMs: Math.round(performance.now() - startedAt),
+        output: '',
+        errorText: msg,
+        detail: `${serverId} · size=${size} · format=${format}`,
+      })
     }
-  }, [addr, format, kind, number, serverId, t, toast, words])
+  }, [addr, format, kind, number, pushExecution, serverId, t, toast, words])
 
   const doWrite = useCallback(async () => {
     if (!serverId) return
+    const startedAt = performance.now()
+    const size = Number(words) || 1
     try {
       const v = Number(writeVal)
       const body = Number.isFinite(v) ? { word: Math.trunc(v) & 0xffff } : { bytes: [0] }
-      const snap = await api.writeDevice(serverId, kind.toUpperCase(), Number(number) || 0, body, Number(words) || 1)
-      setReadResult(formatWord(snap.word, snap.bytes, format))
+      const snap = await api.writeDevice(serverId, kind.toUpperCase(), Number(number) || 0, body, size)
+      const value = formatWord(snap.word, snap.bytes, format)
+      setReadResult(value)
       toast.push(t('client.toast.written', { addr, value: writeVal }), 'success')
+      pushExecution({
+        kind: 'write',
+        label: `${addr} ← ${writeVal}`,
+        exitCode: 0,
+        statusText: 'OK',
+        ok: true,
+        elapsedMs: Math.round(performance.now() - startedAt),
+        output: value,
+        errorText: '',
+        detail: `${serverId} · size=${size} · body=${JSON.stringify(body)}`,
+      })
     } catch (e) {
-      toast.push(t('client.toast.writeFailed', { msg: message(e) }), 'error')
+      const msg = message(e)
+      toast.push(t('client.toast.writeFailed', { msg }), 'error')
+      pushExecution({
+        kind: 'write',
+        label: `${addr} ← ${writeVal}`,
+        exitCode: 1,
+        statusText: msg,
+        ok: false,
+        elapsedMs: Math.round(performance.now() - startedAt),
+        output: '',
+        errorText: msg,
+        detail: `${serverId} · size=${size}`,
+      })
     }
-  }, [addr, format, kind, number, serverId, t, toast, writeVal, words])
+  }, [addr, format, kind, number, pushExecution, serverId, t, toast, writeVal, words])
 
   /** 監視対象はダッシュボードのデバイスモニタと共通の一覧を使う。 */
   const addToMonitor = () => {
@@ -270,6 +334,8 @@ export default function Client() {
           <p className="mt-2 text-[11px] text-slate-500">{t('client.monHint')}</p>
         </div>
       </Card>
+
+      <ExecutionHistory defaultFilter="all" />
 
       <CliRunner sim={cliSim} />
 

@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Card } from '../components/ui'
+import { ExecutionHistory } from '../components/ExecutionHistory'
 import { useToast } from '../toast-context'
 import { useAppState } from '../app-context'
-import type { ExecutionEntry } from '../app-context'
 import { useI18n } from '../i18n/locale-context'
 import {
   fetchOpenApiDoc,
@@ -50,7 +50,7 @@ function prettyJson(text: string): string {
 export default function HttpRunner() {
   const toast = useToast()
   const { t, intl } = useI18n()
-  const { executions, pushExecution, clearExecutions } = useAppState()
+  const { pushExecution } = useAppState()
 
   const [doc, setDoc] = useState<OpenApiDocument | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
@@ -127,6 +127,13 @@ export default function HttpRunner() {
     if (!selected) return
     setSending(true)
     const startedAt = performance.now()
+    const detail = [
+      `${selected.method.toUpperCase()} ${requestUrl}`,
+      selected.summary ?? '',
+      selected.hasBody && body.trim() !== '' ? `body=${body.trim()}` : '',
+    ]
+      .filter((s) => s !== '')
+      .join('\n')
     try {
       const res = await fetch(requestUrl, {
         method: selected.method.toUpperCase(),
@@ -157,6 +164,7 @@ export default function HttpRunner() {
         elapsedMs,
         output: text,
         errorText: res.ok ? '' : text,
+        detail,
       })
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e)
@@ -179,6 +187,7 @@ export default function HttpRunner() {
         elapsedMs: next.elapsedMs,
         output: '',
         errorText: msg,
+        detail,
       })
     } finally {
       setSending(false)
@@ -194,8 +203,6 @@ export default function HttpRunner() {
       toast.push(t('http.toast.copyFailed'), 'error')
     }
   }
-
-  const httpHistory = useMemo(() => executions.filter((e) => e.kind === 'http'), [executions])
 
   if (loading) {
     return (
@@ -348,26 +355,7 @@ export default function HttpRunner() {
         )}
       </Card>
 
-      <Card
-        title={t('http.history')}
-        actions={
-          <button className="btn btn-ghost" onClick={clearExecutions} disabled={httpHistory.length === 0}>
-            {t('http.historyClear')}
-          </button>
-        }
-      >
-        {httpHistory.length === 0 ? (
-          <p className="rounded-md bg-ink-950 px-3 py-6 text-center font-mono text-[11px] text-slate-500">
-            {t('http.historyEmpty')}
-          </p>
-        ) : (
-          <ul className="scroll-thin max-h-96 space-y-2 overflow-auto">
-            {httpHistory.map((e) => (
-              <HttpHistoryRow key={e.id} entry={e} intl={intl} />
-            ))}
-          </ul>
-        )}
-      </Card>
+      <ExecutionHistory defaultFilter="http" />
     </div>
   )
 }
@@ -423,36 +411,5 @@ function ParamField({
         />
       )}
     </label>
-  )
-}
-
-/** HTTP 実行履歴 1 件。行をクリックするとレスポンスを開閉する。 */
-function HttpHistoryRow({ entry, intl }: { entry: ExecutionEntry; intl: string }) {
-  const { t } = useI18n()
-  const [open, setOpen] = useState(false)
-  const time = new Date(entry.startedAt).toLocaleTimeString(intl, { hour12: false })
-  const status = typeof entry.exitCode === 'number' ? entry.exitCode : 0
-
-  return (
-    <li className="rounded-md border border-line bg-ink-950">
-      <button
-        className="flex w-full items-center gap-2 px-3 py-2 text-left"
-        onClick={() => setOpen((v) => !v)}
-        aria-expanded={open}
-      >
-        <span className={`badge shrink-0 ${statusClass(status)}`}>{entry.statusText}</span>
-        <span className="shrink-0 font-mono text-[11px] text-slate-500">{time}</span>
-        <span className="shrink-0 font-mono text-[11px] text-slate-500">{entry.elapsedMs} ms</span>
-        <code className="min-w-0 flex-1 truncate font-mono text-[11px] text-slate-300">{entry.label}</code>
-        <span aria-hidden="true" className="text-slate-500">
-          {open ? '▾' : '▸'}
-        </span>
-      </button>
-      {open && (
-        <pre className="scroll-thin max-h-56 overflow-auto border-t border-line p-3 font-mono text-[11px] leading-relaxed text-slate-300">
-          {(open ? entry.output : '').trim() === '' ? t('http.emptyBody') : entry.output}
-        </pre>
-      )}
-    </li>
   )
 }

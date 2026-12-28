@@ -7,7 +7,8 @@ import type { LogEntryDto, RuntimeStatsDto, SimulatorDto, StartSimulatorRequest,
 const PROFILES_KEY = 'pls.profiles'
 const WATCH_KEY = 'pls.watch'
 const HISTORY_LEN = 40
-const EXECUTION_LEN = 50
+const EXECUTION_LEN = 200
+const OUTPUT_LEN = 10_000
 
 const defaultWatch = ['D100', 'D101', 'M0', 'M1']
 
@@ -449,12 +450,21 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     return res.cleared
   }, [])
 
-  // --- 実行履歴 (#62) ----------------------------------------------------
-  // CLI ランナーや HTTP ランナーの実行結果を 1 箇所に積む。ブラウザには保存しない。
+  // --- 実行履歴 (#62, #69) ------------------------------------------------
+  // ユーザーが明示的に実行したものだけを積む（読み書き / CLI / HTTP）。
+  // デバイスモニタの周期読み取りはここに記録しない —— 1 秒周期 × 複数アドレスで
+  // 数分以内に上限が埋まり、明示的な操作が見えなくなるため。
+  // 保持はブラウザのメモリのみ。リロードやサーバー再起動で消える。
   const execSeq = useRef(0)
   const pushExecution = useCallback((entry: Omit<ExecutionEntry, 'id' | 'startedAt'>) => {
     execSeq.current += 1
-    const item: ExecutionEntry = { ...entry, id: `e${execSeq.current}`, startedAt: new Date().toISOString() }
+    const item: ExecutionEntry = {
+      ...entry,
+      id: `e${execSeq.current}`,
+      startedAt: new Date().toISOString(),
+      // 大きなレスポンスでも 200 件分をメモリに抱えると重いので、1 件あたり 10,000 字で切る。
+      output: entry.output.length > OUTPUT_LEN ? `${entry.output.slice(0, OUTPUT_LEN)}\n…` : entry.output,
+    }
     setExecutions((prev) => [item, ...prev].slice(0, EXECUTION_LEN))
   }, [])
 

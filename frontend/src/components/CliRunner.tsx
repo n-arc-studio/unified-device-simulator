@@ -5,7 +5,6 @@ import { useAppState } from '../app-context'
 import type { SimulatorRow } from '../app-context'
 import { useI18n } from '../i18n/locale-context'
 import { api, ApiError } from '../api/client'
-import type { ExecutionEntry } from '../app-context'
 
 /** コンソールクライアントが受け付けるオプション。 */
 type CliOption = 'protocol' | 'series' | 'address' | 'value' | 'format' | 'host' | 'port' | 'udp' | 'json'
@@ -36,8 +35,8 @@ function message(e: unknown): string {
  */
 export function CliRunner({ sim }: { sim?: SimulatorRow | null }) {
   const toast = useToast()
-  const { t, intl } = useI18n()
-  const { protocols, refresh, executions, pushExecution, clearExecutions } = useAppState()
+  const { t } = useI18n()
+  const { protocols, refresh, pushExecution } = useAppState()
 
   const [commands, setCommands] = useState<string[]>([])
   const [cmd, setCmd] = useState('')
@@ -109,11 +108,10 @@ export function CliRunner({ sim }: { sim?: SimulatorRow | null }) {
     [args, cmd],
   )
 
-  const cliHistory = useMemo(() => executions.filter((e) => e.kind === 'cli'), [executions])
-
   const run = async () => {
     if (!cmd) return
     setRunning(true)
+    const detail = `POST /api/cli · ${host}:${port} · protocol=${protocol}${udp ? ' · udp' : ''}${json ? ' · json' : ''}`
     try {
       const res = await api.runCli({ command: cmd, args })
       pushExecution({
@@ -125,6 +123,7 @@ export function CliRunner({ sim }: { sim?: SimulatorRow | null }) {
         elapsedMs: res.elapsedMs,
         output: res.stdout,
         errorText: res.stderr,
+        detail,
       })
       toast.push(t('cli.toast.done', { code: res.exitCode, ms: res.elapsedMs }), res.exitCode === 0 ? 'success' : 'warn')
       if (cmd === 'write' || cmd === 'status') void refresh()
@@ -139,6 +138,7 @@ export function CliRunner({ sim }: { sim?: SimulatorRow | null }) {
         elapsedMs: 0,
         output: '',
         errorText: msg,
+        detail,
       })
       if (e instanceof ApiError && e.status === 404) {
         toast.push(t('cli.bridgeOff'), 'error')
@@ -286,64 +286,6 @@ export function CliRunner({ sim }: { sim?: SimulatorRow | null }) {
         {sim?.serverId && <span className="text-[11px] text-slate-500">{t('client.cli.prefilled')}</span>}
       </div>
 
-      <div className="mt-4 flex items-center justify-between">
-        <div className="text-[11px] uppercase tracking-widest text-slate-500">{t('client.cli.history')}</div>
-        <button className="btn btn-ghost" onClick={clearExecutions} disabled={cliHistory.length === 0}>
-          {t('client.cli.clear')}
-        </button>
-      </div>
-      {cliHistory.length === 0 ? (
-        <p className="mt-2 rounded-md bg-ink-950 px-3 py-6 text-center font-mono text-[11px] text-slate-500">
-          {t('client.cli.historyEmpty')}
-        </p>
-      ) : (
-        <ul className="scroll-thin mt-2 max-h-80 space-y-2 overflow-auto">
-          {cliHistory.map((e) => (
-            <CliHistoryRow key={e.id} entry={e} intl={intl} />
-          ))}
-        </ul>
-      )}
     </Card>
-  )
-}
-
-/** 実行履歴 1 件。ヘッダー行をクリックすると出力を開閉する。 */
-function CliHistoryRow({ entry, intl }: { entry: ExecutionEntry; intl: string }) {
-  const { t } = useI18n()
-  const [open, setOpen] = useState(false)
-  const time = new Date(entry.startedAt).toLocaleTimeString(intl, { hour12: false })
-
-  return (
-    <li className="rounded-md border border-line bg-ink-950">
-      <button
-        className="flex w-full items-center gap-2 px-3 py-2 text-left"
-        onClick={() => setOpen((v) => !v)}
-        aria-expanded={open}
-      >
-        <span className={`badge shrink-0 ${entry.ok ? 'bg-ok/15 text-ok' : 'bg-err/15 text-err'}`}>{entry.statusText}</span>
-        <span className="shrink-0 font-mono text-[11px] text-slate-500">{time}</span>
-        <span className="shrink-0 font-mono text-[11px] text-slate-500">{entry.elapsedMs} ms</span>
-        <code className="min-w-0 flex-1 truncate font-mono text-[11px] text-slate-300">{entry.label}</code>
-        <span aria-hidden="true" className="text-slate-500">
-          {open ? '▾' : '▸'}
-        </span>
-      </button>
-      {open && (
-        <div className="grid gap-2 border-t border-line p-3 lg:grid-cols-2">
-          <div>
-            <div className="mb-1 text-[11px] uppercase tracking-widest text-slate-500">{t('cli.stdout')}</div>
-            <pre className="scroll-thin max-h-56 overflow-auto font-mono text-[11px] leading-relaxed text-slate-300">
-              {entry.output.trim() === '' ? t('cli.noOutput') : entry.output}
-            </pre>
-          </div>
-          <div>
-            <div className="mb-1 text-[11px] uppercase tracking-widest text-slate-500">{t('cli.stderr')}</div>
-            <pre className="scroll-thin max-h-56 overflow-auto font-mono text-[11px] leading-relaxed text-err/90">
-              {entry.errorText.trim() === '' ? t('cli.noOutput') : entry.errorText}
-            </pre>
-          </div>
-        </div>
-      )}
-    </li>
   )
 }

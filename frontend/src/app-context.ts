@@ -24,29 +24,34 @@ export interface SimulatorRow extends SimProfile {
   orphan: boolean
 }
 
-/** CLI / HTTP 実行の履歴 1 件 (#62)。読み書きの実行履歴へも共有する (#69)。 */
+/** CLI / HTTP / デバイス読み書き の実行履歴 1 件 (#62, #69)。 */
 export interface ExecutionEntry {
   /** クライアント発行の一意 ID */
   id: string
   /** 実行経路 */
-  kind: 'cli' | 'http'
-  /** 1 行で示すコマンド（`UnifiedDeviceSimulator.Console read ...` や `GET /api/...`） */
+  kind: ExecutionKind
+  /** 1 行で示す対象（`UnifiedDeviceSimulator.Console read ...` / `GET /api/...` / `D100`） */
   label: string
   /** 実行開始時刻（ISO） */
   startedAt: string
-  /** 終了コード。HTTP は HTTP ステータス、未取得は null */
+  /** 終了コード。HTTP は HTTP ステータス、読み書きは成否で 0 / 1、未取得は null */
   exitCode: number | null
-  /** 成否の短い表示（`exit 0` / `200 OK` など） */
+  /** 成否の短い表示（`exit 0` / `200 OK` / 読み取り値 など） */
   statusText: string
   /** 成否 */
   ok: boolean
   /** 所要時間（ms） */
   elapsedMs: number
-  /** 標準出力 / レスポンス本文 */
+  /** 標準出力 / レスポンス本文 / 読み取り結果 */
   output: string
   /** 標準エラー / エラー本文 */
   errorText: string
+  /** 引数・コマンドライン・リクエストボディなど、再実行に使える詳細 (#69)。 */
+  detail?: string
 }
+
+/** 実行履歴に記録する経路 (#69)。 */
+export type ExecutionKind = 'read' | 'write' | 'cli' | 'http'
 
 export interface AppState {
   /** 初期ロード完了 */

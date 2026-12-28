@@ -478,6 +478,47 @@ export const manualSections: ManualSection[] = [
   },
 
   {
+    id: 'history',
+    icon: '⧗',
+    title: L('実行履歴', 'Execution History'),
+    blocks: [
+      {
+        kind: 'p',
+        text: L(
+          'クライアントタブと HTTP タブの下にある「実行履歴」は、このブラウザで明示的に実行した読み取り・書き込み・CLI コマンド・HTTP リクエストを 1 本の表にまとめたものです。両タブの履歴は同一で、どちらから実行しても同じ一覧に積もります。',
+          'The "Execution history" card under the Client and HTTP tabs is a single table of the reads, writes, CLI commands and HTTP requests you ran explicitly in this browser. Both tabs share one history: whatever you run shows up in the same list.',
+        ),
+      },
+      {
+        kind: 'table',
+        head: [L('種別', 'Kind'), L('対象', 'Target'), L('結果', 'Result'), L('展開時', 'When expanded')],
+        rows: [
+          [L('Read', 'Read'), L('アドレス（D100 など）', 'The address (e.g. D100)'), L('フォーマット済みの値', 'The formatted value'), L('serverId・word 数・フォーマットと値', 'serverId, word count, format and value')],
+          [L('Write', 'Write'), L('アドレス ← 書き込み値', 'Address ← written value'), L('OK / エラー', 'OK or the error'), L('serverId・word 数・送信ボディと書き戻し値', 'serverId, word count, request body and read-back')],
+          ['CLI', L('生成されたコマンドライン', 'The generated command line'), L('exit N', 'exit N'), L('ホスト・ポート・プロトコルと stdout / stderr', 'Host, port, protocol and stdout / stderr')],
+          ['HTTP', L('METHOD と URL', 'METHOD and URL'), L('ステータスコード', 'Status code'), L('サマリ・クエリ・リクエストボディと応答', 'Summary, query, request body and response')],
+        ],
+      },
+      {
+        kind: 'ul',
+        items: [
+          L('行をクリックすると詳細と出力が開きます。失敗した行は左ボーダーが赤になります。', 'Click a row to open its detail and output. Failed rows get a red left border.'),
+          L('上部のボタンで種別を絞り込めます。HTTP タブでは HTTP、クライアントタブではすべてが初期値です。', 'The buttons above the table filter by kind. The HTTP tab defaults to HTTP, the Client tab to All.'),
+          L('「CSV 出力」で現在の絞り込み結果を CSV で保存できます。BOM を付けるため Excel で日本語ヘッダが文字化けしません。', '"Export CSV" saves the rows currently visible. A BOM is written so Excel reads the Japanese headers without mojibake.'),
+          L('保持は最大 200 件で、古いものから消えます。出力が長い場合は 10,000 字で切ります。', 'Up to 200 entries are kept, oldest first out. Long output is truncated at 10,000 characters.'),
+        ],
+      },
+      {
+        kind: 'note',
+        text: L(
+          'デバイスモニタの周期読み取りは履歴に記録しません。1 秒周期で複数アドレスを監視すると数分で上限に達し、明示的に実行した操作が見えなくなるためです。サーバー側が記録する動作ログを見たい場合はログタブを使ってください。リロードすると履歴は消えます。',
+          'The device monitor\u2019s periodic reads are never recorded. Polling several addresses once a second would fill the cap within minutes and hide the operations you actually ran. For what the server recorded, use the Logs tab instead. Reloading the page clears the history.',
+        ),
+      },
+    ],
+  },
+
+  {
     id: 'config',
     icon: '❯',
     title: L('設定ファイル', 'Config File'),
