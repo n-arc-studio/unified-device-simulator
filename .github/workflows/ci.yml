@@ -312,9 +312,10 @@ jobs:
 
   # ────────────────────────────────────────────────────────
   # ライブラリ NuGet パッケージ → nuget.org
-  #   IsPackable=false のアプリ / テスト / サーバー運用基盤
-  #   （Hosting・Data・OpcUa）を除いた、シミュレータと接続クライアントの
-  #   Core / Simulators / Protocols.* のみを公開する。
+  #   公開するのは UnifiedDeviceSimulator の 1 パッケージのみ。
+  #   src/UnifiedDeviceSimulator がシミュレータと接続クライアントの DLL を同梱し、
+  #   それ以外（アプリ・テスト・サーバー運用基盤・個別ライブラリ）は
+  #   IsPackable=false で対象外。
   #   バージョンはタグ（v1.2.3 → 1.2.3）から付与する。
   # ────────────────────────────────────────────────────────
   nuget:
@@ -356,7 +357,11 @@ jobs:
         if: env.NUGET_API_KEY != ''
         run: |
           dotnet nuget push "nuget/*.nupkg" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
-          dotnet nuget push "nuget/*.snupkg" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
+          # 単一パッケージは同梱 DLL の pdb を配布しないため snupkg は生成されない。
+          # 将来 IncludeSymbols を有効化した場合に備え、存在するときだけ push する。
+          if compgen -G "nuget/*.snupkg" > /dev/null; then
+            dotnet nuget push "nuget/*.snupkg" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
+          fi
 
   # ────────────────────────────────────────────────────────
   # GitHub Release へ公開（リリースノートはコミット履歴から自動生成）

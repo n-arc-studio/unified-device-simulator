@@ -7,6 +7,8 @@
     
     <!-- 共通メタデータ（Version/Authors/License/SourceLink 等）は Directory.Build.props に一元化 (#31)。
          ここではパッケージ識別情報のみ宣言する。 -->
+    <!-- DLL は UnifiedDeviceSimulator 単一パッケージに同梱して配布するため、個別公開はしない (#31)。 -->
+    <IsPackable>false</IsPackable>
     <PackageId>UnifiedDeviceSimulator.Core</PackageId>
     <Description>Core library for Unified Device Simulator - Multi-protocol industrial device simulator (Mitsubishi MC / Omron FINS / Keyence SLMP / Modbus TCP / OPC UA)</Description>
     <PackageTags>PLC;Simulator;Mitsubishi;Omron;MC;FINS;Industrial;Automation</PackageTags>

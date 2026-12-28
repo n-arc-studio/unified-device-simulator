@@ -413,23 +413,24 @@ D100 / D101 にまたがる 32bit 値を正しく読めませんでした (#74)�
 
 ### NuGet
 
-NuGet で配布するのは **シミュレータクラス**と**接続クライアントクラス**の 6 パッケージのみです。
-Web GUI・REST API・永続化・OPC UA 公開レイヤはサーバー運用部分であり、パッケージ化しません
-（`IsPackable=false`）。
+NuGet で配布するのは **`UnifiedDeviceSimulator` の 1 パッケージのみ**です。
+シミュレータクラスと全プロトコルの接続クライアントが同梱されています。
 
 ```bash
-# 共通抽象（IDeviceSimulator / DeviceAddress など）
-dotnet add package UnifiedDeviceSimulator.Core
-
-# デバイスシミュレータ
-dotnet add package UnifiedDeviceSimulator.Simulators
-
-# 接続クライアント（使うプロトコルだけ追加）
-dotnet add package UnifiedDeviceSimulator.Protocols.Mitsubishi
-dotnet add package UnifiedDeviceSimulator.Protocols.Omron
-dotnet add package UnifiedDeviceSimulator.Protocols.Keyence
-dotnet add package UnifiedDeviceSimulator.Protocols.Modbus
+dotnet add package UnifiedDeviceSimulator
 ```
+
+Web GUI・REST API・永続化・OPC UA 公開レイヤはサーバー運用部分であり、パッケージ化しません
+（`IsPackable=false`）。同梱されるアセンブリは次のとおりで、名前空間はプロジェクト単位のままです。
+
+| アセンブリ | 名前空間 | 内容 |
+|---|---|---|
+| `UnifiedDeviceSimulator.Core` | `UnifiedDeviceSimulator.Core` | 共通抽象（`IDeviceSimulator` / `DeviceAddress` など） |
+| `UnifiedDeviceSimulator.Simulators` | `UnifiedDeviceSimulator.Simulators` | デバイスシミュレータ |
+| `UnifiedDeviceSimulator.Protocols.Mitsubishi` | `UnifiedDeviceSimulator.Protocols.Mitsubishi` | MC Protocol クライアント |
+| `UnifiedDeviceSimulator.Protocols.Omron` | `UnifiedDeviceSimulator.Protocols.Omron` | FINS クライアント |
+| `UnifiedDeviceSimulator.Protocols.Keyence` | `UnifiedDeviceSimulator.Protocols.Keyence` | SLMP クライアント |
+| `UnifiedDeviceSimulator.Protocols.Modbus` | `UnifiedDeviceSimulator.Protocols.Modbus` | Modbus TCP クライアント |
 
 ### コード例
 

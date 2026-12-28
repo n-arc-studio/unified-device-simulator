@@ -5,7 +5,9 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
 
-    <!-- 共通メタデータは Directory.Build.props (#31)。 -->
+    <!-- 共通メタデータは Directory.Build.props (#31)。
+         DLL は UnifiedDeviceSimulator 単一パッケージに同梱して配布するため、個別公開はしない (#31)。 -->
+    <IsPackable>false</IsPackable>
     <PackageId>UnifiedDeviceSimulator.Protocols.Modbus</PackageId>
     <Description>Modbus TCP client implementation for Unified Device Simulator</Description>
     <PackageTags>PLC;Modbus;TCP;Protocol</PackageTags>
