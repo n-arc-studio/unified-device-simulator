@@ -598,6 +598,52 @@ export const manualSections: ManualSection[] = [
         ),
       },
       {
+        kind: 'h3',
+        text: L('OPC UA の公開アドレス数（range）', 'The OPC UA Published Address Count (range)'),
+      },
+      {
+        kind: 'p',
+        text: L(
+          'OPC UA 公開の設定にある「公開するアドレス数」は、各デバイス種別について 0 番地から何番地までアドレス空間に生成するかを決める値です（`opcua.range`）。全アドレスをそのまま公開すると、三菱 MC の `D` だけで 12,288 点あり、種別数が数十あるため 1 シミュレータあたり数十万ノードになり、アドレス空間の構築も OPC クライアントの閲覧も破綻します。',
+          'The "published addresses" setting decides how many addresses of each device type, counting from 0, are generated into the address space (`opcua.range`). Publishing every address is not viable: Mitsubishi MC alone has 12,288 `D` devices, and with dozens of device types a single simulator would produce hundreds of thousands of nodes, breaking both address space construction and OPC client browsing.',
+        ),
+      },
+      {
+        kind: 'p',
+        text: L(
+          '公開されるノード数は概ね「起動中シミュレータ数 × デバイス種別数 × この値」です。設定画面ではこの概算を入力欄の下に表示します。',
+          'The published node count is roughly "running simulators × device types × this value". The Settings screen shows this estimate under the input.',
+        ),
+      },
+      {
+        kind: 'table',
+        head: [L('値', 'Value'), L('向いている用途', 'Suited for'), L('目安', 'Rough scale')],
+        rows: [
+          [
+            '10',
+            L('疎通確認や少数アドレスの参照。閲覧は軽い。', 'Connectivity checks and referencing a handful of addresses. Browsing stays light.'),
+            L('1 シミュレータあたり数百〜数千ノード', 'Hundreds to a few thousand nodes per simulator'),
+          ],
+          [
+            '100',
+            L('既定値。通常の検証で必要な範囲をカバーする。', 'The default. Covers the range a normal validation session needs.'),
+            L('1 シミュレータあたり数千〜数万ノード', 'Thousands to tens of thousands of nodes per simulator'),
+          ],
+          [
+            '1000',
+            L('長年の実測値をまとめて参照するなど、広い範囲が本当に必要な場合。構築と閲覧が遅くなる。', 'When you genuinely need a wide range, such as browsing years of recorded values. Building and browsing get slow.'),
+            L('1 シミュレータあたり数万〜数十万ノード', 'Tens to hundreds of thousands of nodes per simulator'),
+          ],
+        ],
+      },
+      {
+        kind: 'note',
+        text: L(
+          '値を大きくしても参照できる範囲が広がるだけで、精度は変わりません。「OPC クライアントの閲覧が遅い」と感じたときは、まずこの値を下げてください。実ノード数は `GET /api/opcua` の公開情報で確認できます。',
+          'Raising the value only widens the range you can browse; it does not add precision. If browsing from an OPC client feels slow, lower this value first. The real node count is available from `GET /api/opcua`.',
+        ),
+      },
+      {
         kind: 'note',
         text: L(
           '「リセット」で初期値に戻し、「設定を保存」で確定します。サーバー側で効かない項目（自動更新の間隔や接続 URL など）は、画面を混乱させないため設定画面から削除しました。自動更新の間隔はダッシュボードの Device Monitor で指定します。',

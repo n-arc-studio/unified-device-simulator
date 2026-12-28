@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { api } from './api/client'
 import type { DeviceInfoDto } from './api/types'
 
@@ -44,4 +44,53 @@ export function useDeviceTypes(protocol?: string | null, series?: string | null)
   if (!key) return null
   if (fetched && fetched.key === key) return fetched.types
   return cache.get(key) ?? null
+}
+
+/**
+ * 指定プロトコル群のデバイス種別数。1 件でも未取得の間は null を返す。
+ * OPC UA の公開ノード数概算のように、種別の一覧ではなく個数だけが欲しい場合に使う。
+ */
+export function useDeviceTypeCounts(protocols: readonly string[]): Record<string, number> | null {
+  const key = useMemo(() => [...new Set(protocols.map((p) => p.toLowerCase()))].sort().join(','), [protocols])
+  const [fetched, setFetched] = useState<{ key: string; counts: Record<string, number> } | null>(null)
+
+  useEffect(() => {
+    if (!key) return
+    const list = key.split(',')
+    let active = true
+    void Promise.all(
+      list.map(async (protocol) => {
+        const k = cacheKey(protocol)
+        const hit = cache.get(k)
+        if (hit) return hit
+        const pending = inflight.get(k) ?? api.devices(protocol)
+        inflight.set(k, pending)
+        try {
+          const types = await pending
+          cache.set(k, types)
+          return types
+        } finally {
+          inflight.delete(k)
+        }
+      }),
+    ).then(
+      (all) => {
+        if (!active) return
+        const counts: Record<string, number> = {}
+        list.forEach((protocol, i) => {
+          counts[protocol] = all[i].length
+        })
+        setFetched({ key, counts })
+      },
+      // 取得に失敗したときはプレビューを出さない（種別数を知らないまま数字だけ見せない）。
+      () => undefined,
+    )
+    return () => {
+      active = false
+    }
+  }, [key])
+
+  if (!key) return {}
+  if (fetched && fetched.key === key) return fetched.counts
+  return null
 }
