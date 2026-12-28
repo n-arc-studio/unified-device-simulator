@@ -141,6 +141,38 @@ export class ApiClient {
     return this.request<SimulatorProfileDto[]>('/profiles/reset', { method: 'POST' })
   }
 
+  // --- 構成に保存した値の自動変化ルール (#76) -----------------------------
+  // 起動中インスタンス向けの `/api/dynamics/*` と違い、シミュレータが停止していても使える。
+
+  /** 構成に保存されたルール一覧。構成が見つからなければ 404。 */
+  getProfileDynamics(profileId: string): Promise<DynamicRuleDto[]> {
+    return this.request<DynamicRuleDto[]>(`/profiles/${encodeURIComponent(profileId)}/dynamics`)
+  }
+
+  /** 構成のルールを一覧ごと置換する。空配列で全削除と同じ。 */
+  replaceProfileDynamics(profileId: string, rules: DynamicRuleDto[]): Promise<DynamicRuleDto[]> {
+    return this.request<DynamicRuleDto[]>(`/profiles/${encodeURIComponent(profileId)}/dynamics`, {
+      method: 'PUT',
+      body: JSON.stringify(rules),
+    })
+  }
+
+  /** 保存済みルールの有効 / 無効を切り替える。 */
+  setProfileDynamicEnabled(profileId: string, ruleId: string, enabled: boolean): Promise<void> {
+    return this.request<void>(
+      `/profiles/${encodeURIComponent(profileId)}/dynamics/${encodeURIComponent(ruleId)}`,
+      { method: 'PATCH', body: JSON.stringify({ enabled }) },
+    )
+  }
+
+  /** 保存済みルールを 1 件削除する。 */
+  removeProfileDynamic(profileId: string, ruleId: string): Promise<void> {
+    return this.request<void>(
+      `/profiles/${encodeURIComponent(profileId)}/dynamics/${encodeURIComponent(ruleId)}`,
+      { method: 'DELETE' },
+    )
+  }
+
   // --- デバイス値 -------------------------------------------------------
 
   readDevice(id: string, type: string, address: number, size = 1): Promise<DeviceSnapshotDto> {

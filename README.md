@@ -113,6 +113,8 @@ curl http://localhost:8080/api/devices/mitsubishi-0/D/0
 `D0 を 1 秒ごとに +1`、`W100 を 0〜4095 のサイン波で揺らす` といった**値の自動変化**を
 ルールとして定義できます。ルールはシナリオファイルと `simulator.json` の両方に書け、
 起動中のシミュレータには REST API（または Web GUI の「値の自動変化」パネル）から反映します。
+Web GUI で組んだルールは**シミュレータ構成と一緒にサーバー側 DB へ保存される**ので、
+シミュレータを止めても、サーバーを再起動しても、別端末から開いても同じ挙動が残ります (#76)。
 
 | モード | 挙動 | 主なパラメータ |
 | --- | --- | --- |
@@ -159,8 +161,9 @@ curl http://localhost:8080/api/devices/mitsubishi-0/D/0
 
 共通フィールドは `type` / `address` / `mode` / `intervalMs` / `step` / `min` / `max` / `values` /
 `periodMs` / `format` / `size` / `byteOrder` / `wrap` / `enabled` / `id`。`id` を省略すると `{TYPE}{ADDRESS}` になり、
-同じ ID のルールは置き換わります。シナリオの `dynamics` を適用した後に
-`simulator.json` の `dynamics` が重ねて適用されるため、同一 ID では `simulator.json` 側が優先されます。
+同じ ID のルールは置き換わります。適用順は
+**Web GUI の永続ルール → `simulator.json` の `dynamics` → シナリオの `dynamics`** で、
+後に適用されたものが同一 ID では優先されます (#76)。
 
 #### 32bit 値（`int` / `float`）
 
@@ -205,6 +208,38 @@ curl -X PATCH http://localhost:8080/api/dynamics/mitsubishi-0/D0 \
 
 ルールはシミュレータの起動／停止に追従します（停止中は一時停止、再起動で再開）。
 `intervalMs` の分解能は 25 ms が下限です。
+
+#### 構成に保存する（永続ルール）
+
+Web GUI の「値の自動変化」パネルは**シミュレータ構成（行）**を対象にします。
+停止中の行でも一覧・編集ができ、適用したルールはサーバー側 DB の
+`DynamicRules` テーブル（`SimulatorProfiles` に 1:N）へ保存されます。
+次回の起動時に `SimulatorConfig.Dynamics` として注入されるため、新しい注入機構はありません。
+
+| メソッド | パス | 備考 |
+| --- | --- | --- |
+| GET | `/api/profiles/{id}/dynamics` | 起動状態に依らず取得できる |
+| PUT | `/api/profiles/{id}/dynamics` | 一覧ごと置換（空配列で全削除） |
+| PATCH | `/api/profiles/{id}/dynamics/{ruleId}` | `enabled` の切り替え |
+| DELETE | `/api/profiles/{id}/dynamics/{ruleId}` | 1 件削除 |
+
+```bash
+# 停止中の構成 "p-mitsubishi" へルールを保存（この時点で DB に残る）
+curl -X PUT http://localhost:8080/api/profiles/p-mitsubishi/dynamics \
+  -H "Content-Type: application/json" \
+  -d '[{"id":"counter","type":"D","address":100,"mode":"increment","intervalMs":1000,"step":1,"min":0,"max":9999}]'
+```
+
+既存の `PUT /api/dynamics/{simulatorId}` は**起動中インスタンスをその場で変化させつつ、
+同じ内容を永続ルールへ書き戻します**。起動元が分からないインスタンス（他端末や CLI が起動したもの）へ
+適用した場合は、見知らぬ構成へ書き込まないよう DB には触れません。
+
+構成 ID が未指定の起動（`simulator.json` など）では、プロトコル・シリーズ・ポートが
+すべて一致する構成がちょうど 1 件のときだけ同じ行とみなして永続ルールを注入します。
+複数一致する場合は推測しません。
+
+次実行時刻や現在値などの**実行状態は DB に保存しません**。一覧は常に
+`GET /api/dynamics?simulatorId=` の実行状態とマージして返します。
 
 ### Docker
 
@@ -337,6 +372,11 @@ sqlite3 ~/.unified-device-simulator/device-simulator.db "VACUUM INTO 'backup-$(d
 初回起動時に限り既定の 2 件を投入します。その後すべて削除した場合は空のままなので、
 戻したいときは `POST /api/profiles/reset`（GUI の「既定値に戻す」）を使ってください。
 監視アドレス・モニタ表示設定・表示言語は、端末ごとの嗜好であるため引き続きブラウザ側に保存されます。
+
+**値の自動変化のルールはこの例外で、構成に紐づくサーバー側データです** (#76)。
+`DynamicRules` テーブルに保存され、`/api/profiles/{id}/dynamics` で読み書きします。
+構成行を削除するとルールも cascade で削除されます。詳細は
+[値の自動変化（dynamics）](#値の自動変化dynamics) を参照してください。
 
 ## ライブラリとして使う
 

@@ -315,7 +315,7 @@ public static class SimulatorApiEndpoints
                 : Results.Ok(list);
         }).WithTags("Dynamics").WithSummary("登録済みルール一覧（simulatorId 省略で全体）");
 
-        // PUT /api/dynamics/{simulatorId} — ルールをまとめて置換
+        // PUT /api/dynamics/{simulatorId} — ルールをまとめて置換（永続ルールへも書き戻す #76）
         group.MapPut("/dynamics/{simulatorId}", (string simulatorId, List<DynamicValueRule> body) =>
         {
             if (body is null)
@@ -334,14 +334,25 @@ public static class SimulatorApiEndpoints
             {
                 return Results.BadRequest(new { error = ex.Message });
             }
+            catch (ConcurrentUpdateException ex)
+            {
+                return Results.Conflict(new { error = ex.Message });
+            }
         }).RequireAuthorization(SimulatorPolicies.Operate).WithTags("Dynamics").WithSummary("ルールをまとめて置換");
 
         // PATCH /api/dynamics/{simulatorId}/{ruleId} — 有効 / 無効の切り替え
         group.MapPatch("/dynamics/{simulatorId}/{ruleId}", (string simulatorId, string ruleId, DynamicEnabledRequest body) =>
         {
-            if (!manager.SetDynamicEnabled(simulatorId, ruleId, body.Enabled))
+            try
             {
-                return Results.NotFound(new { error = $"ルールが見つかりません: {simulatorId}/{ruleId}" });
+                if (!manager.SetDynamicEnabled(simulatorId, ruleId, body.Enabled))
+                {
+                    return Results.NotFound(new { error = $"ルールが見つかりません: {simulatorId}/{ruleId}" });
+                }
+            }
+            catch (ConcurrentUpdateException ex)
+            {
+                return Results.Conflict(new { error = ex.Message });
             }
 
             var list = manager.ListDynamics(simulatorId)!;
@@ -351,18 +362,34 @@ public static class SimulatorApiEndpoints
 
         // DELETE /api/dynamics/{simulatorId}/{ruleId} — 1 件削除
         group.MapDelete("/dynamics/{simulatorId}/{ruleId}", (string simulatorId, string ruleId) =>
-            manager.RemoveDynamic(simulatorId, ruleId)
-                ? Results.NoContent()
-                : Results.NotFound(new { error = $"ルールが見つかりません: {simulatorId}/{ruleId}" }))
+        {
+            try
+            {
+                return manager.RemoveDynamic(simulatorId, ruleId)
+                    ? Results.NoContent()
+                    : Results.NotFound(new { error = $"ルールが見つかりません: {simulatorId}/{ruleId}" });
+            }
+            catch (ConcurrentUpdateException ex)
+            {
+                return Results.Conflict(new { error = ex.Message });
+            }
+        })
             .RequireAuthorization(SimulatorPolicies.Operate).WithTags("Dynamics").WithSummary("1 件削除");
 
         // DELETE /api/dynamics/{simulatorId} — 全削除
         group.MapDelete("/dynamics/{simulatorId}", (string simulatorId) =>
         {
-            var cleared = manager.ClearDynamics(simulatorId);
-            return cleared is null
-                ? Results.NotFound(new { error = $"シミュレータが見つかりません: {simulatorId}" })
-                : Results.Ok(new { simulatorId, cleared });
+            try
+            {
+                var cleared = manager.ClearDynamics(simulatorId);
+                return cleared is null
+                    ? Results.NotFound(new { error = $"シミュレータが見つかりません: {simulatorId}" })
+                    : Results.Ok(new { simulatorId, cleared });
+            }
+            catch (ConcurrentUpdateException ex)
+            {
+                return Results.Conflict(new { error = ex.Message });
+            }
         }).RequireAuthorization(SimulatorPolicies.Operate).WithTags("Dynamics").WithSummary("全削除");
     }
 
@@ -497,6 +524,67 @@ public static class SimulatorApiEndpoints
                 return Results.Conflict(new { error = ex.Message });
             }
         }).RequireAuthorization(SimulatorPolicies.Configure).WithTags("Profiles").WithSummary("シミュレータ構成を既定値へ戻す");
+
+        // --- 構成に保存した値の自動変化ルール (#76) -------------------------
+        // 起動中インスタンス (/api/dynamics) と違い、シミュレータが停止していても参照・編集できる。
+
+        // GET /api/profiles/{id}/dynamics — 永続ルール（起動状態に依らず取得可能）
+        group.MapGet("/profiles/{id}/dynamics", (string id) =>
+        {
+            var list = store.GetDynamics(id);
+            return list is null
+                ? Results.NotFound(new { error = $"シミュレータ構成が見つかりません: {id}" })
+                : Results.Ok(list);
+        }).WithTags("Profiles").WithSummary("構成に保存した値の自動変化ルール");
+
+        // PUT /api/profiles/{id}/dynamics — 一覧ごと置換
+        group.MapPut("/profiles/{id}/dynamics", (string id, List<DynamicValueRule> body) =>
+        {
+            if (body is null)
+            {
+                return Results.BadRequest(new { error = "ルール配列を指定してください。" });
+            }
+
+            try
+            {
+                var saved = store.ReplaceDynamics(id, body);
+                return saved is null
+                    ? Results.NotFound(new { error = $"シミュレータ構成が見つかりません: {id}" })
+                    : Results.Ok(saved);
+            }
+            catch (ArgumentException ex)
+            {
+                return Results.BadRequest(new { error = ex.Message });
+            }
+            catch (ConcurrentUpdateException ex)
+            {
+                return Results.Conflict(new { error = ex.Message });
+            }
+        }).RequireAuthorization(SimulatorPolicies.Configure).WithTags("Profiles").WithSummary("構成の値の自動変化ルールを一覧ごと置換");
+
+        // PATCH /api/profiles/{id}/dynamics/{ruleId} — 有効 / 無効の切り替え
+        group.MapPatch("/profiles/{id}/dynamics/{ruleId}", (string id, string ruleId, DynamicEnabledRequest body) =>
+        {
+            var outcome = store.SetDynamicEnabled(id, ruleId, body.Enabled);
+            return outcome switch
+            {
+                DynamicRuleOutcome.Updated => Results.NoContent(),
+                DynamicRuleOutcome.RuleNotFound => Results.NotFound(new { error = $"ルールが見つかりません: {id}/{ruleId}" }),
+                _ => Results.NotFound(new { error = $"シミュレータ構成が見つかりません: {id}" }),
+            };
+        }).RequireAuthorization(SimulatorPolicies.Configure).WithTags("Profiles").WithSummary("保存済みルールの有効 / 無効を切り替え");
+
+        // DELETE /api/profiles/{id}/dynamics/{ruleId} — 1 件削除
+        group.MapDelete("/profiles/{id}/dynamics/{ruleId}", (string id, string ruleId) =>
+        {
+            var outcome = store.RemoveDynamic(id, ruleId);
+            return outcome switch
+            {
+                DynamicRuleOutcome.Updated => Results.NoContent(),
+                DynamicRuleOutcome.RuleNotFound => Results.NotFound(new { error = $"ルールが見つかりません: {id}/{ruleId}" }),
+                _ => Results.NotFound(new { error = $"シミュレータ構成が見つかりません: {id}" }),
+            };
+        }).RequireAuthorization(SimulatorPolicies.Configure).WithTags("Profiles").WithSummary("保存済みルールを 1 件削除");
     }
 
     /// <summary>OPC UA 公開エンドポイント (#47)。</summary>

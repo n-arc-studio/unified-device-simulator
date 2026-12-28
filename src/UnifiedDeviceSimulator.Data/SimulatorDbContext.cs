@@ -27,6 +27,9 @@ public class SimulatorDbContext : IdentityDbContext<ApplicationUser, IdentityRol
     /// <summary>ダッシュボードに登録するシミュレータ構成。</summary>
     public DbSet<SimulatorProfileEntity> SimulatorProfiles => Set<SimulatorProfileEntity>();
 
+    /// <summary>ダッシュボードで編集する値の自動変化ルール (#76)。</summary>
+    public DbSet<DynamicRuleEntity> DynamicRules => Set<DynamicRuleEntity>();
+
     /// <summary>旧設定ファイルの取り込み済みマーカー。</summary>
     public DbSet<ImportMarkerEntity> ImportMarkers => Set<ImportMarkerEntity>();
 
@@ -61,6 +64,27 @@ public class SimulatorDbContext : IdentityDbContext<ApplicationUser, IdentityRol
             e.Property(x => x.Protocol).HasMaxLength(64).IsRequired();
             e.Property(x => x.Series).HasMaxLength(128);
             e.HasIndex(x => x.Position);
+            Concurrency(e);
+        });
+
+        builder.Entity<DynamicRuleEntity>(e =>
+        {
+            e.ToTable("DynamicRules");
+            // ルール ID は構成内で一意。サロゲートキーにすると GUI 側の「同一 ID を送る」
+            // 操作が重複行になり、起動時にどちらが勝つか決まらない。
+            e.HasKey(x => new { x.ProfileId, x.RuleId });
+            e.Property(x => x.ProfileId).HasMaxLength(128);
+            e.Property(x => x.RuleId).HasMaxLength(128);
+            e.Property(x => x.Kind).HasMaxLength(32).IsRequired();
+            e.Property(x => x.DeviceType).HasMaxLength(16).IsRequired();
+            e.Property(x => x.Params).IsRequired();
+            e.HasIndex(x => new { x.ProfileId, x.Position });
+            // 構成行を消せば挙動設定も残らないようにする。孤児ルールは起動時に注入されないため、
+            // 画面に出ないまま走り続けるいちばん厄介な状態になる。
+            e.HasOne(x => x.Profile)
+                .WithMany()
+                .HasForeignKey(x => x.ProfileId)
+                .OnDelete(DeleteBehavior.Cascade);
             Concurrency(e);
         });
 

@@ -14,6 +14,7 @@ public sealed class SimulatorManager : IAsyncDisposable
 {
     private readonly ILoggerFactory _loggerFactory;
     private readonly ILogger _logger;
+    private readonly IProfileStore? _profiles;
     private readonly ConcurrentDictionary<string, RunningSimulator> _running = new();
     private readonly ConcurrentDictionary<string, SimulationScenario> _appliedScenarios = new();
     private readonly object _statsLock = new();
@@ -25,10 +26,16 @@ public sealed class SimulatorManager : IAsyncDisposable
     /// 新しいインスタンスを初期化する。
     /// </summary>
     /// <param name="loggerFactory">ロガーファクトリ</param>
-    public SimulatorManager(ILoggerFactory loggerFactory)
+    /// <param name="profiles">
+    /// ダッシュボード構成のストア (#76)。指定すると、構成に保存された値の自動変化ルールが
+    /// 起動時に注入され、実行中の変更が永続ルールへ書き戻される。
+    /// 未指定（ヘッドレス単体運用やテスト）では従来通りメモリ上のみ。
+    /// </param>
+    public SimulatorManager(ILoggerFactory loggerFactory, IProfileStore? profiles = null)
     {
         _loggerFactory = loggerFactory ?? throw new ArgumentNullException(nameof(loggerFactory));
         _logger = loggerFactory.CreateLogger<SimulatorManager>();
+        _profiles = profiles;
     }
 
     /// <summary>
@@ -89,7 +96,10 @@ public sealed class SimulatorManager : IAsyncDisposable
             }
 
             var id = GenerateId(config.Protocol);
-            var entry = new RunningSimulator(id, config, simulator);
+            var entry = new RunningSimulator(id, config, simulator)
+            {
+                ProfileId = ResolveProfileId(config),
+            };
             _running[id] = entry;
             registered = true;
 
@@ -102,6 +112,16 @@ public sealed class SimulatorManager : IAsyncDisposable
             if (config.Dynamics.Count > 0)
             {
                 UpsertDynamics(id, config.Dynamics);
+            }
+
+            // さらにその後に適用するので、同一 ID はダッシュボードで編集した永続ルールが最優先になる (#76)。
+            if (entry.ProfileId is not null)
+            {
+                var persisted = _profiles!.GetDynamics(entry.ProfileId);
+                if (persisted is { Count: > 0 })
+                {
+                    UpsertDynamics(id, persisted);
+                }
             }
 
             _logger.LogInformation(
@@ -305,11 +325,13 @@ public sealed class SimulatorManager : IAsyncDisposable
 
     /// <summary>
     /// シミュレータのダイナミクスルールをまとめて置き換える。
+    /// 起動元のプロファイルが解決できる場合は、永続ルールへも同じ内容を書き戻す (#76)。
     /// </summary>
     /// <param name="simulatorId">対象シミュレータ ID</param>
     /// <param name="rules">新しいルール群。空なら全削除と同じ。</param>
     /// <returns>適用後の一覧。シミュレータが見つからなければ null</returns>
     /// <exception cref="ArgumentException">ルールが不正な場合</exception>
+    /// <exception cref="ConcurrentUpdateException">永続ルールを他クライアントが先に更新していた場合</exception>
     public IReadOnlyList<DynamicValueDto>? ReplaceDynamics(string simulatorId, IEnumerable<DynamicValueRule> rules)
     {
         ArgumentNullException.ThrowIfNull(rules);
@@ -321,6 +343,7 @@ public sealed class SimulatorManager : IAsyncDisposable
 
         var normalized = rules.Select(static r => r.Normalize()).ToList();
         var applied = RequireEngine(entry).Replace(normalized);
+        PersistDynamics(entry);
 
         _logger.LogInformation(
             "ダイナミクスルールを {Count} 件適用しました: {Id}",
@@ -333,35 +356,50 @@ public sealed class SimulatorManager : IAsyncDisposable
     }
 
     /// <summary>
-    /// ルールの有効 / 無効を切り替える。
+    /// ルールの有効 / 無効を切り替える。永続ルールにも反映する (#76)。
     /// </summary>
     /// <param name="simulatorId">対象シミュレータ ID</param>
     /// <param name="ruleId">ルール ID</param>
     /// <param name="enabled">有効にするか</param>
     /// <returns>切り替え結果。シミュレータまたはルールが見つからなければ false</returns>
+    /// <exception cref="ConcurrentUpdateException">永続ルールを他クライアントが先に更新していた場合</exception>
     public bool SetDynamicEnabled(string simulatorId, string ruleId, bool enabled)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(ruleId);
-        return _running.TryGetValue(simulatorId, out var entry) && RequireEngine(entry).SetEnabled(ruleId, enabled);
+        if (!_running.TryGetValue(simulatorId, out var entry) || !RequireEngine(entry).SetEnabled(ruleId, enabled))
+        {
+            return false;
+        }
+
+        PersistDynamics(entry);
+        return true;
     }
 
     /// <summary>
-    /// ルールを 1 件削除する。
+    /// ルールを 1 件削除する。永続ルールからも削除する (#76)。
     /// </summary>
     /// <param name="simulatorId">対象シミュレータ ID</param>
     /// <param name="ruleId">ルール ID</param>
     /// <returns>削除結果。シミュレータまたはルールが見つからなければ false</returns>
+    /// <exception cref="ConcurrentUpdateException">永続ルールを他クライアントが先に更新していた場合</exception>
     public bool RemoveDynamic(string simulatorId, string ruleId)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(ruleId);
-        return _running.TryGetValue(simulatorId, out var entry) && RequireEngine(entry).Remove(ruleId);
+        if (!_running.TryGetValue(simulatorId, out var entry) || !RequireEngine(entry).Remove(ruleId))
+        {
+            return false;
+        }
+
+        PersistDynamics(entry);
+        return true;
     }
 
     /// <summary>
-    /// シミュレータの全ダイナミクスルールを削除する。
+    /// シミュレータの全ダイナミクスルールを削除する。永続ルールからも削除する (#76)。
     /// </summary>
     /// <param name="simulatorId">対象シミュレータ ID</param>
     /// <returns>削除件数。シミュレータが見つからなければ null</returns>
+    /// <exception cref="ConcurrentUpdateException">永続ルールを他クライアントが先に更新していた場合</exception>
     public int? ClearDynamics(string simulatorId)
     {
         if (!_running.TryGetValue(simulatorId, out var entry))
@@ -370,6 +408,7 @@ public sealed class SimulatorManager : IAsyncDisposable
         }
 
         var cleared = RequireEngine(entry).Clear();
+        PersistDynamics(entry);
         _logger.LogInformation("ダイナミクスルールを {Count} 件削除しました: {Id}", cleared, simulatorId);
         return cleared;
     }
@@ -388,6 +427,61 @@ public sealed class SimulatorManager : IAsyncDisposable
         }
 
         _logger.LogInformation("ダイナミクスルールを {Count} 件登録しました: {Id}", engine.Count, id);
+    }
+
+    /// <summary>
+    /// 起動設定が参照するダッシュボード構成の ID を解決する (#76)。
+    /// </summary>
+    /// <param name="config">起動設定</param>
+    /// <returns>構成 ID。ストア未設定や特定ができない場合は null</returns>
+    /// <remarks>
+    /// GUI からの起動は <see cref="SimulatorConfig.ProfileId"/> を直接送ってくる。
+    /// <c>simulator.json</c> 由来の起動は ID を持たないため、プロトコル・シリーズ・ポートが
+    /// すべて一致する構成がちょうど 1 件のときだけ同じ行とみなす。複数一致は推測しない。
+    /// </remarks>
+    private string? ResolveProfileId(SimulatorConfig config)
+    {
+        if (_profiles is null)
+        {
+            return null;
+        }
+
+        if (!string.IsNullOrWhiteSpace(config.ProfileId))
+        {
+            return config.ProfileId;
+        }
+
+        var matches = _profiles.Get()
+            .Where(p => string.Equals(p.Protocol, config.Protocol, StringComparison.OrdinalIgnoreCase)
+                     && string.Equals(p.Series ?? string.Empty, config.Series ?? string.Empty, StringComparison.OrdinalIgnoreCase)
+                     && p.Tcp == config.Tcp
+                     && p.Udp == config.Udp)
+            .Select(p => p.Id)
+            .ToList();
+
+        return matches.Count == 1 ? matches[0] : null;
+    }
+
+    /// <summary>
+    /// 実行中のダイナミクスルールを、起動元プロファイルの永続ルールへ書き戻す (#76)。
+    /// 構成が解決できない場合（他クライアントや CLI からの起動、ストア未設定）は何もしない。
+    /// </summary>
+    /// <param name="entry">対象の起動中シミュレータ</param>
+    /// <exception cref="ConcurrentUpdateException">永続ルールを他クライアントが先に更新していた場合</exception>
+    private void PersistDynamics(RunningSimulator entry)
+    {
+        if (_profiles is null || entry.ProfileId is null)
+        {
+            return;
+        }
+
+        var rules = Engines(entry).Select(static r => r.Rule).ToList();
+        if (_profiles.ReplaceDynamics(entry.ProfileId, rules) is null)
+        {
+            _logger.LogWarning(
+                "ダイナミクスルールを保存できませんでした。起動後のプロファイルが消えています: {Id} → {ProfileId}",
+                entry.Id, entry.ProfileId);
+        }
     }
 
     private static IEnumerable<DynamicValueRuntime> Engines(RunningSimulator entry) =>

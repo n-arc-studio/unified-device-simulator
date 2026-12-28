@@ -44,6 +44,8 @@ export interface StartSimulatorRequest {
   udp?: number | null
   scenario?: string | null
   dynamics?: DynamicRuleDto[]
+  /** 起動元となるダッシュボード構成の ID。指定すると構成に保存した値の自動変化ルールが起動時に注入される (#76) */
+  profileId?: string | null
 }
 
 /**

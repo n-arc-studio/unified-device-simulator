@@ -32,9 +32,19 @@ public sealed class SimulatorConfig
     /// <summary>
     /// 起動時に登録する値の自動変化ルール (#50)。
     /// <see cref="Scenario"/> の <c>dynamics</c> より後に適用されるため、同一 ID はこちらが優先される。
+    /// ダッシュボード構成に保存したルールがある場合、さらにその後に適用される（#76）。
     /// </summary>
     [JsonPropertyName("dynamics")]
     public List<DynamicValueRule> Dynamics { get; set; } = new();
+
+    /// <summary>
+    /// 起動元となるダッシュボード構成の ID (#76)。
+    /// GUI からの起動時に設定する。指定すると、その構成に保存された値の自動変化ルールが
+    /// ここ (<see cref="Dynamics"/>) より後に適用され、画面で編集した内容が最優先になる。
+    /// 未指定でも、プロトコル・シリーズ・ポートが一致する構成が 1 件だけなら同じ構成として扱う。
+    /// </summary>
+    [JsonPropertyName("profileId")]
+    public string? ProfileId { get; set; }
 }
 
 /// <summary>REST API の設定 (#29)。</summary>

@@ -351,6 +351,8 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
           series: row.series,
           tcp: row.tcp,
           udp: row.udp,
+          // 構成に保存した値の自動変化ルールを起動時に注入するためのキー (#76)。
+          profileId: row.id,
         })
         // 紐付きは `(protocol, series, tcp, udp)` から導出されるので here では記録しない (#71)。
         setServerSimsSync((prev) => [...prev.filter((s) => s.id !== created.id), created])
@@ -405,9 +407,11 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
 
   const addSimulator = useCallback(
     async (req: StartSimulatorRequest) => {
-      const created = await apiRef.current.startSimulator(req)
+      // 構成 ID を先に決めて起動要求へ添える。起動時にその行の値の自動変化ルールが注入される (#76)。
+      const profileId = req.profileId ?? `p-${Date.now().toString(36)}`
+      const created = await apiRef.current.startSimulator({ ...req, profileId })
       const profile: SimProfile = {
-        id: `p-${Date.now().toString(36)}`,
+        id: profileId,
         protocol: req.protocol,
         series: req.series ?? null,
         tcp: req.tcp ?? null,
@@ -476,7 +480,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
         setServerSimsSync((prev) => prev.filter((s) => s.id !== live.id))
         setProfilesSync((prev) => prev.map((p) => (p.id === id ? next : p)))
 
-        const created = await apiRef.current.startSimulator(req)
+        const created = await apiRef.current.startSimulator({ ...req, profileId: id })
         setServerSimsSync((prev) => [...prev.filter((s) => s.id !== created.id), created])
         setError(null)
       } finally {

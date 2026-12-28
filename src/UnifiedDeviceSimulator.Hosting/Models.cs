@@ -23,6 +23,12 @@ internal sealed class RunningSimulator
 
     public IDeviceSimulator Simulator { get; }
 
+    /// <summary>
+    /// 起動元となったダッシュボード構成の ID (#76)。
+    /// 実行中のダイナミクス変更を永続ルールへ書き戻すためのキーで、解決できなかった場合は null。
+    /// </summary>
+    public string? ProfileId { get; set; }
+
     /// <summary>起動時刻 (UTC)。アップタイム算出に使用する (#33)。</summary>
     public DateTime StartedAt { get; }
 

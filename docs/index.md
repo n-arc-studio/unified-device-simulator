@@ -39,7 +39,7 @@ GUI・CLI・HTTP の共通基盤です。
 - [`SimulatorManager`](xref:UnifiedDeviceSimulator.Hosting.SimulatorManager) - 複数シミュレータの起動 / 停止 / 状態管理
 - [`SimulatorApiEndpoints`](xref:UnifiedDeviceSimulator.Hosting.SimulatorApiEndpoints) - REST API（`/api/*`）のマッピング
 - [`InMemoryLogSink`](xref:UnifiedDeviceSimulator.Hosting.InMemoryLogSink) - ログのリングバッファ（`/api/logs` のバックエンド）
-- [`IAppSettingsStore`](xref:UnifiedDeviceSimulator.Hosting.IAppSettingsStore) / [`IProfileStore`](xref:UnifiedDeviceSimulator.Hosting.IProfileStore) - 設定とシミュレータ構成の永続化抽象（実装は Data 側）
+- [`IAppSettingsStore`](xref:UnifiedDeviceSimulator.Hosting.IAppSettingsStore) / [`IProfileStore`](xref:UnifiedDeviceSimulator.Hosting.IProfileStore) - 設定とシミュレータ構成（永続 dynamics ルールを含む）の永続化抽象（実装は Data 側）
 
 ### Data (`UnifiedDeviceSimulator.Data`)
 設定・シミュレータ構成・ユーザー情報を **SQLite + EF Core の 1 データベース**に集約します (#70)。
@@ -48,6 +48,7 @@ GUI・CLI・HTTP の共通基盤です。
 - [`SimulatorDatabase`](xref:UnifiedDeviceSimulator.Data.SimulatorDatabase) - 既定パスと接続文字列、必須 PRAGMA（WAL / foreign_keys / busy_timeout）
 - [`SettingsJsonImporter`](xref:UnifiedDeviceSimulator.Data.SettingsJsonImporter) - 旧 `settings.json` を一度だけ取り込む
 - [`ProfileDefaultsSeeder`](xref:UnifiedDeviceSimulator.Data.ProfileDefaultsSeeder) - 空の DB へ既定のシミュレータ構成を一度だけ投入する (#71)
+- [`SimulatorProfileEntity`](xref:UnifiedDeviceSimulator.Data.SimulatorProfileEntity) / [`DynamicRuleEntity`](xref:UnifiedDeviceSimulator.Data.DynamicRuleEntity) - シミュレータ構成と、それに 1:N で紐づく永続 dynamics ルール (#76)
 
 ### Web ホスト (`UnifiedDeviceSimulator.Web`)
 React SPA・REST API・SignalR を **1 つのポート** で配信するホストです。
@@ -91,11 +92,11 @@ curl http://localhost:5080/openapi/v1.json
 | `Devices` | デバイス値の読み取り / 書き込み |
 | `Scenarios` | シナリオファイルの読み込み / 適用 |
 | `Catalog` | プロトコル / 機種 / デバイス種別のカタログ |
-| `Dynamics` | 値の自動変化ルールの登録 / 切替 / 解除 |
+| `Dynamics` | 値の自動変化ルールの登録 / 切替 / 解除（起動中インスタンス） |
 | `Stats` | スループットなどの稼働統計 |
 | `Logs` | ログ検索（`take` は**最新 N 件**、時系列順）・保持数・全消去 |
 | `Settings` | UI 設定の取得 / 保存 / リセット |
-| `Profiles` | ダッシュボードのシミュレータ構成一覧（サーバー側共有）(#71) |
+| `Profiles` | ダッシュボードのシミュレータ構成一覧（サーバー側共有）(#71) と永続 dynamics ルール (#76) |
 | `OpcUa` | OPC UA 公開の状態と設定 |
 | `Cli` | CLI 互換コマンドの実行（`--no-cli-bridge` で無効化） |
 | `Health` | データベースの疎通とマイグレーション適用状態 |
@@ -236,14 +237,22 @@ await simulator.StopAsync();
 
 インクリメント・乱数・サイン波などをルールとして定義し、起動中のデバイス値を周期で変化させます (#50)。
 
-- **定義場所**: シナリオファイルの `dynamics`、`simulator.json` の `simulators[].dynamics`、REST API
+- **定義場所**: Web GUI の「値の自動変化」パネル（サーバー側 DB に永続化）、シナリオファイルの `dynamics`、
+  `simulator.json` の `simulators[].dynamics`、REST API
 - **モード**: `increment` / `decrement` / `random` / `sine` / `toggle` / `sequence`
 - **32bit 値**: `format` が `int` / `float` のルールは 2 ワード連続を確保します。`size` で語数を、
   `byteOrder`（`little` / `big` / `littleWordSwap` / `bigWordSwap`）で語順を指定できます (#75)
 - **実行**: [`DynamicValueEngine`](xref:UnifiedDeviceSimulator.Simulators.DynamicValueEngine) が
   25 ms 分解能の `PeriodicTimer` で各ルールを評価します。シミュレータの停止中は一時停止し、再起動で再開します
-- **優先順位**: シナリオの `dynamics` を適用後に `simulator.json` の `dynamics` を同一 ID で上書きします
-- **GUI**: Web GUI のダッシュボードにある「値の自動変化」パネルから、起動中シミュレータへ即時反映できます
+- **永続化**: ルールは [`DynamicRuleEntity`](xref:UnifiedDeviceSimulator.Data.DynamicRuleEntity) として
+  シミュレータ構成（[`SimulatorProfileEntity`](xref:UnifiedDeviceSimulator.Data.SimulatorProfileEntity)）に
+  1:N で保存されます。次回の起動時に構成へ注入され、**シミュレータが停止していても編集できます** (#76)。
+  次実行時刻などの実行状態は保存されず、一覧は常に実行状態とマージして返します
+- **優先順位**: GUI の永続ルール → `simulator.json` の `dynamics` → シナリオの `dynamics` の順に適用し、
+  後に適用されたものが同一 ID では優先されます (#76)
+- **GUI**: Web GUI のダッシュボードにある「値の自動変化」パネルはシミュレータ構成（行）を対象とします。
+  起動中は `PUT /api/dynamics/{simulatorId}` がその場の変更と永続化を同時に行い、停止中は
+  `PUT /api/profiles/{id}/dynamics` を使います (#76)
 
 書式と curl の例は [README の「値の自動変化（dynamics）」](../README.md#値の自動変化dynamics) を参照してください。
 
