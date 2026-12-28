@@ -5,11 +5,16 @@
 #   v* タグ    : テスト通過後、以下を自動公開
 #                - GitHub Release : Console の MSI / tar.gz
 #                - GHCR           : Web GUI + OPC UA 公開の Docker イメージ
-#                - NuGet.org      : ライブラリパッケージ（NUGET_API_KEY 設定時のみ）
+#                - NuGet.org      : ライブラリパッケージ（Trusted Publishing / NUGET_USER 設定時のみ）
 #
 # 必要なシークレット:
 #   CODECOV_TOKEN  : Codecov へのカバレッジアップロード用（未設定でも CI は落ちない）
-#   NUGET_API_KEY  : nuget.org への公開用（未設定なら NuGet 公開のみスキップ）
+#   NUGET_USER     : nuget.org のユーザー名（プロフィール名。メールではない）
+#                    API キーは使わず Trusted Publishing（OIDC）で短命キーを取得する。
+#                    未設定なら NuGet 公開のみスキップ。
+#                    初回は nuget.org 側で trusted publishing policy の登録が必要
+#                    （Repository Owner: n-arc-studio / Repository: unified-device-simulator
+#                     / Workflow File: ci.yml / Environment: 空）
 name: CI
 
 on:
@@ -325,9 +330,16 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
 
+    # id-token: write は GitHub に OIDC トークン発行を許可する設定。
+    # Trusted Publishing はこのトークンを nuget.org に渡して短命 API キーを得る仕組みで、
+    # リポジトリに長命の API キーを保存しない。
+    permissions:
+      contents: read
+      id-token: write
+
     env:
       VERSION: ${{ github.ref_name }}   # 例: v1.2.3
-      NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
+      NUGET_USER: ${{ secrets.NUGET_USER }}
 
     steps:
       - name: Checkout
@@ -353,14 +365,24 @@ jobs:
           path: nuget/*.nupkg
           retention-days: 90
 
+      # Trusted Publishing: GitHub の OIDC トークンを nuget.org に提示して、
+      # 1 時間ほどで失効する使い捨て API キーを受け取る。長命のシークレットは不要。
+      - name: NuGet login (OIDC -> temp API key)
+        if: env.NUGET_USER != ''
+        id: login
+        uses: NuGet/login@v1
+        with:
+          # nuget.org のプロフィール名（メールアドレスではない）
+          user: ${{ secrets.NUGET_USER }}
+
       - name: Push to NuGet.org
-        if: env.NUGET_API_KEY != ''
+        if: env.NUGET_USER != ''
         run: |
-          dotnet nuget push "nuget/*.nupkg" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
+          dotnet nuget push "nuget/*.nupkg" --api-key "${{ steps.login.outputs.NUGET_API_KEY }}" --source https://api.nuget.org/v3/index.json --skip-duplicate
           # 単一パッケージは同梱 DLL の pdb を配布しないため snupkg は生成されない。
           # 将来 IncludeSymbols を有効化した場合に備え、存在するときだけ push する。
           if compgen -G "nuget/*.snupkg" > /dev/null; then
-            dotnet nuget push "nuget/*.snupkg" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
+            dotnet nuget push "nuget/*.snupkg" --api-key "${{ steps.login.outputs.NUGET_API_KEY }}" --source https://api.nuget.org/v3/index.json --skip-duplicate
           fi
 
   # ────────────────────────────────────────────────────────
