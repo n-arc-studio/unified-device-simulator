@@ -98,7 +98,8 @@ export interface AppState {
   pushExecution: (entry: Omit<ExecutionEntry, 'id' | 'startedAt'>) => void
   /** 実行履歴を空にする (#62)。 */
   clearExecutions: () => void
-  saveSettings: (next: UiSettingsDto) => Promise<void>
+  /** 設定を保存し、サーバーが返した新しい revision を含む設定を返す (#70)。 */
+  saveSettings: (next: UiSettingsDto) => Promise<UiSettingsDto>
   resetSettings: () => Promise<UiSettingsDto>
   refreshOpcUa: () => Promise<void>
   refresh: () => Promise<void>

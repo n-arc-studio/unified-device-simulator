@@ -1,6 +1,9 @@
 ﻿using System.Diagnostics;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Logging;
+using UnifiedDeviceSimulator.Data;
 using UnifiedDeviceSimulator.Hosting;
 using UnifiedDeviceSimulator.Web;
 using CliClient = UnifiedDeviceSimulator.Console.CliClient;
@@ -58,13 +61,26 @@ internal static class Program
 
         // --- サービス ---
         builder.Services.AddSingleton(logSink);
-        builder.Services.AddSingleton(options.SettingsStore);
+        // 永続化を SQLite 1 ファイルへ集約 (#70)。設定・シミュレータ構成・ユーザー情報が同じ DB に載る。
+        builder.Services.AddSimulatorData(options.DatabasePath);
+        // 認証基盤 (#70)。認可の適用自体は #72 で、ここでは格納とサービス登録まで。
+        builder.Services
+            .AddIdentityCore<ApplicationUser>(o =>
+            {
+                o.Password.RequiredLength = 8;
+                o.Password.RequireNonAlphanumeric = false;
+                o.User.AllowedUserNameCharacters =
+                    "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-";
+            })
+            .AddRoles<IdentityRole>()
+            .AddEntityFrameworkStores<SimulatorDbContext>();
         builder.Services.AddSingleton(sp => new SimulatorManager(sp.GetRequiredService<ILoggerFactory>()));
         // OPC UA はシミュレータではなく公開レイヤ。起動中のシミュレータを常時アドレス空間へ写す (#47)。
+        // 設定は DB 由来 (#70)。マイグレーション直後に読むため、解決は初回取得時まで遅延させる。
         builder.Services.AddSingleton(sp => new OpcUaPublishingService(
             sp.GetRequiredService<SimulatorManager>(),
             sp.GetRequiredService<ILoggerFactory>(),
-            options.ResolveOpcUaSettings(options.SettingsStore.Get().OpcUa)));
+            options.ResolveOpcUaSettings(sp.GetRequiredService<IAppSettingsStore>().Get().OpcUa)));
         builder.Services.AddSignalR().AddJsonProtocol(o =>
         {
             o.PayloadSerializerOptions.PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase;
@@ -82,6 +98,35 @@ internal static class Program
         builder.Services.AddOpenApi();
 
         var app = builder.Build();
+
+        if (options.LegacySettingsSpecified)
+        {
+            app.Logger.LogWarning(
+                "--settings は廃止されました (#70)。指定値は旧設定の移行元としてのみ使用し、以降の保存は {Db} へ行います。",
+                options.DatabasePath);
+        }
+
+        // --- データベース起動処理 (#70) ---
+        // マイグレーション適用と旧 settings.json の取り込み。失敗しても GUI / REST API は継続する
+        // （現行 JSON ストアの「起動を失敗させない」方針を踏襲し、状態は /api/health に露出する）。
+        var dbHealth = await DatabaseBootstrapper.PrepareAsync(
+            app.Services,
+            options.ResolvedLegacySettingsPath,
+            app.Logger,
+            CancellationToken.None);
+
+        if (options.MigrateOnly)
+        {
+            System.Console.WriteLine($"データベース: {options.DatabasePath}");
+            System.Console.WriteLine($"  適用済みマイグレーション: {(dbHealth.Applied.Count > 0 ? string.Join(", ", dbHealth.Applied) : "なし")}");
+            System.Console.WriteLine($"  未適用: {(dbHealth.Pending.Count > 0 ? string.Join(", ", dbHealth.Pending) : "なし")}");
+            if (dbHealth.Error is not null)
+            {
+                System.Console.Error.WriteLine($"  エラー: {dbHealth.Error}");
+            }
+
+            return dbHealth.Ok ? 0 : 1;
+        }
 
         var manager = app.Services.GetRequiredService<SimulatorManager>();
         var broadcaster = app.Services.GetRequiredService<LiveBroadcaster>();
@@ -112,7 +157,16 @@ internal static class Program
             app.UseStaticFiles();
         }
 
-        app.MapSimulatorApi(manager, logSink, options.SettingsStore, options.AllowedPathRoot, opcua);
+        app.MapSimulatorApi(
+            manager,
+            logSink,
+            app.Services.GetRequiredService<IAppSettingsStore>(),
+            options.AllowedPathRoot,
+            opcua,
+            app.Services.GetRequiredService<IProfileStore>());
+
+        // ヘルスチェック (#70)。DB 疎通とマイグレーション適用状態を返し、Docker の healthcheck に使う。
+        app.MapHealthApi(app.Services.GetRequiredService<IDbContextFactory<SimulatorDbContext>>(), dbHealth, options.DatabasePath);
 
         if (options.EnableCliBridge)
         {
@@ -155,6 +209,7 @@ internal static class Program
         }
 
         System.Console.WriteLine($"  SignalR: ws://{options.Bind}:{options.Port}/hubs/live");
+        System.Console.WriteLine($"  DB     : {options.DatabasePath}{(dbHealth.Ok ? string.Empty : "  (準備に失敗 - /api/health 参照)")}");
         System.Console.WriteLine($"  OPC UA : {DescribeOpcUa(opcuaStatus)}");
         System.Console.WriteLine($"  CLI API: {(options.EnableCliBridge ? "有効" : "無効 (--no-cli-bridge)")}");
         System.Console.WriteLine("Ctrl+C で停止します...");
@@ -339,7 +394,9 @@ internal static class Program
               --port <n>          待ち受けポート (既定: 5080)
               --bind <addr>       待ち受けアドレス (既定: localhost。外部公開時は 0.0.0.0)
               --config <path>     起動時に読み込む JSON 設定
-              --settings <path>   UI 設定の保存先 (既定: ~/.unified-device-simulator/settings.json)
+              --db <path>         SQLite データベースの保存先 (既定: ~/.unified-device-simulator/device-simulator.db)
+              --migrate-only      マイグレーションを適用して終了する (Docker 初期化用)
+              --settings <path>   [廃止] 旧 settings.json。初回起動時の移行元としてのみ使用 (#70)
               --log-level <lvl>   Trace|Debug|Information|Warning|Error|Critical|None
               --no-cli-bridge     /api/cli を無効化する
               --no-openapi        OpenAPI 文書 (/openapi/v1.json) の公開を停止する

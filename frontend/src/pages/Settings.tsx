@@ -4,6 +4,7 @@ import { useToast } from '../toast-context'
 import { useI18n, locales } from '../i18n/locale-context'
 import { useAppState } from '../app-context'
 import { useDeviceTypeCounts } from '../use-device-types'
+import { ApiError } from '../api/client'
 import type { UiSettingsDto } from '../api/types'
 
 /** `opcua.range` の入力プリセット。既定値は 100。 */
@@ -211,10 +212,16 @@ function SettingsForm({ settings }: { settings: UiSettingsDto }) {
     }
     setBusy(true)
     try {
-      await saveSettings(form)
+      // 保存のたびに新しい revision が返るので、フォームへ引き継ぐ。
+      // これをしないと自分の 1 回目の保存と衝突して 2 回目以降が必ず 409 になる (#70)。
+      setForm(await saveSettings(form))
       toast.push(t('settings.toast.saved'), 'success')
     } catch (e) {
-      toast.push(t('settings.toast.saveFailed', { msg: message(e) }), 'error')
+      // 409 は「他ブラウザが先に保存した」という意味。再読込を促す文言に変える。
+      toast.push(
+        e instanceof ApiError && e.status === 409 ? t('settings.toast.conflict') : t('settings.toast.saveFailed', { msg: message(e) }),
+        'error',
+      )
     } finally {
       setBusy(false)
     }

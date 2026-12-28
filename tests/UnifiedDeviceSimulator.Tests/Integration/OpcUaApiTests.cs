@@ -5,6 +5,7 @@ using System.Text.Json;
 using FluentAssertions;
 using Microsoft.Extensions.Logging.Abstractions;
 using UnifiedDeviceSimulator.Hosting;
+using UnifiedDeviceSimulator.Tests.Persistence;
 using Xunit;
 
 namespace UnifiedDeviceSimulator.Tests.Integration;
@@ -130,41 +131,33 @@ public class OpcUaApiTests
     [Fact]
     public async Task Settings_Put_AppliesOpcUaSection()
     {
+        await using var db = SqliteTestDatabase.Create();
         await using var manager = new SimulatorManager(NullLoggerFactory.Instance);
-        var settingsPath = Path.Combine(Path.GetTempPath(), $"uds-opcua-api-{Guid.NewGuid():N}.json");
-        var store = new AppSettingsStore(settingsPath);
         await using var service = new OpcUaPublishingService(manager, NullLoggerFactory.Instance, EphemeralSettings(enabled: false));
-        await using var host = await RestApiTestHost.CreateAsync(manager, settings: store, opcua: service);
+        await using var host = await RestApiTestHost.CreateAsync(manager, settings: db.Settings, opcua: service);
 
-        try
+        var payload = new
         {
-            var payload = new
-            {
-                autoRefresh = true,
-                refreshIntervalMs = 2000,
-                logBufferLimit = 1000,
-                restoreOnStartup = false,
-                restApiBaseUrl = "/api",
-                hubUrl = "/hubs/live",
-                logLevel = "Information",
-                enabledProtocols = new[] { "mitsubishi" },
-                opcua = new { enabled = true, port = 0, range = 33 },
-            };
+            autoRefresh = true,
+            refreshIntervalMs = 2000,
+            logBufferLimit = 1000,
+            restoreOnStartup = false,
+            restApiBaseUrl = "/api",
+            hubUrl = "/hubs/live",
+            logLevel = "Information",
+            enabledProtocols = new[] { "mitsubishi" },
+            opcua = new { enabled = true, port = 0, range = 33 },
+        };
 
-            (await host.Client.PutAsJsonAsync("/api/settings", payload)).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await host.Client.PutAsJsonAsync("/api/settings", payload)).StatusCode.Should().Be(HttpStatusCode.OK);
 
-            var json = await ReadJsonAsync(await host.Client.GetAsync("/api/opcua"));
-            json.GetProperty("enabled").GetBoolean().Should().BeTrue();
-            json.GetProperty("running").GetBoolean().Should().BeTrue();
-            json.GetProperty("range").GetInt32().Should().Be(33);
+        var json = await ReadJsonAsync(await host.Client.GetAsync("/api/opcua"));
+        json.GetProperty("enabled").GetBoolean().Should().BeTrue();
+        json.GetProperty("running").GetBoolean().Should().BeTrue();
+        json.GetProperty("range").GetInt32().Should().Be(33);
 
-            // 永続化された設定にも残っていること。
-            store.Get().OpcUa.Range.Should().Be(33);
-        }
-        finally
-        {
-            File.Delete(settingsPath);
-        }
+        // 永続化された設定にも残っていること。
+        db.Settings.Get().OpcUa.Range.Should().Be(33);
     }
 
     private static async Task<string[]> GetPublishedAsync(HttpClient client)

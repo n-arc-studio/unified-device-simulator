@@ -133,6 +133,11 @@ export interface UiSettingsDto {
   logLevel: string
   enabledProtocols: string[]
   opcua: OpcUaSettingsDto
+  /**
+   * 楽観同時実行トークン (#70)。GET で受け取り、PUT でそのまま返すと、
+   * 他ブラウザが先に保存していた場合は 409 になる。未指定なら常に上書き。
+   */
+  revision?: string | null
 }
 
 /**

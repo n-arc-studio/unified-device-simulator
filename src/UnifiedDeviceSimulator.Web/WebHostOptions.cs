@@ -1,4 +1,5 @@
-﻿using UnifiedDeviceSimulator.Hosting;
+﻿using UnifiedDeviceSimulator.Data;
+using UnifiedDeviceSimulator.Hosting;
 
 namespace UnifiedDeviceSimulator.Web;
 
@@ -19,8 +20,29 @@ public sealed class WebHostOptions
     /// <summary>起動時に読み込む JSON 設定ファイルのパス（省略可）。</summary>
     public string? ConfigPath { get; set; }
 
-    /// <summary>UI 設定の保存先。</summary>
-    public string SettingsPath { get; set; } = AppSettingsStore.DefaultPath;
+    /// <summary>
+    /// SQLite データベースファイルのパス (#70)。
+    /// 設定・シミュレータ構成・ユーザー情報がすべてこの 1 ファイルに集約される。
+    /// </summary>
+    public string DatabasePath { get; set; } = SimulatorDatabase.DefaultPath;
+
+    /// <summary>
+    /// 旧 <c>settings.json</c> のパス (#70)。廃止済みで、初回起動時に DB へ一度だけ移行するための元としてのみ受け付ける。
+    /// </summary>
+    public string? LegacySettingsPath { get; set; }
+
+    /// <summary><c>--settings</c> が明示的に指定されたかどうか（廃止警告の判定に使う）。</summary>
+    public bool LegacySettingsSpecified { get; set; }
+
+    /// <summary>
+    /// 実際に移行元として参照する旧設定ファイルのパス。
+    /// 未指定なら旧既定値 (<c>~/.unified-device-simulator/settings.json</c>) を探す。
+    /// </summary>
+    public string ResolvedLegacySettingsPath =>
+        string.IsNullOrWhiteSpace(LegacySettingsPath) ? SettingsJsonImporter.LegacySettingsDefaultPath : LegacySettingsPath;
+
+    /// <summary>マイグレーションを適用して終了するかどうか (Docker 初期化用) (#70)。</summary>
+    public bool MigrateOnly { get; set; }
 
     /// <summary>ログレベル名。</summary>
     public string LogLevel { get; set; } = "Information";
@@ -58,9 +80,6 @@ public sealed class WebHostOptions
     /// <summary>ヘルプ表示が要求されたかどうか。</summary>
     public bool ShowHelp { get; set; }
 
-    /// <summary>設定ストア。</summary>
-    public AppSettingsStore SettingsStore => new(SettingsPath);
-
     /// <summary>
     /// コマンドライン引数を解析する。
     /// </summary>
@@ -86,9 +105,18 @@ public sealed class WebHostOptions
                     o.ConfigPath = RequireValue(args, i, "--config");
                     i++;
                     break;
-                case "--settings":
-                    o.SettingsPath = RequireValue(args, i, "--settings");
+                case "--db":
+                    o.DatabasePath = RequireValue(args, i, "--db");
                     i++;
+                    break;
+                case "--settings":
+                    // 廃止済み (#70)。移行元としてのみ受け付け、起動時に警告を出す。
+                    o.LegacySettingsPath = RequireValue(args, i, "--settings");
+                    o.LegacySettingsSpecified = true;
+                    i++;
+                    break;
+                case "--migrate-only":
+                    o.MigrateOnly = true;
                     break;
                 case "--log-level":
                     o.LogLevel = RequireValue(args, i, "--log-level");

@@ -47,7 +47,7 @@ cd frontend && npm run dev                          # 2 つ目のターミナル
 ```
 
 `--open` を付けると起動完了後に既定のブラウザが自動的に開きます。
-その他のオプション（`--port` / `--bind` / `--config` / `--settings` / `--log-level` / `--no-cli-bridge` / `--no-openapi` / `--path-root` / `--allow-any-path`）と REST API 仕様は [docs/index.md](./docs/index.md) を参照してください。
+その他のオプション（`--port` / `--bind` / `--config` / `--db` / `--migrate-only` / `--log-level` / `--no-cli-bridge` / `--no-openapi` / `--path-root` / `--allow-any-path`）と REST API 仕様は [docs/index.md](./docs/index.md) を参照してください。
 REST API のエンドポイント一覧は Web ホスト自身が OpenAPI 文書（`GET /openapi/v1.json`）として公開します。
 
 > v* タグからビルドされる Windows インストーラ（MSI）には Web GUI とコンソール版の両方が同梱され、
@@ -194,8 +194,8 @@ docker compose up --build -d
 ```bash
 docker compose ps          # ヘルスチェック状態を確認
 docker compose logs -f web # ログ
-docker compose down        # 停止（ボリュームは残る）
-docker compose down -v     # 停止 + UI 設定・証明書も削除
+docker compose down        # 停止（データベースはボリュームに残る）
+docker compose down -v     # 停止 + データベース・証明書も削除
 ```
 
 イメージは個別にもビルドできます（リポジトリ直下の `Dockerfile` が唯一のイメージ定義です）。
@@ -214,6 +214,42 @@ Web ホストはイメージ内で `--bind 0.0.0.0 --port 5080` 固定のため�
 > 証明書ストア（`--opcua-pki-root` / `OPCUA_PKI_ROOT`）をボリュームで永続化する場合は、compose のように `hostname` を固定してください。
 > ホスト名が変わるとクライアントが証明書を不正と判定して接続に失敗します。
 > 証明書はコンテナ間ではなく **ホスト側から `localhost:4840`** で接続する前提の構成です。
+
+## 永続化（SQLite）
+
+アプリ設定・シミュレータ構成・ユーザー情報は **1 個の SQLite データベース**に集約されています (#70)。
+JSON ファイル時代の「読み込み → 全置換」は同時リクエストで失われた更新を起こすため、
+全テーブルに楽観同時実行トークンを付け、他クライアントが先に保存していた場合は `409 Conflict` を返します。
+
+| 項目 | 内容 |
+| --- | --- |
+| 既定の保存先 | `~/.unified-device-simulator/device-simulator.db` |
+| 変更 | `--db <path>` |
+| マイグレーションのみ適用 | `--migrate-only`（適用後に終了。Docker 初期化用） |
+| 疎通と適用状態 | `GET /api/health` |
+
+WAL モードで開くため、実ファイルは次の 3 点セットになります。バックアップとリストアは **3 つまとめて**扱ってください。
+
+```
+device-simulator.db      本体
+device-simulator.db-wal  未反映のトランザクションログ
+device-simulator.db-shm  WAL の共有インデックス
+```
+
+### バックアップ
+
+ファイルコピーは `-wal` を取りこぼす可能性があるため、SQLite の `VACUUM INTO` を推奨します。
+実行中のまま、整合性の取れた単一ファイルを作れます。
+
+```bash
+sqlite3 ~/.unified-device-simulator/device-simulator.db "VACUUM INTO 'backup-$(date +%F).db';"
+```
+
+### 旧 settings.json からの移行
+
+`~/.unified-device-simulator/settings.json`（または `--settings <path>` で指定したファイル）は、
+初回起動時に **一度だけ** データベースへ取り込まれます。取り込み後、元ファイルは削除されず
+`settings.json.migrated` へリネームされて残ります。JSON が破損していても既定値で起動を継続します (#70)。
 
 ## ライブラリとして使う
 

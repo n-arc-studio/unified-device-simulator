@@ -48,6 +48,7 @@ export const ja = {
   'cli.toast.done': '終了コード {code}（{ms} ms）',
   'cli.bridgeOff': 'CLI ブリッジが無効です。サーバーを --no-cli-bridge なしで起動してください。',
   'settings.toast.saveFailed': '設定の保存に失敗しました: {msg}',
+  'settings.toast.conflict': '他のブラウザが先に設定を保存しました。ページを開き直してから再度お試しください',
   'settings.toast.resetFailed': '設定のリセットに失敗しました: {msg}',
 
   // ---- ナビゲーション / アクセシビリティ ----
@@ -484,6 +485,7 @@ export const en: Record<TKey, string> = {
   'cli.toast.done': 'Exit code {code} ({ms} ms)',
   'cli.bridgeOff': 'CLI bridge is disabled. Start the server without --no-cli-bridge.',
   'settings.toast.saveFailed': 'Failed to save settings: {msg}',
+  'settings.toast.conflict': 'Another browser saved the settings first. Reload the page and try again',
   'settings.toast.resetFailed': 'Failed to reset settings: {msg}',
 
   // ---- ナビゲーション / アクセシビリティ ----

@@ -5,7 +5,7 @@
 #              opc.tcp://localhost:4840/...  (OPC UA 公開 / OPC 30000 アドレス空間)
 #
 #   docker compose down          # 停止
-#   docker compose down -v       # 停止 + 永続ボリューム（設定・証明書）も削除
+#   docker compose down -v       # 停止 + 永続ボリューム（データベース・証明書）も削除
 #
 # OPC UA はシミュレータではなく「起動中のシミュレータ全体を公開するレイヤ」のため、
 # Web ホストと同じコンテナ内で動き、GUI や REST API で起動した値がそのまま公開される (#47)。
@@ -33,13 +33,16 @@ services:
       - "--opcua-pki-root"
       - "/data/opcua-pki"
     volumes:
-      # UI 設定（$HOME/.unified-device-simulator/settings.json。HOME は /data）と OPC UA 証明書。
-      # スナップショットは --path-root（既定はカレントディレクトリ /app）配下に書かれるため、
+      # SQLite データベース 1 ファイルに設定・シミュレータ構成・ユーザー情報が集約されている (#70)。
+      # HOME が /data なので実体は /data/.unified-device-simulator/device-simulator.db。
+      # WAL モードのため本体に加えて device-simulator.db-wal / -shm も同じボリュームに書かれる。
+      # OPC UA 証明書は /data/opcua-pki、スナップショットは --path-root（既定 /app）配下。
       # ボリュームへ残したい場合は --path-root /data を指定する。
       - web-data:/data
     restart: unless-stopped
     healthcheck:
-      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:5080/api/stats"]
+      # /api/health は DB 疎通とマイグレーション適用状態を返す (#70)。
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:5080/api/health"]
       interval: 15s
       timeout: 5s
       start_period: 20s

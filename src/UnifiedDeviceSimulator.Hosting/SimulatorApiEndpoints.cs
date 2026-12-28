@@ -24,14 +24,16 @@ public static class SimulatorApiEndpoints
     /// null の場合は制限しないため、HTTP サーバーでは必ず指定すること。
     /// </param>
     /// <param name="opcua">OPC UA 公開サービス。指定すると <c>/api/opcua</c> を追加 (#47)</param>
+    /// <param name="profiles">シミュレータ構成ストア。指定すると <c>/api/profiles</c> を追加 (#70)</param>
     /// <returns>入力されたビルダー（ Fluent ）</returns>
     public static IEndpointRouteBuilder MapSimulatorApi(
         this IEndpointRouteBuilder app,
         SimulatorManager manager,
         InMemoryLogSink? logSink = null,
-        AppSettingsStore? settings = null,
+        IAppSettingsStore? settings = null,
         string? pathRoot = null,
-        OpcUaPublishingService? opcua = null)
+        OpcUaPublishingService? opcua = null,
+        IProfileStore? profiles = null)
     {
         ArgumentNullException.ThrowIfNull(app);
         ArgumentNullException.ThrowIfNull(manager);
@@ -176,6 +178,11 @@ public static class SimulatorApiEndpoints
         if (settings is not null)
         {
             MapSettings(group, settings, opcua);
+        }
+
+        if (profiles is not null)
+        {
+            MapProfiles(group, profiles);
         }
 
         if (opcua is not null)
@@ -364,8 +371,9 @@ public static class SimulatorApiEndpoints
     /// <summary>
     /// 設定エンドポイント (#33)。
     /// <paramref name="opcua"/> を指定すると、設定保存と同時に OPC UA 公開へ反映する (#47)。
+    /// 保存は同時実行トークン付きで、他クライアントが先に更新していた場合は 409 を返す (#70)。
     /// </summary>
-    private static void MapSettings(RouteGroupBuilder group, AppSettingsStore store, OpcUaPublishingService? opcua)
+    private static void MapSettings(RouteGroupBuilder group, IAppSettingsStore store, OpcUaPublishingService? opcua)
     {
         // GET /api/settings — 現在の設定
         group.MapGet("/settings", () => Results.Ok(store.Get())).WithTags("Settings").WithSummary("現在の設定");
@@ -387,19 +395,75 @@ public static class SimulatorApiEndpoints
             {
                 return Results.BadRequest(new { error = ex.Message });
             }
+            catch (ConcurrentUpdateException ex)
+            {
+                return Results.Conflict(new { error = ex.Message });
+            }
         }).WithTags("Settings").WithSummary("設定を置換");
 
         // POST /api/settings/reset — 既定値へ戻す
         group.MapPost("/settings/reset", async (CancellationToken cancellationToken) =>
         {
-            var saved = store.Reset();
-            if (opcua is not null)
+            try
             {
-                await opcua.UpdateAsync(saved.OpcUa, cancellationToken).ConfigureAwait(false);
-            }
+                var saved = store.Reset();
+                if (opcua is not null)
+                {
+                    await opcua.UpdateAsync(saved.OpcUa, cancellationToken).ConfigureAwait(false);
+                }
 
-            return Results.Ok(saved);
+                return Results.Ok(saved);
+            }
+            catch (ConcurrentUpdateException ex)
+            {
+                return Results.Conflict(new { error = ex.Message });
+            }
         }).WithTags("Settings").WithSummary("既定値へ戻す");
+    }
+
+    /// <summary>
+    /// シミュレータ構成エンドポイント (#70)。
+    /// 構成はブラウザの localStorage ではなくサーバー側の 1 データベースに保存する。
+    /// </summary>
+    private static void MapProfiles(RouteGroupBuilder group, IProfileStore store)
+    {
+        // GET /api/profiles — 保存済みの構成一覧（表示順）
+        group.MapGet("/profiles", () => Results.Ok(store.Get())).WithTags("Profiles").WithSummary("保存済みのシミュレータ構成");
+
+        // PUT /api/profiles — 一覧ごと置換
+        group.MapPut("/profiles", (IReadOnlyList<SimulatorProfile> body) =>
+        {
+            try
+            {
+                return Results.Ok(store.Set(body));
+            }
+            catch (ArgumentOutOfRangeException ex)
+            {
+                // ArgumentOutOfRangeException は ArgumentException の派生。ポート範囲外の指摘をそのまま返す。
+                return Results.BadRequest(new { error = ex.Message });
+            }
+            catch (ArgumentException ex)
+            {
+                return Results.BadRequest(new { error = ex.Message });
+            }
+            catch (ConcurrentUpdateException ex)
+            {
+                return Results.Conflict(new { error = ex.Message });
+            }
+        }).WithTags("Profiles").WithSummary("シミュレータ構成を一覧ごと置換");
+
+        // POST /api/profiles/reset — 構成一覧を空にする
+        group.MapPost("/profiles/reset", () =>
+        {
+            try
+            {
+                return Results.Ok(store.Reset());
+            }
+            catch (ConcurrentUpdateException ex)
+            {
+                return Results.Conflict(new { error = ex.Message });
+            }
+        }).WithTags("Profiles").WithSummary("シミュレータ構成を空にする");
     }
 
     /// <summary>OPC UA 公開エンドポイント (#47)。</summary>

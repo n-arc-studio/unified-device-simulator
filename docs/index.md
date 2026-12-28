@@ -39,7 +39,14 @@ GUI・CLI・HTTP の共通基盤です。
 - [`SimulatorManager`](xref:UnifiedDeviceSimulator.Hosting.SimulatorManager) - 複数シミュレータの起動 / 停止 / 状態管理
 - [`SimulatorApiEndpoints`](xref:UnifiedDeviceSimulator.Hosting.SimulatorApiEndpoints) - REST API（`/api/*`）のマッピング
 - [`InMemoryLogSink`](xref:UnifiedDeviceSimulator.Hosting.InMemoryLogSink) - ログのリングバッファ（`/api/logs` のバックエンド）
-- [`AppSettingsStore`](xref:UnifiedDeviceSimulator.Hosting.AppSettingsStore) - UI 設定の永続化
+- [`IAppSettingsStore`](xref:UnifiedDeviceSimulator.Hosting.IAppSettingsStore) / [`IProfileStore`](xref:UnifiedDeviceSimulator.Hosting.IProfileStore) - 設定とシミュレータ構成の永続化抽象（実装は Data 側）
+
+### Data (`UnifiedDeviceSimulator.Data`)
+設定・シミュレータ構成・ユーザー情報を **SQLite + EF Core の 1 データベース**に集約します (#70)。
+
+- [`SimulatorDbContext`](xref:UnifiedDeviceSimulator.Data.SimulatorDbContext) - `IdentityDbContext` を基底とする 1 コンテキスト
+- [`SimulatorDatabase`](xref:UnifiedDeviceSimulator.Data.SimulatorDatabase) - 既定パスと接続文字列、必須 PRAGMA（WAL / foreign_keys / busy_timeout）
+- [`SettingsJsonImporter`](xref:UnifiedDeviceSimulator.Data.SettingsJsonImporter) - 旧 `settings.json` を一度だけ取り込む
 
 ### Web ホスト (`UnifiedDeviceSimulator.Web`)
 React SPA・REST API・SignalR を **1 つのポート** で配信するホストです。
@@ -56,7 +63,9 @@ dotnet run --project src/UnifiedDeviceSimulator.Web
 | `--port <n>` | 待ち受けポート（既定 `5080`） |
 | `--bind <addr>` | バインドアドレス（既定 `localhost`。LAN 公開時はファイアウォールに注意） |
 | `--config <path>` | 起動時に読み込むシミュレータ設定 JSON |
-| `--settings <path>` | UI 設定の保存先（既定 `~/.unified-device-simulator/settings.json`） |
+| `--db <path>` | SQLite データベースの保存先（既定 `~/.unified-device-simulator/device-simulator.db`） |
+| `--migrate-only` | マイグレーションを適用して終了（Docker 初期化用） |
+| `--settings <path>` | **[廃止]** 旧 `settings.json`。初回起動時の移行元としてのみ使用 (#70) |
 | `--log-level <lvl>` | `Trace` / `Debug` / `Information` / `Warning` / `Error` |
 | `--no-cli-bridge` | `POST /api/cli` を無効化 |
 | `--no-openapi` | OpenAPI 文書（`GET /openapi/v1.json`）の公開を停止 |

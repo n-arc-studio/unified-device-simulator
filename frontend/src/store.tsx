@@ -471,10 +471,14 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   const clearExecutions = useCallback(() => setExecutions([]), [])
 
   const saveSettings = useCallback(async (next: UiSettingsDto) => {
-    setSettings(await apiRef.current.saveSettings(next))
+    const saved = await apiRef.current.saveSettings(next)
+    setSettings(saved)
     // 設定保存は OPC UA 公開へも反映されるため、状態を再取得する (#47)。
     await refreshOpcUa()
     setError(null)
+    // 新しい revision を呼び出し側へ返す。フォームがこれを引き継がないと
+    // 2 回目の保存で自分自身と衝突してしまう (#70)。
+    return saved
   }, [refreshOpcUa])
 
   const resetSettings = useCallback(async () => {

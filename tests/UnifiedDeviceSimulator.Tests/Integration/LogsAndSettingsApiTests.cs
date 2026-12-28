@@ -5,33 +5,19 @@ using FluentAssertions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using UnifiedDeviceSimulator.Hosting;
+using UnifiedDeviceSimulator.Tests.Persistence;
 using Xunit;
 
 namespace UnifiedDeviceSimulator.Tests.Integration;
 
 /// <summary>
 /// ログ一覧 API（<c>/api/logs*</c>）と設定 API（<c>/api/settings*</c>）の統合テスト (#33)。
-/// 設定ストアは毎回テンポラリファイルへ退避し、テスト後に削除する。
+/// 設定は SQLite + EF Core へ集約したため (#70)、毎回テンポラリのデータベースファイルを使い、テスト後に削除する。
 /// </summary>
 public class LogsAndSettingsApiTests
 {
     private static async Task<JsonElement> ReadJsonAsync(HttpResponseMessage response) =>
         JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement.Clone();
-
-    private static string CreateTempSettingsPath() =>
-        Path.Combine(Path.GetTempPath(), $"device-settings-{Guid.NewGuid():N}", "settings.json");
-
-    private static void DeleteTempDirectoryOf(string filePath)
-    {
-        try
-        {
-            Directory.Delete(Path.GetDirectoryName(filePath)!, recursive: true);
-        }
-        catch (IOException)
-        {
-            // テスト終了後の残骸は無視する。
-        }
-    }
 
     #region /api/logs
 
@@ -177,77 +163,62 @@ public class LogsAndSettingsApiTests
     [Fact]
     public async Task Settings_Get_ReturnsDocumentedDefaults()
     {
-        var path = CreateTempSettingsPath();
-        try
-        {
-            await using var manager = new SimulatorManager(NullLoggerFactory.Instance);
-            var store = new AppSettingsStore(path);
-            await using var host = await RestApiTestHost.CreateAsync(manager, settings: store);
+        await using var db = SqliteTestDatabase.Create();
+        await using var manager = new SimulatorManager(NullLoggerFactory.Instance);
+        await using var host = await RestApiTestHost.CreateAsync(manager, settings: db.Settings);
 
-            var settings = await host.Client.GetFromJsonAsync<UiSettings>("/api/settings");
+        var settings = await host.Client.GetFromJsonAsync<UiSettings>("/api/settings");
 
-            settings.Should().NotBeNull();
-            settings!.AutoRefresh.Should().BeTrue();
-            settings.RefreshIntervalMs.Should().Be(2000);
-            settings.LogBufferLimit.Should().Be(5000);
-            settings.RestoreOnStartup.Should().BeTrue();
-            settings.RestApiBaseUrl.Should().Be("/api");
-            settings.HubUrl.Should().Be("/hubs/live");
-            settings.LogLevel.Should().Be("Information");
-            settings.EnabledProtocols.Should().Equal("mitsubishi", "omron");
-        }
-        finally
-        {
-            DeleteTempDirectoryOf(path);
-        }
+        settings.Should().NotBeNull();
+        settings!.AutoRefresh.Should().BeTrue();
+        settings.RefreshIntervalMs.Should().Be(2000);
+        settings.LogBufferLimit.Should().Be(5000);
+        settings.RestoreOnStartup.Should().BeTrue();
+        settings.RestApiBaseUrl.Should().Be("/api");
+        settings.HubUrl.Should().Be("/hubs/live");
+        settings.LogLevel.Should().Be("Information");
+        settings.EnabledProtocols.Should().Equal("mitsubishi", "omron");
     }
 
     [Fact]
-    public async Task Settings_Put_RoundTripsAndPersistsToDisk()
+    public async Task Settings_Put_RoundTripsAndPersistsToDatabase()
     {
-        var path = CreateTempSettingsPath();
-        try
+        await using var db = SqliteTestDatabase.Create();
+        await using var manager = new SimulatorManager(NullLoggerFactory.Instance);
+        await using var host = await RestApiTestHost.CreateAsync(manager, settings: db.Settings);
+
+        var updated = new UiSettings
         {
-            await using var manager = new SimulatorManager(NullLoggerFactory.Instance);
-            var store = new AppSettingsStore(path);
-            await using var host = await RestApiTestHost.CreateAsync(manager, settings: store);
+            AutoRefresh = false,
+            RefreshIntervalMs = 750,
+            LogBufferLimit = 1200,
+            RestoreOnStartup = false,
+            RestApiBaseUrl = "http://localhost:5080/api",
+            HubUrl = "/hubs/custom",
+            LogLevel = "Debug",
+            EnabledProtocols = new List<string> { "keyence" },
+        };
 
-            var updated = new UiSettings
-            {
-                AutoRefresh = false,
-                RefreshIntervalMs = 750,
-                LogBufferLimit = 1200,
-                RestoreOnStartup = false,
-                RestApiBaseUrl = "http://localhost:5080/api",
-                HubUrl = "/hubs/custom",
-                LogLevel = "Debug",
-                EnabledProtocols = new List<string> { "keyence" },
-            };
+        var put = await host.Client.PutAsJsonAsync("/api/settings", updated);
+        put.StatusCode.Should().Be(HttpStatusCode.OK);
+        var returned = await put.Content.ReadFromJsonAsync<UiSettings>();
+        returned!.RefreshIntervalMs.Should().Be(750);
 
-            var put = await host.Client.PutAsJsonAsync("/api/settings", updated);
-            put.StatusCode.Should().Be(HttpStatusCode.OK);
-            var returned = await put.Content.ReadFromJsonAsync<UiSettings>();
-            returned!.RefreshIntervalMs.Should().Be(750);
+        var fetched = await host.Client.GetFromJsonAsync<UiSettings>("/api/settings");
+        fetched!.AutoRefresh.Should().BeFalse();
+        fetched.RefreshIntervalMs.Should().Be(750);
+        fetched.LogBufferLimit.Should().Be(1200);
+        fetched.RestoreOnStartup.Should().BeFalse();
+        fetched.RestApiBaseUrl.Should().Be("http://localhost:5080/api");
+        fetched.HubUrl.Should().Be("/hubs/custom");
+        fetched.LogLevel.Should().Be("Debug");
+        fetched.EnabledProtocols.Should().Equal("keyence");
 
-            var fetched = await host.Client.GetFromJsonAsync<UiSettings>("/api/settings");
-            fetched!.AutoRefresh.Should().BeFalse();
-            fetched.RefreshIntervalMs.Should().Be(750);
-            fetched.LogBufferLimit.Should().Be(1200);
-            fetched.RestoreOnStartup.Should().BeFalse();
-            fetched.RestApiBaseUrl.Should().Be("http://localhost:5080/api");
-            fetched.HubUrl.Should().Be("/hubs/custom");
-            fetched.LogLevel.Should().Be("Debug");
-            fetched.EnabledProtocols.Should().Equal("keyence");
-
-            // 同一パスから新しいストアを作っても復元される（＝ファイルへ永続化されている）。
-            var reloaded = new AppSettingsStore(path).Get();
-            reloaded.RefreshIntervalMs.Should().Be(750);
-            reloaded.EnabledProtocols.Should().Equal("keyence");
-        }
-        finally
-        {
-            DeleteTempDirectoryOf(path);
-        }
+        // 同じ DB ファイルから新しいストアを作っても復元される（＝ディスクへ永続化されている）。
+        await using var reopened = db.Reopen();
+        var reloaded = reopened.Settings.Get();
+        reloaded.RefreshIntervalMs.Should().Be(750);
+        reloaded.EnabledProtocols.Should().Equal("keyence");
     }
 
     [Theory]
@@ -255,59 +226,96 @@ public class LogsAndSettingsApiTests
     [InlineData(1000, 0, "ログバッファ上限")]
     public async Task Settings_Put_OutOfRangeValues_ReturnBadRequest(int refreshIntervalMs, int logBufferLimit, string expectedKeyword)
     {
-        var path = CreateTempSettingsPath();
-        try
+        await using var db = SqliteTestDatabase.Create();
+        await using var manager = new SimulatorManager(NullLoggerFactory.Instance);
+        await using var host = await RestApiTestHost.CreateAsync(manager, settings: db.Settings);
+
+        var response = await host.Client.PutAsJsonAsync(
+            "/api/settings",
+            new UiSettings { RefreshIntervalMs = refreshIntervalMs, LogBufferLimit = logBufferLimit });
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        var body = await ReadJsonAsync(response);
+        body.GetProperty("error").GetString().Should().Contain(expectedKeyword);
+
+        // 不正値が拒否され、既存設定は変わらないこと。
+        var current = await host.Client.GetFromJsonAsync<UiSettings>("/api/settings");
+        current!.RefreshIntervalMs.Should().Be(2000);
+    }
+
+    [Fact]
+    public async Task Settings_Put_StaleRevision_ReturnsConflict()
+    {
+        await using var db = SqliteTestDatabase.Create();
+        await using var manager = new SimulatorManager(NullLoggerFactory.Instance);
+        await using var host = await RestApiTestHost.CreateAsync(manager, settings: db.Settings);
+
+        // 2 台のブラウザを再現する: どちらも同じ revision を読み、先に保存した側だけ成功する。
+        // 初回は行が未作成のため revision は付かない。1 回目の保存でトークンが生まれる。
+        await host.Client.PutAsJsonAsync("/api/settings", new UiSettings { RefreshIntervalMs = 500 });
+        var first = await host.Client.GetFromJsonAsync<UiSettings>("/api/settings");
+        var second = await host.Client.GetFromJsonAsync<UiSettings>("/api/settings");
+        first!.Revision.Should().NotBeNullOrWhiteSpace();
+        first.Revision.Should().Be(second!.Revision);
+
+        var winner = await host.Client.PutAsJsonAsync("/api/settings", new UiSettings
         {
-            await using var manager = new SimulatorManager(NullLoggerFactory.Instance);
-            var store = new AppSettingsStore(path);
-            await using var host = await RestApiTestHost.CreateAsync(manager, settings: store);
+            Revision = first.Revision,
+            RefreshIntervalMs = 900,
+        });
+        winner.StatusCode.Should().Be(HttpStatusCode.OK);
 
-            var response = await host.Client.PutAsJsonAsync(
-                "/api/settings",
-                new UiSettings { RefreshIntervalMs = refreshIntervalMs, LogBufferLimit = logBufferLimit });
-
-            response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
-            var body = await ReadJsonAsync(response);
-            body.GetProperty("error").GetString().Should().Contain(expectedKeyword);
-
-            // 不正値が拒否され、既存設定は変わらないこと。
-            var current = await host.Client.GetFromJsonAsync<UiSettings>("/api/settings");
-            current!.RefreshIntervalMs.Should().Be(2000);
-        }
-        finally
+        var loser = await host.Client.PutAsJsonAsync("/api/settings", new UiSettings
         {
-            DeleteTempDirectoryOf(path);
-        }
+            Revision = second.Revision,
+            RefreshIntervalMs = 1500,
+        });
+        loser.StatusCode.Should().Be(HttpStatusCode.Conflict);
+
+        var body = await ReadJsonAsync(loser);
+        body.GetProperty("error").GetString().Should().NotBeNullOrWhiteSpace();
+
+        // 失われた更新にはならず、勝者の値が残る。
+        var current = await host.Client.GetFromJsonAsync<UiSettings>("/api/settings");
+        current!.RefreshIntervalMs.Should().Be(900);
+    }
+
+    [Fact]
+    public async Task Settings_Put_WithoutRevision_Overwrites()
+    {
+        await using var db = SqliteTestDatabase.Create();
+        await using var manager = new SimulatorManager(NullLoggerFactory.Instance);
+        await using var host = await RestApiTestHost.CreateAsync(manager, settings: db.Settings);
+
+        // revision を送らないクライアント（旧 GUI や curl）は従来どおり上書きできる。
+        await host.Client.PutAsJsonAsync("/api/settings", new UiSettings { RefreshIntervalMs = 1111 });
+        var response = await host.Client.PutAsJsonAsync("/api/settings", new UiSettings { RefreshIntervalMs = 2222 });
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        var current = await host.Client.GetFromJsonAsync<UiSettings>("/api/settings");
+        current!.RefreshIntervalMs.Should().Be(2222);
     }
 
     [Fact]
     public async Task Settings_Reset_RestoresDefaults()
     {
-        var path = CreateTempSettingsPath();
-        try
-        {
-            await using var manager = new SimulatorManager(NullLoggerFactory.Instance);
-            var store = new AppSettingsStore(path);
-            await using var host = await RestApiTestHost.CreateAsync(manager, settings: store);
+        await using var db = SqliteTestDatabase.Create();
+        await using var manager = new SimulatorManager(NullLoggerFactory.Instance);
+        await using var host = await RestApiTestHost.CreateAsync(manager, settings: db.Settings);
 
-            await host.Client.PutAsJsonAsync("/api/settings", new UiSettings { AutoRefresh = false, RefreshIntervalMs = 300 });
+        await host.Client.PutAsJsonAsync("/api/settings", new UiSettings { AutoRefresh = false, RefreshIntervalMs = 300 });
 
-            var response = await host.Client.PostAsync("/api/settings/reset", content: null);
-            response.StatusCode.Should().Be(HttpStatusCode.OK);
+        var response = await host.Client.PostAsync("/api/settings/reset", content: null);
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
 
-            var reset = await response.Content.ReadFromJsonAsync<UiSettings>();
-            reset!.AutoRefresh.Should().BeTrue();
-            reset.RefreshIntervalMs.Should().Be(2000);
-            reset.LogBufferLimit.Should().Be(5000);
-            reset.EnabledProtocols.Should().Equal("mitsubishi", "omron");
+        var reset = await response.Content.ReadFromJsonAsync<UiSettings>();
+        reset!.AutoRefresh.Should().BeTrue();
+        reset.RefreshIntervalMs.Should().Be(2000);
+        reset.LogBufferLimit.Should().Be(5000);
+        reset.EnabledProtocols.Should().Equal("mitsubishi", "omron");
 
-            var fetched = await host.Client.GetFromJsonAsync<UiSettings>("/api/settings");
-            fetched!.RefreshIntervalMs.Should().Be(2000);
-        }
-        finally
-        {
-            DeleteTempDirectoryOf(path);
-        }
+        var fetched = await host.Client.GetFromJsonAsync<UiSettings>("/api/settings");
+        fetched!.RefreshIntervalMs.Should().Be(2000);
     }
 
     [Fact]
