@@ -189,8 +189,13 @@ SPA の「監査」タブから確認できます。閲覧は `uds.view`、消�
 ### OPC UA
 
 OPC UA は **公開レイヤ**（起動中のシミュレータをアドレス空間へ写すゲートウェイ）です。
-現在のユーザー認証は **匿名トークンのみ**で、セキュリティポリシーは `None` / `Basic256Sha256` を提供します。
+REST API とは別体系で、**匿名トークン**と `MessageSecurityMode.None`（無認証・平文）を既定で提供します。
+公開ノードは `CurrentReadOrWrite` なので、接続できればデバイス値の**書き込みも可能**です。
+
+`--bind localhost`（既定）でも OPC UA は全インターフェースで待ち受けるため、
 LAN 内の信頼できるネットワークでの利用を前提とし、外部へは公開しないでください。
+この挙動を含む匿名アクセス全体の棚卸しと是正方針は
+[匿名アクセスの棚卸し](security-anonymous-access-audit.md) を参照してください (#73)。
 
 ## Docker
 
@@ -284,4 +289,5 @@ await simulator.StopAsync();
 ## 関連リンク
 
 - [プロジェクト概要](../index.md)
+- [匿名アクセスの棚卸し: CLI ブリッジ / `--bind` / OPC UA / SignalR](security-anonymous-access-audit.md) (#73)
 - [GitHubリポジトリ](https://github.com/n-arc-studio/unified-device-simulator)
