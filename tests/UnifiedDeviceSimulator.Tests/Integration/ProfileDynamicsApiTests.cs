@@ -1,4 +1,4 @@
-using System.Net;
+﻿using System.Net;
 using System.Net.Http.Json;
 using FluentAssertions;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -23,29 +23,29 @@ public class ProfileDynamicsApiTests
         string? series = null,
         int? tcp = 0,
         int? udp = null) => new()
-    {
-        Id = id,
-        Protocol = protocol,
-        Series = series,
-        Tcp = tcp,
-        Udp = udp,
-    };
+        {
+            Id = id,
+            Protocol = protocol,
+            Series = series,
+            Tcp = tcp,
+            Udp = udp,
+        };
 
     private static DynamicValueRule Rule(
         string id,
         string mode = DynamicValueModes.Increment,
         int address = 100,
         int step = 1) => new()
-    {
-        Id = id,
-        Type = "D",
-        Address = address,
-        Mode = mode,
-        IntervalMs = 1_000,
-        Step = step,
-        Min = 0,
-        Max = 999,
-    };
+        {
+            Id = id,
+            Type = "D",
+            Address = address,
+            Mode = mode,
+            IntervalMs = 1_000,
+            Step = step,
+            Min = 0,
+            Max = 999,
+        };
 
     // --- /api/profiles/{id}/dynamics -------------------------------------
 

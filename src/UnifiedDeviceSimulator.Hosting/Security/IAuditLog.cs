@@ -1,4 +1,4 @@
-namespace UnifiedDeviceSimulator.Hosting.Security;
+﻿namespace UnifiedDeviceSimulator.Hosting.Security;
 
 /// <summary>
 /// 監査ログ 1 件 (#72)。「誰がいつ何をしたか」を REST / SignalR どちらの経路でも同じ形で残す。

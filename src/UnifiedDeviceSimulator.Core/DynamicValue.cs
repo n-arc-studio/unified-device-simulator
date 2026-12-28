@@ -1,4 +1,4 @@
-namespace UnifiedDeviceSimulator.Core;
+﻿namespace UnifiedDeviceSimulator.Core;
 
 using System.Text.Json.Serialization;
 

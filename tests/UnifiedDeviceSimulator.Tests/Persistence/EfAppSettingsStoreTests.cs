@@ -1,4 +1,4 @@
-using FluentAssertions;
+﻿using FluentAssertions;
 using UnifiedDeviceSimulator.Data;
 using UnifiedDeviceSimulator.Hosting;
 using Xunit;

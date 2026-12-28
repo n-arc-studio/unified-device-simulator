@@ -1,4 +1,4 @@
-namespace UnifiedDeviceSimulator.Data;
+﻿namespace UnifiedDeviceSimulator.Data;
 
 /// <summary>
 /// ダッシュボードで編集する「値の自動変化」ルール 1 件 (#76)。

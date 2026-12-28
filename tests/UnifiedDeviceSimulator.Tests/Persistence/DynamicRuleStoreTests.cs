@@ -1,4 +1,4 @@
-using FluentAssertions;
+﻿using FluentAssertions;
 using UnifiedDeviceSimulator.Core;
 using UnifiedDeviceSimulator.Hosting;
 using Xunit;
@@ -25,17 +25,17 @@ public class DynamicRuleStoreTests
         string type = "D",
         int address = 100,
         string mode = DynamicValueModes.Increment) => new()
-    {
-        Id = id,
-        Type = type,
-        Address = address,
-        Mode = mode,
-        IntervalMs = 250,
-        Step = 3,
-        Min = 10,
-        Max = 90,
-        Wrap = false,
-    };
+        {
+            Id = id,
+            Type = type,
+            Address = address,
+            Mode = mode,
+            IntervalMs = 250,
+            Step = 3,
+            Min = 10,
+            Max = 90,
+            Wrap = false,
+        };
 
     [Fact]
     public void GetDynamics_WhenProfileMissing_ReturnsNull()

@@ -1,4 +1,4 @@
-namespace UnifiedDeviceSimulator.Simulators;
+﻿namespace UnifiedDeviceSimulator.Simulators;
 
 using System.Collections.Concurrent;
 using Microsoft.Extensions.Logging;
@@ -225,7 +225,8 @@ public sealed class DynamicValueEngine : IDisposable
         try
         {
             // 数スケジュール分だけ待つ。応答性を優先し、待機を超えたら放置する。
-            loop.Wait(TimeSpan.FromMilliseconds(SchedulerResolutionMs * 4));        }
+            loop.Wait(TimeSpan.FromMilliseconds(SchedulerResolutionMs * 4));
+        }
         catch (Exception ex)
         {
             _logger.LogDebug(ex, "ダイナミクスエンジンの停止中にエラー");

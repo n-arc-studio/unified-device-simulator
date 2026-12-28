@@ -1,4 +1,4 @@
-namespace UnifiedDeviceSimulator.Core;
+﻿namespace UnifiedDeviceSimulator.Core;
 
 /// <summary>
 /// リトルエンディアン（下位バイト先頭）のバイト列と、<see cref="ByteOrder"/> で指定した
