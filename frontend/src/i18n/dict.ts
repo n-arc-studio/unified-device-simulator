@@ -50,9 +50,6 @@ export const ja = {
   'cli.stderr': '標準エラー',
   'cli.noOutput': '（出力なし）',
   'cli.bridgeOff': 'CLI ブリッジが無効です。サーバーを --no-cli-bridge なしで起動してください。',
-  'settings.availability': '利用可否',
-  'settings.available': '実装済み',
-  'settings.planned': '計画中',
   'settings.toast.saveFailed': '設定の保存に失敗しました: {msg}',
   'settings.toast.resetFailed': '設定のリセットに失敗しました: {msg}',
 
@@ -377,14 +374,6 @@ export const ja = {
   'cli.out.devices': 'サポートデバイス一覧 ({protocol}, {series}):',
 
   // ---- 設定 ----
-  'settings.modules': 'プロトコルモジュール',
-  'settings.modulesDesc':
-    'このサーバーが対応しているプロトコルと、既定ポートの一覧です。シミュレータの起動はダッシュボードの「＋ 新規」から行います。',
-  'settings.col.module': 'モジュール',
-  'settings.col.vendor': 'ベンダー',
-  'settings.col.series': 'シリーズ',
-  'settings.col.transport': 'トランスポート',
-  'settings.col.port': '既定ポート',
   'settings.opcua': 'OPC UA 公開',
   'settings.opcuaDesc':
     'OPC UA はシミュレータではなく、起動中のシミュレータ全体を公開するレイヤです。有効にすると、一覧で起動しているデバイスがそのまま OPC UA クライアントから参照できます。',
@@ -468,9 +457,6 @@ export const en: Record<TKey, string> = {
   'cli.stderr': 'stderr',
   'cli.noOutput': '(no output)',
   'cli.bridgeOff': 'CLI bridge is disabled. Start the server without --no-cli-bridge.',
-  'settings.availability': 'Availability',
-  'settings.available': 'Implemented',
-  'settings.planned': 'Planned',
   'settings.toast.saveFailed': 'Failed to save settings: {msg}',
   'settings.toast.resetFailed': 'Failed to reset settings: {msg}',
 
@@ -795,14 +781,6 @@ export const en: Record<TKey, string> = {
   'cli.out.devices': 'Supported devices ({protocol}, {series}):',
 
   // ---- 設定 ----
-  'settings.modules': 'Protocol Modules',
-  'settings.modulesDesc':
-    'The protocols this server supports and their default ports. Start simulators from "＋ New" on the dashboard.',
-  'settings.col.module': 'Module',
-  'settings.col.vendor': 'Vendor',
-  'settings.col.series': 'Series',
-  'settings.col.transport': 'Transport',
-  'settings.col.port': 'Default Port',
   'settings.opcua': 'OPC UA Publishing',
   'settings.opcuaDesc':
     'OPC UA is not a simulator; it is a layer that publishes every running simulator. When enabled, the devices you start in the list become visible to OPC UA clients.',

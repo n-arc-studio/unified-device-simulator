@@ -130,7 +130,7 @@ function OpcUaCard({ form, patch }: { form: UiSettingsDto; patch: (p: Partial<Ui
  * （実効性のない項目を編集させないため）。
  */
 function SettingsForm({ settings }: { settings: UiSettingsDto }) {
-  const { protocols, saveSettings, resetSettings } = useAppState()
+  const { saveSettings, resetSettings } = useAppState()
   const toast = useToast()
   const { t } = useI18n()
   const [form, setForm] = useState<UiSettingsDto>(settings)
@@ -165,45 +165,6 @@ function SettingsForm({ settings }: { settings: UiSettingsDto }) {
 
   return (
     <>
-      <Card title={t('settings.modules')}>
-        <p className="mb-3 text-xs text-slate-500">{t('settings.modulesDesc')}</p>
-        <table className="tbl">
-          <thead>
-            <tr>
-              <th>{t('settings.col.module')}</th>
-              <th>{t('settings.col.vendor')}</th>
-              <th>{t('settings.col.series')}</th>
-              <th>{t('settings.col.transport')}</th>
-              <th>{t('settings.col.port')}</th>
-              <th>{t('settings.availability')}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {protocols.map((p) => (
-              <tr key={p.id}>
-                <td className="font-medium text-slate-200">{p.displayName}</td>
-                <td className="text-slate-500">{p.vendor}</td>
-                <td className="text-xs">{p.series.slice(0, 3).join(', ') || '-'}</td>
-                <td className="font-mono text-xs">{p.transports.join(', ')}</td>
-                <td className="font-mono text-xs">{p.defaultPort}</td>
-                <td>
-                  <span className={`badge ${p.simulatorAvailable ? 'bg-ok/15 text-ok' : 'bg-ink-700 text-slate-500'}`}>
-                    {p.simulatorAvailable ? t('settings.available') : t('settings.planned')}
-                  </span>
-                </td>
-              </tr>
-            ))}
-            {protocols.length === 0 && (
-              <tr>
-                <td colSpan={6} className="py-10 text-center text-slate-500">
-                  {t('common.loading')}
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-      </Card>
-
       <OpcUaCard form={form} patch={patch} />
 
       <div className="flex justify-end gap-2">

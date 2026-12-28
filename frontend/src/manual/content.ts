@@ -523,17 +523,79 @@ export const manualSections: ManualSection[] = [
       {
         kind: 'p',
         text: L(
-          '設定画面で編集できるのは表示言語と OPC UA 公開だけです。それ以外はサーバーが返す参照情報として表示しています。',
-          'Only the display language and OPC UA publishing are editable in Settings. Everything else is reference information reported by the server.',
+          '設定画面で編集できるのは表示言語と OPC UA 公開だけです。対応プロトコルやシリーズは設定項目ではないため、このマニュアルにまとめました。',
+          'Only the display language and OPC UA publishing are editable in Settings. Supported protocols and series are not settings, so they are documented here instead.',
         ),
       },
       {
         kind: 'ul',
         items: [
           L('表示設定 — UI の表示言語を切り替えます。選択はブラウザに保存され、リロード後も維持されます。', 'Appearance — switch the UI language. The choice is stored in your browser and survives reloads.'),
-          L('Protocol Modules — このサーバーが対応するプロトコル、ベンダー、シリーズ、トランスポート、既定ポートの一覧です。参照専用で、起動はダッシュボードの「＋ 新規」から行います。', 'Protocol Modules — the protocols this server supports, with vendor, series, transports and default ports. It is read-only; start simulators with "＋ New" on the dashboard.'),
           L('OPC UA 公開 — 有効にすると、起動中のシミュレータ全体が OPC UA で公開されます。ポートと公開アドレス数を指定でき、現在の接続先エンドポイントと公開中のシミュレータを一覧で確認できます。', 'OPC UA publishing — when enabled, every running simulator is published over OPC UA. Set the port and the number of published addresses, and see the current endpoint and published simulators.'),
         ],
+      },
+      {
+        kind: 'h3',
+        text: L('対応プロトコルとシリーズ', 'Supported Protocols and Series'),
+      },
+      {
+        kind: 'p',
+        text: L(
+          'このサーバーが対応するプロトコルです。シミュレータの起動はダッシュボードの「＋ 新規」から、実機への読み書きはクライアントタブから行います。既定ポートは最初のシリーズの値で、シリーズごとにずれる場合は次の表に示します。',
+          'The protocols this server supports. Start a simulator with "＋ New" on the dashboard, and read or write a real device from the Client tab. The default port below is the first series; where it shifts per series, the following table lists each one.',
+        ),
+      },
+      {
+        kind: 'table',
+        head: [
+          L('プロトコル', 'Protocol'),
+          L('ベンダ', 'Vendor'),
+          L('トランスポート', 'Transport'),
+          L('既定ポート', 'Default port'),
+          L('シミュレータ', 'Simulator'),
+          L('クライアント', 'Client'),
+        ],
+        rows: [
+          ['MC Protocol', L('三菱電機', 'Mitsubishi Electric'), 'TCP / UDP', '5000', L('対応', 'Yes'), L('対応', 'Yes')],
+          ['FINS', L('オムロン', 'OMRON'), 'TCP / UDP', '9600', L('対応', 'Yes'), L('対応', 'Yes')],
+          ['SLMP', L('キーエンス', 'KEYENCE'), 'TCP / Serial', '5100', L('対応', 'Yes'), L('対応', 'Yes')],
+          ['Modbus TCP', L('共通', 'Open'), 'TCP', '502', L('対応', 'Yes'), L('対応', 'Yes')],
+        ],
+      },
+      {
+        kind: 'p',
+        text: L(
+          '選択できるシリーズは以下のとおりです。MC プロトコルはアクセス局と binary / ASCII の組み合わせでシリーズを分けており、既定ポートも連動して変わります。',
+          'The selectable series are listed below. The MC protocol splits series by access station and binary / ASCII framing, and the default port moves with each one.',
+        ),
+      },
+      {
+        kind: 'table',
+        head: [L('プロトコル', 'Protocol'), L('シリーズ', 'Series'), L('既定ポート', 'Default port')],
+        rows: [
+          [
+            'MC Protocol',
+            'QJ71E71_Binary_Station1 · QJ71E71_Binary_Station2 · QJ71E71_Binary_Station3',
+            '5000 / 5001 / 5002',
+          ],
+          [
+            'MC Protocol',
+            'QJ71E71_ASCII_Station1 · QJ71E71_ASCII_Station2 · QJ71E71_ASCII_Station3',
+            '5010 / 5011 / 5012',
+          ],
+          ['MC Protocol', 'FX5U_CPU_Binary · FX5U_CPU_ASCII', '5020 / 5021'],
+          ['MC Protocol', 'AJ71QE71_Station1 · AJ71QE71_Station2', '5030 / 5031'],
+          ['FINS', 'FINS', '9600'],
+          ['SLMP', 'SLMP', '5100'],
+          ['Modbus TCP', 'TCP-Slave', '502'],
+        ],
+      },
+      {
+        kind: 'note',
+        text: L(
+          'シリーズ一覧は `GET /api/catalog/protocols` と `GET /api/catalog/series?protocol=<id>` でも取得できます。クライアントタブの「対応デバイス種別」は、起動中のシミュレータのプロトコルに絞ったデバイス一覧です。',
+          'The same list is available from `GET /api/catalog/protocols` and `GET /api/catalog/series?protocol=<id>`. The "Supported device types" panel on the Client tab narrows that to the protocol of a running simulator.',
+        ),
       },
       {
         kind: 'note',
