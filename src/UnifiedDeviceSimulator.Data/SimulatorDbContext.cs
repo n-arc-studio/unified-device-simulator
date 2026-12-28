@@ -30,6 +30,9 @@ public class SimulatorDbContext : IdentityDbContext<ApplicationUser, IdentityRol
     /// <summary>旧設定ファイルの取り込み済みマーカー。</summary>
     public DbSet<ImportMarkerEntity> ImportMarkers => Set<ImportMarkerEntity>();
 
+    /// <summary>監査ログ (#72)。「誰がいつ何をしたか」。</summary>
+    public DbSet<AuditLogEntity> AuditLogs => Set<AuditLogEntity>();
+
     /// <inheritdoc />
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -68,6 +71,20 @@ public class SimulatorDbContext : IdentityDbContext<ApplicationUser, IdentityRol
             e.Property(x => x.Key).HasMaxLength(64);
             e.Property(x => x.SourcePath).HasMaxLength(1024).IsRequired();
             e.Property(x => x.ImportedAt).HasMaxLength(40).IsRequired();
+        });
+
+        builder.Entity<AuditLogEntity>(e =>
+        {
+            e.ToTable("AuditLogs");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Id).ValueGeneratedOnAdd();
+            e.Property(x => x.UserId).HasMaxLength(64);
+            e.Property(x => x.UserName).HasMaxLength(256);
+            e.Property(x => x.Action).HasMaxLength(256).IsRequired();
+            e.Property(x => x.Target).HasMaxLength(512);
+            e.Property(x => x.Detail).HasMaxLength(1024);
+            e.Property(x => x.RemoteIp).HasMaxLength(64);
+            // Id は rowid 別名なので、新しい順の読み出しは主キーインデックスで足りる。
         });
     }
 

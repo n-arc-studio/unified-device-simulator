@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using UnifiedDeviceSimulator.Hosting;
+using UnifiedDeviceSimulator.Hosting.Security;
 
 namespace UnifiedDeviceSimulator.Data;
 
@@ -24,6 +25,8 @@ public static class SimulatorDataServices
         services.AddDbContextFactory<SimulatorDbContext>(options => SimulatorDatabase.Configure(options, databasePath));
         services.AddSingleton<IAppSettingsStore, EfAppSettingsStore>();
         services.AddSingleton<IProfileStore, EfProfileStore>();
+        services.AddSingleton<IAuditLog>(_ => new EfAuditLog(
+            _.GetRequiredService<IDbContextFactory<SimulatorDbContext>>()));
         return services;
     }
 }

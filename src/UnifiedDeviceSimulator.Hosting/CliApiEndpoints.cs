@@ -1,6 +1,7 @@
 ﻿using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
+using UnifiedDeviceSimulator.Hosting.Security;
 
 namespace UnifiedDeviceSimulator.Hosting;
 
@@ -44,9 +45,12 @@ public static class CliApiEndpoints
     /// (コマンド, 引数, 標準出力, 標準エラー, キャンセルトークン) → 終了コード を実行する関数。
     /// 実装側が出力をこのライタへ書き出す。
     /// </param>
+    /// <param name="audit">監査ログ。指定すると CLI 実行を記録する (#72)</param>
+    /// <returns>入力されたビルダー（ Fluent ）</returns>
     public static IEndpointRouteBuilder MapCliApi(
         this IEndpointRouteBuilder app,
-        Func<string, IReadOnlyList<string>, TextWriter, TextWriter, CancellationToken, Task<int>> runner)
+        Func<string, IReadOnlyList<string>, TextWriter, TextWriter, CancellationToken, Task<int>> runner,
+        IAuditLog? audit = null)
     {
         ArgumentNullException.ThrowIfNull(app);
         ArgumentNullException.ThrowIfNull(runner);
@@ -54,11 +58,19 @@ public static class CliApiEndpoints
         // タグはエンドポイントごとに付与する (#64)。グループ共通のタグを付けると二重に列挙される。
         var group = app.MapGroup("/api");
 
+        // CLI ブリッジは任意コマンドの実行なので admin 専用 (#72)。
+        group.RequireAuthorization(SimulatorPolicies.Cli);
+
+        if (audit is not null)
+        {
+            group.AddEndpointFilter(new AuditEndpointFilter(audit));
+        }
+
         // GET /api/cli/commands — GUI のコマンドピッカー用
         group.MapGet("/cli/commands", () => Results.Ok(AllowedCommands)).WithTags("Cli").WithSummary("GUI のコマンドピッカー用");
 
         // POST /api/cli — コマンド実行（stdout / stderr / exitCode を返す）
-        group.MapPost("/cli", async (CliRunRequest request, CancellationToken cancellationToken) =>
+        group.MapPost("/cli", async (CliRunRequest request, HttpContext http, CancellationToken cancellationToken) =>
         {
             var command = request.Command.Trim().ToLowerInvariant();
 
@@ -71,6 +83,10 @@ public static class CliApiEndpoints
                     $"未対応のコマンドです: {request.Command}（許可: {string.Join(", ", AllowedCommands)}）",
                     0));
             }
+
+            // 監査ログには実行されたコマンドと引数を残す (#72)。
+            http.Items[AuditEndpointFilter.DetailItemKey] =
+                request.Args.Count == 0 ? command : $"{command} {string.Join(' ', request.Args)}";
 
             var stdout = new StringWriter();
             var stderr = new StringWriter();

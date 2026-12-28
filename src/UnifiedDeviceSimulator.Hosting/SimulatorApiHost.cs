@@ -1,6 +1,9 @@
-﻿using Microsoft.AspNetCore.Builder;
+﻿using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using UnifiedDeviceSimulator.Hosting.Security;
 
 namespace UnifiedDeviceSimulator.Hosting;
 
@@ -45,7 +48,17 @@ public sealed class SimulatorApiHost : IAsyncDisposable
         // port が 0 の場合、Kestrel が空きポートを選んで StartAsync 後に app.Urls へ報告する。
         builder.WebHost.UseUrls($"http://127.0.0.1:{port}");
 
+        // /api は閲覧ポリシーを要求する (#72)。組み込みホストにはログイン画面が無いため、
+        // ループバック接続だけを admin と認証する。待ち受けは 127.0.0.1 に固定している。
+        builder.Services
+            .AddAuthentication(LoopbackAdminAuthHandler.SchemeName)
+            .AddScheme<AuthenticationSchemeOptions, LoopbackAdminAuthHandler>(LoopbackAdminAuthHandler.SchemeName, _ => { });
+        builder.Services.AddSimulatorAuthorization();
+
         var app = builder.Build();
+
+        app.UseAuthentication();
+        app.UseAuthorization();
         app.MapSimulatorApi(manager, opcua: opcua);
 
         await app.StartAsync(cancellationToken);

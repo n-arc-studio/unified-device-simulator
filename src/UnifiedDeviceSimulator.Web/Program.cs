@@ -5,6 +5,7 @@ using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Logging;
 using UnifiedDeviceSimulator.Data;
 using UnifiedDeviceSimulator.Hosting;
+using UnifiedDeviceSimulator.Hosting.Security;
 using UnifiedDeviceSimulator.Web;
 using CliClient = UnifiedDeviceSimulator.Console.CliClient;
 
@@ -63,7 +64,9 @@ internal static class Program
         builder.Services.AddSingleton(logSink);
         // 永続化を SQLite 1 ファイルへ集約 (#70)。設定・シミュレータ構成・ユーザー情報が同じ DB に載る。
         builder.Services.AddSimulatorData(options.DatabasePath);
-        // 認証基盤 (#70)。認可の適用自体は #72 で、ここでは格納とサービス登録まで。
+        // 認証基盤 (#70 で格納、#72 で認可を適用)。
+        // Cookie 認証を使う (#72)。SPA は同一オリジンで配信されるため JWT より管理が軽く、
+        // SameSite=Lax により他サイトからの fetch にクッキーが添付されないので CSRF の主な防御になる。
         builder.Services
             .AddIdentityCore<ApplicationUser>(o =>
             {
@@ -73,7 +76,28 @@ internal static class Program
                     "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-";
             })
             .AddRoles<IdentityRole>()
+            .AddSignInManager()
             .AddEntityFrameworkStores<SimulatorDbContext>();
+
+        builder.Services.AddAuthentication(IdentityConstants.ApplicationScheme).AddIdentityCookies();
+        builder.Services.ConfigureApplicationCookie(o =>
+        {
+            // SPA が 401 を受け取ったら自前でログイン画面を出す。リダイレクトは JSON に置き換える。
+            o.LoginPath = "/";
+            o.AccessDeniedPath = "/";
+            o.ExpireTimeSpan = TimeSpan.FromHours(8);
+            o.SlidingExpiration = true;
+            o.Cookie.Name = "uds.auth";
+            o.Cookie.HttpOnly = true;
+            // Lax: 同一サイトの fetch とトップレベル遷移のみ添付。跨ぎの POST には添付されない = CSRF 防御。
+            o.Cookie.SameSite = SameSiteMode.Lax;
+            o.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
+            o.Events.OnRedirectToLogin = context => WriteAuthJsonAsync(context.HttpContext, StatusCodes.Status401Unauthorized, "認証が必要です。");
+            o.Events.OnRedirectToAccessDenied = context => WriteAuthJsonAsync(context.HttpContext, StatusCodes.Status403Forbidden, "この操作を行う権限がありません。");
+        });
+
+        // /api・/hubs が要求するポリシーを登録する (#72)。
+        builder.Services.AddSimulatorAuthorization();
         builder.Services.AddSingleton(sp => new SimulatorManager(sp.GetRequiredService<ILoggerFactory>()));
         // OPC UA はシミュレータではなく公開レイヤ。起動中のシミュレータを常時アドレス空間へ写す (#47)。
         // 設定は DB 由来 (#70)。マイグレーション直後に読むため、解決は初回取得時まで遅延させる。
@@ -128,6 +152,15 @@ internal static class Program
             return dbHealth.Ok ? 0 : 1;
         }
 
+        // 管理者の作成 (#72)。既定パスワードを置かない方針のため、作成できない場合は起動を中止する。
+        var adminError = await AdminUserBootstrapper.EnsureAdminAsync(app.Services, app.Logger, CancellationToken.None);
+        if (adminError is not null)
+        {
+            app.Logger.LogError("{AdminError}", adminError);
+            System.Console.Error.WriteLine(adminError);
+            return 1;
+        }
+
         var manager = app.Services.GetRequiredService<SimulatorManager>();
         var broadcaster = app.Services.GetRequiredService<LiveBroadcaster>();
         var opcua = app.Services.GetRequiredService<OpcUaPublishingService>();
@@ -136,6 +169,10 @@ internal static class Program
         logSink.EntryWritten += entry => broadcaster.BroadcastLog(entry);
 
         app.UseCors();
+
+        // 認証 → 認可の順 (#72)。SignalR の /hubs/live もこの認可を通る。
+        app.UseAuthentication();
+        app.UseAuthorization();
 
         // OpenAPI 文書: /openapi/v1.json (#64)。GUI の HTTP ランナーも同じオリジンから読む。
         if (options.ExposeOpenApi)
@@ -163,17 +200,21 @@ internal static class Program
             app.Services.GetRequiredService<IAppSettingsStore>(),
             options.AllowedPathRoot,
             opcua,
-            app.Services.GetRequiredService<IProfileStore>());
+            app.Services.GetRequiredService<IProfileStore>(),
+            app.Services.GetRequiredService<IAuditLog>());
 
         // ヘルスチェック (#70)。DB 疎通とマイグレーション適用状態を返し、Docker の healthcheck に使う。
         app.MapHealthApi(app.Services.GetRequiredService<IDbContextFactory<SimulatorDbContext>>(), dbHealth, options.DatabasePath);
 
         if (options.EnableCliBridge)
         {
-            app.MapCliApi((command, cliArgs, stdout, stderr, _) => CliClient.RunAsync(command, cliArgs, stdout, stderr));
+            app.MapCliApi(
+                (command, cliArgs, stdout, stderr, _) => CliClient.RunAsync(command, cliArgs, stdout, stderr),
+                app.Services.GetRequiredService<IAuditLog>());
         }
 
-        app.MapHub<LiveHub>("/hubs/live");
+        // SignalR も閲覧ポリシーを要求する (#72)。匿名購読でログと全デバイス値が流れる状態を塞ぐ。
+        app.MapHub<LiveHub>("/hubs/live").RequireAuthorization(SimulatorPolicies.View);
 
         MapSpaFallback(app, spaWebRoot);
 
@@ -320,6 +361,19 @@ internal static class Program
     private static bool IsApiOrHubPath(PathString path) =>
         path.StartsWithSegments("/api", StringComparison.OrdinalIgnoreCase)
         || path.StartsWithSegments("/hubs", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// 認証・認可の失敗を JSON で返す (#72)。SPA はリダイレクトではなくステータスコードで分岐する。
+    /// </summary>
+    /// <param name="context">リクエストコンテキスト</param>
+    /// <param name="statusCode">返すステータスコード</param>
+    /// <param name="message">エラーメッセージ</param>
+    /// <returns>完了を表すタスク</returns>
+    private static Task WriteAuthJsonAsync(HttpContext context, int statusCode, string message)
+    {
+        context.Response.StatusCode = statusCode;
+        return context.Response.WriteAsJsonAsync(new { error = message });
+    }
 
     /// <summary>
     /// 未定義の API パスに対して JSON の 404 を返す。

@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Logging;
 using UnifiedDeviceSimulator.Core;
+using UnifiedDeviceSimulator.Hosting.Security;
 
 namespace UnifiedDeviceSimulator.Hosting;
 
@@ -25,6 +26,7 @@ public static class SimulatorApiEndpoints
     /// </param>
     /// <param name="opcua">OPC UA 公開サービス。指定すると <c>/api/opcua</c> を追加 (#47)</param>
     /// <param name="profiles">シミュレータ構成ストア。指定すると <c>/api/profiles</c> を追加 (#70)</param>
+    /// <param name="audit">監査ログ。指定すると、変更系エンドポイントをまとめて記録する (#72)</param>
     /// <returns>入力されたビルダー（ Fluent ）</returns>
     public static IEndpointRouteBuilder MapSimulatorApi(
         this IEndpointRouteBuilder app,
@@ -33,13 +35,24 @@ public static class SimulatorApiEndpoints
         IAppSettingsStore? settings = null,
         string? pathRoot = null,
         OpcUaPublishingService? opcua = null,
-        IProfileStore? profiles = null)
+        IProfileStore? profiles = null,
+        IAuditLog? audit = null)
     {
         ArgumentNullException.ThrowIfNull(app);
         ArgumentNullException.ThrowIfNull(manager);
 
         // タグはエンドポイントごとに付与する (#64)。グループ共通のタグを付けると二重に列挙される。
         var group = app.MapGroup("/api");
+
+        // /api 配下はすべて閲覧権限を要求する (#72)。変更系エンドポイントにはこの上に
+        // Operate / Configure / Purge が重ねて課される（複数ポリシーは AND 条件）。
+        // 認可ミドルウェアを登録していないホスト（インメモリ統合テストなど）では強制されない。
+        group.RequireAuthorization(SimulatorPolicies.View);
+
+        if (audit is not null)
+        {
+            group.AddEndpointFilter(new AuditEndpointFilter(audit));
+        }
 
         MapCatalog(group);
         MapRuntimeStats(group, manager);
@@ -64,7 +77,7 @@ public static class SimulatorApiEndpoints
             {
                 return Results.BadRequest(new { error = ex.Message });
             }
-        }).WithTags("Simulators").WithSummary("シミュレータ起動");
+        }).RequireAuthorization(SimulatorPolicies.Operate).WithTags("Simulators").WithSummary("シミュレータ起動");
 
         // DELETE /api/simulators/{id} — 停止
         group.MapDelete("/simulators/{id}", async (string id) =>
@@ -73,7 +86,7 @@ public static class SimulatorApiEndpoints
             return stopped
                 ? Results.NoContent()
                 : Results.NotFound(new { error = $"シミュレータが見つかりません: {id}" });
-        }).WithTags("Simulators").WithSummary("停止");
+        }).RequireAuthorization(SimulatorPolicies.Operate).WithTags("Simulators").WithSummary("停止");
 
         // GET /api/devices/{id}/{type}/{address} — 値読み取り
         group.MapGet("/devices/{id}/{type}/{address:int}", (string id, string type, int address, int size = 1) =>
@@ -85,7 +98,7 @@ public static class SimulatorApiEndpoints
         }).WithTags("Devices").WithSummary("値読み取り");
 
         // PUT /api/devices/{id}/{type}/{address} — 値設定
-        group.MapPut("/devices/{id}/{type}/{address:int}", (string id, string type, int address, DeviceWriteRequest body, int size = 1) =>
+        group.MapPut("/devices/{id}/{type}/{address:int}", (string id, string type, int address, DeviceWriteRequest body, HttpContext http, int size = 1) =>
         {
             var bytes = body.ToBytes();
             if (bytes is null)
@@ -93,13 +106,16 @@ public static class SimulatorApiEndpoints
                 return Results.BadRequest(new { error = "word / bit / bytes のいずれかを指定してください。" });
             }
 
+            // 監査ログには「どの値を書いたか」まで残す (#72)。ルート値だけでは再現できないためここで補う。
+            http.Items[AuditEndpointFilter.DetailItemKey] = DescribeWrite(body, size);
+
             if (!manager.Write(id, type, address, bytes, size))
             {
                 return Results.NotFound(new { error = $"シミュレータが見つかりません: {id}" });
             }
 
             return Results.Ok(manager.Read(id, type, address, size));
-        }).WithTags("Devices").WithSummary("値設定");
+        }).RequireAuthorization(SimulatorPolicies.Operate).WithTags("Devices").WithSummary("値設定");
 
         // GET /api/scenarios — 適用中シナリオ一覧
         group.MapGet("/scenarios", () => Results.Ok(manager.ListScenarios())).WithTags("Scenarios").WithSummary("適用中シナリオ一覧");
@@ -134,7 +150,7 @@ public static class SimulatorApiEndpoints
             {
                 return Results.BadRequest(new { error = ex.Message });
             }
-        }).WithTags("Scenarios").WithSummary("シナリオ読込・適用");
+        }).RequireAuthorization(SimulatorPolicies.Operate).WithTags("Scenarios").WithSummary("シナリオ読込・適用");
 
         // POST /api/simulators/{id}/snapshot — 全デバイス値をファイルへ保存 (#33)
         group.MapPost("/simulators/{id}/snapshot", async (string id, SnapshotRequest body, CancellationToken cancellationToken) =>
@@ -168,7 +184,7 @@ public static class SimulatorApiEndpoints
             {
                 return Results.BadRequest(new { error = ex.Message });
             }
-        }).WithTags("Simulators").WithSummary("全デバイス値をファイルへ保存");
+        }).RequireAuthorization(SimulatorPolicies.Operate).WithTags("Simulators").WithSummary("全デバイス値をファイルへ保存");
 
         if (logSink is not null)
         {
@@ -191,6 +207,23 @@ public static class SimulatorApiEndpoints
         }
 
         return app;
+    }
+
+    /// <summary>
+    /// デバイス書き込みの内容を監査ログ向けの 1 行へ整形する (#72)。
+    /// </summary>
+    /// <param name="body">書き込み要求</param>
+    /// <param name="size">指定されたサイズ</param>
+    /// <returns>表示文字列</returns>
+    private static string DescribeWrite(DeviceWriteRequest body, int size)
+    {
+        var value = body.Bit is not null
+            ? $"bit={body.Bit.Value.ToString().ToLowerInvariant()}"
+            : body.Word is not null
+                ? $"word={body.Word.Value}"
+                : $"bytes={string.Join(' ', body.Bytes!.Select(b => b.ToString("X2", System.Globalization.CultureInfo.InvariantCulture)))}";
+
+        return size > 1 ? $"{value} size={size}" : value;
     }
 
     /// <summary>
@@ -301,7 +334,7 @@ public static class SimulatorApiEndpoints
             {
                 return Results.BadRequest(new { error = ex.Message });
             }
-        }).WithTags("Dynamics").WithSummary("ルールをまとめて置換");
+        }).RequireAuthorization(SimulatorPolicies.Operate).WithTags("Dynamics").WithSummary("ルールをまとめて置換");
 
         // PATCH /api/dynamics/{simulatorId}/{ruleId} — 有効 / 無効の切り替え
         group.MapPatch("/dynamics/{simulatorId}/{ruleId}", (string simulatorId, string ruleId, DynamicEnabledRequest body) =>
@@ -314,14 +347,14 @@ public static class SimulatorApiEndpoints
             var list = manager.ListDynamics(simulatorId)!;
             var updated = list.FirstOrDefault(d => string.Equals(d.Id, ruleId, StringComparison.OrdinalIgnoreCase));
             return updated is null ? Results.NoContent() : Results.Ok(updated);
-        }).WithTags("Dynamics").WithSummary("有効 / 無効の切り替え");
+        }).RequireAuthorization(SimulatorPolicies.Operate).WithTags("Dynamics").WithSummary("有効 / 無効の切り替え");
 
         // DELETE /api/dynamics/{simulatorId}/{ruleId} — 1 件削除
         group.MapDelete("/dynamics/{simulatorId}/{ruleId}", (string simulatorId, string ruleId) =>
             manager.RemoveDynamic(simulatorId, ruleId)
                 ? Results.NoContent()
                 : Results.NotFound(new { error = $"ルールが見つかりません: {simulatorId}/{ruleId}" }))
-            .WithTags("Dynamics").WithSummary("1 件削除");
+            .RequireAuthorization(SimulatorPolicies.Operate).WithTags("Dynamics").WithSummary("1 件削除");
 
         // DELETE /api/dynamics/{simulatorId} — 全削除
         group.MapDelete("/dynamics/{simulatorId}", (string simulatorId) =>
@@ -330,7 +363,7 @@ public static class SimulatorApiEndpoints
             return cleared is null
                 ? Results.NotFound(new { error = $"シミュレータが見つかりません: {simulatorId}" })
                 : Results.Ok(new { simulatorId, cleared });
-        }).WithTags("Dynamics").WithSummary("全削除");
+        }).RequireAuthorization(SimulatorPolicies.Operate).WithTags("Dynamics").WithSummary("全削除");
     }
 
     /// <summary>ログ一覧エンドポイント (#33)。</summary>
@@ -365,7 +398,7 @@ public static class SimulatorApiEndpoints
             var cleared = sink.Count;
             sink.Clear();
             return Results.Ok(new { cleared });
-        }).WithTags("Logs").WithSummary("バッファを空にし、削除件数を返す");
+        }).RequireAuthorization(SimulatorPolicies.Purge).WithTags("Logs").WithSummary("バッファを空にし、削除件数を返す");
     }
 
     /// <summary>
@@ -399,7 +432,7 @@ public static class SimulatorApiEndpoints
             {
                 return Results.Conflict(new { error = ex.Message });
             }
-        }).WithTags("Settings").WithSummary("設定を置換");
+        }).RequireAuthorization(SimulatorPolicies.Configure).WithTags("Settings").WithSummary("設定を置換");
 
         // POST /api/settings/reset — 既定値へ戻す
         group.MapPost("/settings/reset", async (CancellationToken cancellationToken) =>
@@ -418,7 +451,7 @@ public static class SimulatorApiEndpoints
             {
                 return Results.Conflict(new { error = ex.Message });
             }
-        }).WithTags("Settings").WithSummary("既定値へ戻す");
+        }).RequireAuthorization(SimulatorPolicies.Configure).WithTags("Settings").WithSummary("既定値へ戻す");
     }
 
     /// <summary>
@@ -450,7 +483,7 @@ public static class SimulatorApiEndpoints
             {
                 return Results.Conflict(new { error = ex.Message });
             }
-        }).WithTags("Profiles").WithSummary("シミュレータ構成を一覧ごと置換");
+        }).RequireAuthorization(SimulatorPolicies.Configure).WithTags("Profiles").WithSummary("シミュレータ構成を一覧ごと置換");
 
         // POST /api/profiles/reset — 構成一覧を既定値へ戻す
         group.MapPost("/profiles/reset", () =>
@@ -463,7 +496,7 @@ public static class SimulatorApiEndpoints
             {
                 return Results.Conflict(new { error = ex.Message });
             }
-        }).WithTags("Profiles").WithSummary("シミュレータ構成を既定値へ戻す");
+        }).RequireAuthorization(SimulatorPolicies.Configure).WithTags("Profiles").WithSummary("シミュレータ構成を既定値へ戻す");
     }
 
     /// <summary>OPC UA 公開エンドポイント (#47)。</summary>
@@ -483,6 +516,6 @@ public static class SimulatorApiEndpoints
             {
                 return Results.BadRequest(new { error = ex.Message });
             }
-        }).WithTags("OpcUa").WithSummary("公開設定を適用（有効化 / ポート変更 / 公開アドレス数変更）");
+        }).RequireAuthorization(SimulatorPolicies.Configure).WithTags("OpcUa").WithSummary("公開設定を適用（有効化 / ポート変更 / 公開アドレス数変更）");
     }
 }
