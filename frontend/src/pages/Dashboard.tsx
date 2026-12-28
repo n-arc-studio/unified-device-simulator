@@ -256,20 +256,22 @@ export default function Dashboard() {
       <DynamicsPanel />
 
       <Card title={t('dash.throughput')}>
-        {statsHistory.length === 0 ? (
-          <p className="py-6 text-center text-sm text-slate-500">{t('common.loading')}</p>
-        ) : (
-          <div className="flex items-end gap-1" role="img" aria-label={t('dash.throughput')}>
-            {statsHistory.map((v, i) => (
+        <div className="flex h-20 items-end gap-1" role="img" aria-label={t('dash.throughput')}>
+          {statsHistory.length === 0 ? (
+            <div className="flex h-full w-full items-center justify-center text-sm text-slate-500">
+              {t('common.loading')}
+            </div>
+          ) : (
+            statsHistory.map((v, i) => (
               <div
                 key={i}
                 className="flex-1 rounded-sm bg-accent-600/60 transition hover:bg-accent-500"
-                style={{ height: Math.max(2, (v / peak) * 72) }}
+                style={{ height: `max(2px, ${((v / peak) * 100).toFixed(2)}%)` }}
                 title={`${v.toFixed(1)} ops/s`}
               />
-            ))}
-          </div>
-        )}
+            ))
+          )}
+        </div>
       </Card>
 
       {showNew && (

@@ -182,29 +182,35 @@ export function DeviceMonitor() {
         </>
       }
     >
-      <div className="mb-3 flex gap-2">
-        <input
-          className="field w-full"
-          placeholder={t('dash.monitor.filterPh')}
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          aria-label={t('dash.monitor.filterAria')}
-        />
-        <input
-          className="field w-32 font-mono"
-          placeholder="D200"
-          value={newAddr}
-          onChange={(e) => setNewAddr(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') onAdd()
-          }}
-          aria-label={t('dash.monitor.addAria')}
-        />
+      <div className="mb-3 flex flex-wrap items-end gap-2">
+        <label className="text-xs text-slate-400">
+          {t('dash.monitor.addLabel')}
+          <input
+            className="field mt-1 block w-32 font-mono"
+            placeholder="D200"
+            value={newAddr}
+            onChange={(e) => setNewAddr(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') onAdd()
+            }}
+            aria-label={t('dash.monitor.addAria')}
+          />
+        </label>
         <button className="btn btn-primary" onClick={onAdd}>
           {t('common.add')}
         </button>
       </div>
       {running.length === 0 && <p className="mb-3 text-[11px] text-warn">{t('client.noSim')}</p>}
+      <label className="mb-1 block text-xs text-slate-400">
+        {t('dash.monitor.filterLabel')}
+        <input
+          className="field mt-1 block w-full"
+          placeholder={t('dash.monitor.filterPh')}
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          aria-label={t('dash.monitor.filterAria')}
+        />
+      </label>
       <div className="scroll-thin max-h-80 overflow-auto">
         <table className="tbl">
           <thead className="sticky top-0 bg-ink-850">

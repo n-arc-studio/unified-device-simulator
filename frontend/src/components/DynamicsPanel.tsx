@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Card } from './ui'
 import { DynamicsEditor } from './DynamicsEditor'
-import { toRule } from './dynamics-model'
+import { pickDefaultDeviceType, toRule } from './dynamics-model'
 import { useToast } from '../toast-context'
 import { useAppState } from '../app-context'
 import { useI18n } from '../i18n/locale-context'
+import { useDeviceTypes } from '../use-device-types'
 import { api } from '../api/client'
 import type { DynamicRuleDto, DynamicValueDto } from '../api/types'
 
@@ -45,6 +46,8 @@ export function DynamicsPanel() {
   const running = useMemo(() => sims.filter((s) => s.running), [sims])
   const targetId =
     target !== '' && running.some((s) => (s.serverId ?? '') === target) ? target : (running[0]?.serverId ?? '')
+  const targetSim = useMemo(() => running.find((s) => (s.serverId ?? '') === targetId), [running, targetId])
+  const deviceTypes = useDeviceTypes(targetSim?.protocol, targetSim?.series)
 
   const dirty = useMemo(() => targetId !== '' && JSON.stringify(rules) !== saved, [rules, saved, targetId])
 
@@ -209,7 +212,14 @@ export function DynamicsPanel() {
         {running.length === 0 && <span className="text-warn">{t('client.noSim')}</span>}
       </div>
 
-      <DynamicsEditor rules={visible} onChange={setRules} statuses={statuses} onToggleEnabled={toggleEnabled} />
+      <DynamicsEditor
+        rules={visible}
+        onChange={setRules}
+        statuses={statuses}
+        defaultType={pickDefaultDeviceType(targetSim?.protocol ?? 'mitsubishi', deviceTypes)}
+        deviceTypes={deviceTypes}
+        onToggleEnabled={toggleEnabled}
+      />
     </Card>
   )
 }

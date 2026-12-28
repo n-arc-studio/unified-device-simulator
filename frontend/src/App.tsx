@@ -10,7 +10,6 @@ import { AppStateProvider } from './store'
 import { useAppState } from './app-context'
 import { StatusDot } from './components/ui'
 import { LocaleProvider } from './i18n/LocaleProvider'
-import { LanguageSwitcher } from './i18n/LanguageSwitcher'
 import { useI18n } from './i18n/locale-context'
 import type { TKey } from './i18n/dict'
 
@@ -57,9 +56,7 @@ function Shell() {
           </div>
           <div>
             <div className="text-sm font-bold tracking-wide text-slate-100">{t('app.title')}</div>
-            <div className="hidden text-[10px] uppercase tracking-widest text-slate-500 sm:block">
-              {t('app.subtitle')}
-            </div>
+            <div className="hidden text-[10px] text-slate-500 sm:block">{t('app.subtitle')}</div>
           </div>
         </div>
         <div className="flex items-center gap-3 text-xs lg:gap-4">
@@ -78,7 +75,6 @@ function Shell() {
           >
             ?
           </button>
-          <LanguageSwitcher />
         </div>
       </header>
 

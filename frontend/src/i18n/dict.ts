@@ -8,7 +8,7 @@ import type { Locale } from './locale-context'
 export const ja = {
   // ---- アプリ共通 ----
   'app.title': 'Unified Device Simulator',
-  'app.subtitle': 'Mitsubishi · Omron · Keyence · Modbus · OPC UA',
+  'app.subtitle': '産業用デバイスを模擬するマルチプロトコルシミュレータ',
   'app.version': 'v2.0.0',
   'app.statusOnline': '● システム稼働中',
   'app.statusIdle': '○ システム停止中',
@@ -67,7 +67,6 @@ export const ja = {
   'a11y.skip': '本体へスキップ',
   'a11y.openMenu': 'メニューを開く',
   'a11y.close': '閉じる',
-  'a11y.language': '表示言語',
 
   // ---- 共通ラベル ----
   'common.cancel': 'キャンセル',
@@ -120,6 +119,8 @@ export const ja = {
   'dash.monitor.auto': '自動更新',
   'dash.monitor.interval': '更新間隔(ms)',
   'dash.monitor.refresh': '更新',
+  'dash.monitor.addLabel': '監視アドレスを追加',
+  'dash.monitor.filterLabel': '絞り込み',
   'dash.monitor.filterPh': 'アドレスで絞り込み（例: D1）',
   'dash.monitor.filterAria': 'デバイス絞り込み',
   'dash.monitor.addAria': '追加するアドレス',
@@ -142,6 +143,7 @@ export const ja = {
   'dyn.synced': '同期済み',
   'dyn.summary': '{total} 件中 {enabled} 件が有効',
   'dyn.col.type': 'デバイス種別',
+  'dyn.type.unknown': 'このプロトコルのカタログに無い種別です',
   'dyn.col.address': 'アドレス',
   'dyn.col.mode': '変化モード',
   'dyn.interval': '周期 (ms)',
@@ -403,7 +405,7 @@ export type TKey = keyof typeof ja
 export const en: Record<TKey, string> = {
   // ---- アプリ共通 ----
   'app.title': 'Unified Device Simulator',
-  'app.subtitle': 'Mitsubishi · Omron · Keyence · Modbus · OPC UA',
+  'app.subtitle': 'A multi-protocol simulator for industrial devices',
   'app.version': 'v2.0.0',
 
   'app.statusOnline': '● SYSTEM ONLINE',
@@ -463,7 +465,6 @@ export const en: Record<TKey, string> = {
   'a11y.skip': 'Skip to main content',
   'a11y.openMenu': 'Open menu',
   'a11y.close': 'Close',
-  'a11y.language': 'Display language',
 
   // ---- 共通ラベル ----
   'common.cancel': 'Cancel',
@@ -516,6 +517,8 @@ export const en: Record<TKey, string> = {
   'dash.monitor.auto': 'Auto refresh',
   'dash.monitor.interval': 'Refresh interval (ms)',
   'dash.monitor.refresh': 'Refresh',
+  'dash.monitor.addLabel': 'Add a watched address',
+  'dash.monitor.filterLabel': 'Filter',
   'dash.monitor.filterPh': 'Filter by address (e.g. D1)',
   'dash.monitor.filterAria': 'Filter devices',
   'dash.monitor.addAria': 'Address to add',
@@ -538,6 +541,7 @@ export const en: Record<TKey, string> = {
   'dyn.synced': 'In sync',
   'dyn.summary': '{enabled} of {total} enabled',
   'dyn.col.type': 'Device type',
+  'dyn.type.unknown': 'Not in the device catalog for this protocol',
   'dyn.col.address': 'Address',
   'dyn.col.mode': 'Mode',
   'dyn.interval': 'Interval (ms)',

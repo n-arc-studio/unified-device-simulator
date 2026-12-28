@@ -473,14 +473,7 @@ export const manualSections: ManualSection[] = [
     blocks: [
       {
         kind: 'p',
-        text: L('UI は日本語と英語に対応しています。切り替え方法は 2 つあります。', 'The UI supports Japanese and English. There are two ways to switch.'),
-      },
-      {
-        kind: 'ol',
-        items: [
-          L('ヘッダー右側の言語ボタン（地球儀アイコン）をクリックし、一覧から言語を選びます。', 'Click the language button at the right of the header (globe icon) and pick a language from the menu.'),
-          L('設定画面の「表示設定 / Appearance」から言語を選びます。', 'Or pick a language under "Appearance" on the Settings screen.'),
-        ],
+        text: L('UI は日本語と英語に対応しています。設定画面の「表示設定 / Appearance」から切り替えます。', 'The UI supports Japanese and English. Switch it under "Appearance" on the Settings screen.'),
       },
       {
         kind: 'ul',
@@ -505,7 +498,7 @@ export const manualSections: ManualSection[] = [
         rows: [
           ['Tab / Shift+Tab', L('ボタン・入力欄・表の行を順に移動', 'Move through buttons, inputs and table rows')],
           ['Enter', L('ダイアログの確定、アドレス入力欄での「追加」実行', 'Confirm a dialog, or run "Add" in the address input')],
-          ['Esc', L('モーダルダイアログや言語メニュー、確認ダイアログを閉じる', 'Close modal dialogs, the language menu and confirm dialogs')],
+          ['Esc', L('モーダルダイアログや確認ダイアログを閉じる', 'Close modal dialogs and confirm dialogs')],
           ['Space', L('チェックボックスの切り替え、ボタン実行', 'Toggle checkboxes and activate buttons')],
         ],
       },

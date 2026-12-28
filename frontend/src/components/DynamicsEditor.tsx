@@ -3,6 +3,7 @@ import { useI18n } from '../i18n/locale-context'
 import {
   dynamicFormats,
   dynamicModes,
+  type DeviceInfoDto,
   type DynamicFormat,
   type DynamicMode,
   type DynamicRuleDto,
@@ -120,6 +121,7 @@ export function DynamicsEditor({
   onChange,
   statuses,
   defaultType = 'D',
+  deviceTypes,
   onToggleEnabled,
 }: {
   rules: DynamicRuleDto[]
@@ -128,6 +130,8 @@ export function DynamicsEditor({
   statuses?: Record<string, DynamicValueDto>
   /** 「ルールを追加」で作るルールの初期デバイスタイプ */
   defaultType?: string
+  /** 対象プロトコルの実在種別。指定すると種別は選択式になり、省略・取得失敗時のみ自由入力になる。 */
+  deviceTypes?: DeviceInfoDto[] | null
   /** 指定すると有効/無効の切替を onChange ではなくこちらへ投げる（ライブ操作中に即時反映するため）。 */
   onToggleEnabled?: (rule: DynamicRuleDto, index: number, enabled: boolean) => void
 }) {
@@ -151,18 +155,37 @@ export function DynamicsEditor({
           {rules.map((r, i) => {
             const status = statuses?.[r.id && r.id !== '' ? r.id : `${r.type}${r.address}`]
             const fields = fieldsFor(r.mode)
+            const catalog = deviceTypes && deviceTypes.length > 0 ? deviceTypes : null
+            const typeKnown = catalog === null || catalog.some((d) => d.type.toUpperCase() === r.type.toUpperCase())
             return (
               <section
                 key={ruleKey(r, i)}
                 className={`rounded-md border p-3 ${r.enabled ? 'border-ink-600 bg-ink-900' : 'border-ink-700 bg-ink-950/60 opacity-70'}`}
               >
                 <div className="flex flex-wrap items-center gap-2">
-                  <input
-                    className="field w-16 font-mono font-semibold text-accent-400"
-                    value={r.type}
-                    onChange={(e) => patch(i, { type: e.target.value.toUpperCase() })}
-                    aria-label={t('dyn.col.type')}
-                  />
+                  {catalog ? (
+                    <select
+                      className={`field min-w-0 flex-1 font-mono font-semibold ${typeKnown ? 'text-accent-400' : 'border-warn/60 text-warn'}`}
+                      value={r.type}
+                      onChange={(e) => patch(i, { type: e.target.value.toUpperCase() })}
+                      aria-label={t('dyn.col.type')}
+                      title={typeKnown ? undefined : t('dyn.type.unknown')}
+                    >
+                      {!typeKnown && <option value={r.type}>{`${r.type} — ${t('dyn.type.unknown')}`}</option>}
+                      {catalog.map((d) => (
+                        <option key={d.type} value={d.type}>
+                          {`${d.type} — ${d.name}`}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <input
+                      className="field w-16 font-mono font-semibold text-accent-400"
+                      value={r.type}
+                      onChange={(e) => patch(i, { type: e.target.value.toUpperCase() })}
+                      aria-label={t('dyn.col.type')}
+                    />
+                  )}
                   <input
                     className="field w-20 font-mono"
                     inputMode="numeric"
@@ -203,6 +226,8 @@ export function DynamicsEditor({
                     ✕
                   </button>
                 </div>
+
+                {!typeKnown && <p className="mt-2 text-[11px] text-warn">{t('dyn.type.unknown')}</p>}
 
                 <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
                   <Num label={t('dyn.interval')} value={r.intervalMs} onValue={(v) => patch(i, { intervalMs: Math.max(1, Math.trunc(v)) })} />

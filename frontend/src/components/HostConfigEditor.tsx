@@ -8,6 +8,34 @@ import { dynamicModes } from '../api/types'
 import type { DynamicMode, DynamicRuleDto } from '../api/types'
 import type { TKey } from '../i18n/dict'
 import { DynamicsEditor } from './DynamicsEditor'
+import { pickDefaultDeviceType } from './dynamics-model'
+import { useDeviceTypes } from '../use-device-types'
+
+/**
+ * 設定行 1 件分のダイナミクス編集。
+ * 行のプロトコルに応じた実在デバイス種別をカタログから取り、種別ピッカーの選択肢にする。
+ */
+function HostDynamicsEditor({
+  protocol,
+  series,
+  rules,
+  onChange,
+}: {
+  protocol: string
+  series: string | null
+  rules: DynamicRuleDto[]
+  onChange: (next: DynamicRuleDto[]) => void
+}) {
+  const deviceTypes = useDeviceTypes(protocol, series)
+  return (
+    <DynamicsEditor
+      rules={rules}
+      onChange={onChange}
+      defaultType={pickDefaultDeviceType(protocol, deviceTypes)}
+      deviceTypes={deviceTypes}
+    />
+  )
+}
 
 /**
  * simulator.json の設定モデル。
@@ -76,20 +104,6 @@ function serialize(m: HostConfigModel): string {
     null,
     2,
   )}\n`
-}
-
-/** プロトコルごとに無難な初期デバイス種別（新規ルールの初期値用）。 */
-function defaultDeviceType(protocol: string): string {
-  switch (protocol.toLowerCase()) {
-    case 'omron':
-      return 'W'
-    case 'keyence':
-      return 'M'
-    case 'modbus':
-      return '4X'
-    default:
-      return 'D'
-  }
 }
 
 /** `simulators[].dynamics` をフォームが扱える形へ落とす。type/address を欠く要素は捨てる。 */
@@ -597,10 +611,11 @@ export function HostConfigEditor() {
                         {dynRow === i && (
                           <tr>
                             <td colSpan={7} className="p-3">
-                              <DynamicsEditor
+                              <HostDynamicsEditor
+                                protocol={s.protocol}
+                                series={s.series}
                                 rules={s.dynamics}
                                 onChange={(rules) => patchSim(i, { dynamics: rules })}
-                                defaultType={defaultDeviceType(s.protocol)}
                               />
                             </td>
                           </tr>

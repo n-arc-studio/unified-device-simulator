@@ -12,11 +12,13 @@ const HEX_TYPES = new Set(['X', 'Y', 'W', 'B', 'SB', 'SW', 'Z', 'ZR', 'IO', 'WR'
 
 /**
  * デバイス指定を解析する。
- * @param raw 例 "D100" / "M0" / "X1F"
+ * @param raw 例 "D100" / "M0" / "4X100"
  * @returns 解析結果。不正なら null
  */
 export function parseAddress(raw: string): ParsedAddress | null {
-  const m = /^\s*([A-Za-z_]+)\s*([0-9]+)\s*$/.exec(raw.trim())
+  // Modbus の "0X / 1X / 3X / 4X" のように数字始まりの種別があるため、
+  // 英字に先行する数字を種別名へ含める。末尾の数字の塊がアドレス。
+  const m = /^\s*([0-9]*[A-Za-z_]+)\s*([0-9]+)\s*$/.exec(raw.trim())
   if (!m) return null
 
   const type = m[1].toUpperCase()
