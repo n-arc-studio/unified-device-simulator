@@ -246,6 +246,15 @@ jobs:
           npm install --prefix tools
           npx --prefix tools playwright install --with-deps chromium
 
+      # 撮影対象の SPA を作る。frontend/dist がないと Web ホストは wwwroot を持たず、
+      # API のみの応答になるためログイン画面の input が見つからない。
+      - name: Build SPA
+        if: steps.shot-cache.outputs.cache-hit != 'true'
+        run: |
+          npm ci
+          npm run build
+        working-directory: frontend
+
       - name: Capture screenshots
         if: steps.shot-cache.outputs.cache-hit != 'true'
         run: node tools/capture-screenshots.mjs
