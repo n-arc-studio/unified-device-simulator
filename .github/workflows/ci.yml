@@ -218,7 +218,7 @@ jobs:
           dotnet-version: ${{ env.DOTNET_VERSION }}
 
       - name: Download SPA dist
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: spa-dist
           path: frontend/dist
@@ -336,7 +336,12 @@ jobs:
           dotnet-version: ${{ env.DOTNET_VERSION }}
 
       - name: Pack libraries
-        run: dotnet pack UnifiedDeviceSimulator.sln --configuration Release --output ./nuget -p:Version="${VERSION#v}"
+        # GeneratePackageOnBuild=true（Directory.Build.props）のまま `dotnet pack` を
+        #  solution に対して実行すると、ビルド中のパッケージ生成と競合して
+        # NU5026（パック対象 dll が存在しない）で失敗する。pack 側で無効化する。
+        run: >
+          dotnet pack UnifiedDeviceSimulator.sln --configuration Release --output ./nuget
+          -p:Version="${VERSION#v}" -p:GeneratePackageOnBuild=false
 
       - name: Upload nupkg artifact
         uses: actions/upload-artifact@v7
