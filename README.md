@@ -182,9 +182,18 @@ curl -X PATCH http://localhost:8080/api/dynamics/mitsubishi-0/D0 \
 Web GUI（フロントエンド）と OPC UA 公開を同一コンテナで起動します。
 OPC UA はシミュレータではなく公開レイヤなので、GUI や REST API で起動したシミュレータの値がそのまま `opc.tcp://localhost:4840` に見えます。
 
+コンテナは対話コンソールを持たないため、**管理者パスワードを環境変数で渡す必要があります** (#72)。
+`docker compose` は同じディレクトリの `.env` を読むので、最初に 1 回だけ雛形をコピーして設定します。
+
 ```bash
+cp .env.example .env                    # PowerShell: Copy-Item .env.example .env
+$env:UDS_ADMIN_PASSWORD = '...'         # .env を編集しない場合の一時指定
 docker compose up --build -d
 ```
+
+`.env` は `.gitignore` 済みです。管理者が 1 人もいないデータベースに対して `UDS_ADMIN_PASSWORD` が無い場合、
+compose 側で即座にエラーになります（コンテナを起動してクラッシュループさせないため）。
+管理者が既に存在するデータベースではこの値は無視されます。
 
 | 公開 | アドレス | 内容 |
 | --- | --- | --- |
@@ -203,8 +212,11 @@ docker compose down -v     # 停止 + データベース・証明書も削除
 ```bash
 # Web GUI + OPC UA 公開（SPA を多段ビルドで wwwroot に同梱）
 docker build -t unified-device-simulator/web .
-docker run -p 5080:5080 -p 4840:4840 unified-device-simulator/web
+docker run -e UDS_ADMIN_PASSWORD='...' -p 5080:5080 -p 4840:4840 unified-device-simulator/web
 ```
+
+ヘルスチェックは匿名で叩ける `GET /api/health` を使います (#70)。
+認証で保護された `/api/stats` などを使うと、正常に起動していても常に unhealthy になります。
 
 OPC UA の設定は、GUI の「OPC UA 公開」設定、または `--opcua-port` / `--no-opcua` / `--opcua-pki-root` で行います。
 
@@ -214,6 +226,36 @@ Web ホストはイメージ内で `--bind 0.0.0.0 --port 5080` 固定のため�
 > 証明書ストア（`--opcua-pki-root` / `OPCUA_PKI_ROOT`）をボリュームで永続化する場合は、compose のように `hostname` を固定してください。
 > ホスト名が変わるとクライアントが証明書を不正と判定して接続に失敗します。
 > 証明書はコンテナ間ではなく **ホスト側から `localhost:4840`** で接続する前提の構成です。
+
+## セキュリティ（認証とロールベース認可）
+
+Web ホストの REST API・SignalR・CLI ブリッジは **Cookie 認証 + ロールベース認可**が必須です (#72)。
+`/api/health` と SPA 自体を除く全エンドポイントは未認証だと `401`、ロール不足は `403` を返します（SPA は 401 でログイン画面へ戻ります）。
+
+| ロール | 権限 |
+| --- | --- |
+| `admin` | 全操作 + 設定・構成変更 + ユーザー管理 + CLI ブリッジ + ログ消去 |
+| `operator` | シミュレータ起動・停止、デバイス値の書き込み、ダイナミクス編集、閲覧 |
+| `viewer` | 読み取りのみ（一覧・ログ・統計・デバイス値・監査ログ） |
+
+**初回起動時**に `admin` を作成します。既定パスワードは無く、次のいずれでも作成できない場合は起動を中止します。
+
+```bash
+UDS_ADMIN_USER=admin UDS_ADMIN_PASSWORD='...' dotnet run --project src/UnifiedDeviceSimulator.Web   # 環境変数
+# または対話コンソールから起動（マスク表示で 2 回入力）
+```
+
+Docker では対話コンソールが使えないため環境変数のみです。`docker compose` は `.env` を読むので、
+`.env.example` をコピーして設定してください（`docker run` なら `-e UDS_ADMIN_PASSWORD=...`）。
+パスワードは 8 文字以上で大文字・小文字・数字を各 1 つ以上含む必要があります。
+
+OPC UA 公開 (`opc.tcp://…:4840`) は Identity と別体系のため、**LAN 外に公開しない前提**です (#72)。
+`--bind 0.0.0.0` でホスト公開する場合は `-p` のバインド先（例: `127.0.0.1:4840:4840`）やファイアウォールで
+4840 を LAN 内に限定してください。LAN 外へ公開する必要が出た場合のみ、セキュアチャネル
+（証明書 + ユーザートークン）の導入を Issue #72 で扱います。
+
+「誰がいつ何をしたか」は同じ SQLite の `AuditLogs` テーブルに記録され、GUI の実行履歴「監査」タブと
+`GET /api/audit`（閲覧ロール以上）で参照できます。監査ログに書き込めない状態でも操作自体は失敗させません。
 
 ## 永続化（SQLite）
 

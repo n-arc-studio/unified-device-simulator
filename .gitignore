@@ -33,3 +33,8 @@ node_modules/
 frontend/dist/
 # SPA を .NET ホストへ取り込むコピー先 (frontend/dist から生成)
 src/UnifiedDeviceSimulator.Web/wwwroot/
+
+# ローカルシークレット (compose が読む .env)。管理者パスワードを含むため絶対にコミットしない。
+# 雛形は .env.example。
+.env
+.env.local

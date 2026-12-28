@@ -203,6 +203,14 @@ internal static class Program
             app.Services.GetRequiredService<IProfileStore>(),
             app.Services.GetRequiredService<IAuditLog>());
 
+        // 認証・ユーザー管理・監査ログ (#72)。
+        // /api/auth は未認証で到達する必要があるため MapSimulatorApi のグループとは別に登録し、
+        // /api/users は admin 専用、/api/audit は閲覧ポリシーで守る。
+        var audit = app.Services.GetRequiredService<IAuditLog>();
+        app.MapAuthApi(audit);
+        app.MapUserApi(audit);
+        app.MapAuditApi(audit);
+
         // ヘルスチェック (#70)。DB 疎通とマイグレーション適用状態を返し、Docker の healthcheck に使う。
         app.MapHealthApi(app.Services.GetRequiredService<IDbContextFactory<SimulatorDbContext>>(), dbHealth, options.DatabasePath);
 

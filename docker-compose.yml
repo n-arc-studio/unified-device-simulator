@@ -1,5 +1,6 @@
 # Unified Device Simulator — ローカル検証用スタック
 #
+#   cp .env.example .env      # 最初に 1 回だけ。管理者パスワードをここで設定する
 #   docker compose up --build -d
 #     web    : http://localhost:5080/        (React SPA + REST API + SignalR)
 #              opc.tcp://localhost:4840/...  (OPC UA 公開 / OPC 30000 アドレス空間)
@@ -10,6 +11,11 @@
 # OPC UA はシミュレータではなく「起動中のシミュレータ全体を公開するレイヤ」のため、
 # Web ホストと同じコンテナ内で動き、GUI や REST API で起動した値がそのまま公開される (#47)。
 # OPC UA だけを単独で使いたい場合もこのコンテナで、4840 を見ればよい。
+#
+# 認証 (#72): コンテナは対話コンソールを持たないため、管理者が 1 人もいない状態で
+# UDS_ADMIN_PASSWORD が無ければ起動を中止する（既定パスワードは意図的に無い）。
+# 値は同じディレクトリの .env から読む。.gitignore 済みなのでリポジトリには入らない。
+# 管理者が既に存在するデータベースではこの値は無視される（パスワード変更は GUI から）。
 
 name: unified-device-simulator
 
@@ -23,9 +29,13 @@ services:
     # 自己署名証明書の SAN には生成時のホスト名が焼き込まれる。ホスト名が替わると
     # クライアントが証明書を不正と判定して接続に失敗するため、固定する。
     hostname: unified-device-simulator
+    environment:
+      UDS_ADMIN_USER: ${UDS_ADMIN_USER:-admin}
+      # 未設定なら compose 段階で止める。コンテナを crash loop させるより明確なため。
+      UDS_ADMIN_PASSWORD: ${UDS_ADMIN_PASSWORD:?UDS_ADMIN_PASSWORD が未設定です。.env.example をコピーして .env に設定してください (#72)}
     ports:
       - "5080:5080" # SPA / REST API / SignalR
-      - "4840:4840" # OPC UA
+      - "4840:4840" # OPC UA（Identity 認証が効かない経路。LAN 外へ公開しないこと）
     command:
       # 証明書は /data 配下に永続化する。再生成されるとクライアントの再信頼が必要になる。
       - "--opcua-port"

@@ -20,7 +20,7 @@ export interface ManualSection {
 }
 
 /** 説明書の最終更新日（表示用） */
-export const manualUpdatedAt = '2026-12-27'
+export const manualUpdatedAt = '2026-12-28'
 
 export const manualSections: ManualSection[] = [
   {
@@ -123,6 +123,100 @@ export const manualSections: ManualSection[] = [
         text: L(
           'ブラウザだけで操作できるため、サーバーにインストールして別の端末から操作することもできます。',
           'Everything is operated from a browser, so the application can be installed on a server and used from another machine.',
+        ),
+      },
+    ],
+  },
+
+  {
+    id: 'login',
+    icon: '🔒',
+    title: L('ログインとユーザー', 'Sign In & Users'),
+    blocks: [
+      {
+        kind: 'p',
+        text: L(
+          'このアプリはすべての操作を認証で保護しています。ブラウザで開くとログイン画面が表示されるので、ユーザー名とパスワードを入力して入室します。セッションは HttpOnly のクッキーで保持され、8 時間（操作すると延長）で切れます。',
+          'Every action in this application is protected by authentication. Opening it in a browser shows a sign-in screen; enter your user name and password to continue. The session is kept in an HttpOnly cookie and expires after 8 hours of inactivity, extending each time you work.',
+        ),
+      },
+      {
+        kind: 'h3',
+        text: L('最初の管理者', 'The first administrator'),
+      },
+      {
+        kind: 'p',
+        text: L(
+          'ユーザーが 1 もいない状態で起動すると、管理者アカウントを作成します。コンソールで起動した場合はその場でユーザー名とパスワードを聞かれます。Docker など対話できない環境では環境変数で渡します。',
+          'When the application starts with no users at all, it creates an administrator. A console start prompts you for the user name and password. Non-interactive environments such as Docker take them from environment variables instead.',
+        ),
+      },
+      {
+        kind: 'code',
+        text: [
+          '# Docker / docker compose（必須）',
+          'cp .env.example .env      # UDS_ADMIN_PASSWORD をここで設定',
+          'docker compose up -d --build',
+          '',
+          '# docker run の場合',
+          'docker run -d -p 5080:5080 -e UDS_ADMIN_PASSWORD="Your-Password-1" unified-device-simulator/web:local',
+        ].join('\n'),
+      },
+      {
+        kind: 'note',
+        text: L(
+          'パスワードは 8 文字以上で、大文字・小文字・数字を含める必要があります。既定の共通パスワードは無く、設定せずにコンテナを起動すると起動を中止します。',
+          'Passwords must be at least 8 characters and include an uppercase letter, a lowercase letter, and a digit. There is no shared default password, and a container started without one refuses to start.',
+        ),
+      },
+      {
+        kind: 'h3',
+        text: L('ロール', 'Roles'),
+      },
+      {
+        kind: 'p',
+        text: L('ユーザーには 3 つのロールを割り当てます。できることが違うので、運用に合わせて割り当ててください。', 'Each user holds one of three roles. What a role may do differs, so assign them to match how the system is run.'),
+      },
+      {
+        kind: 'table',
+        head: [L('ロール', 'Role'), L('できること', 'Allowed'), L('できないこと', 'Denied')],
+        rows: [
+          [L('閲覧者 (viewer)', 'viewer'), L('一覧・状態・統計・ログ・監査を見る', 'View lists, status, statistics, logs and the audit trail'), L('起動・停止・書き込み・設定変更', 'Start, stop, write and change settings')],
+          [L('操作者 (operator)', 'operator'), L('閲覧に加え、起動・停止・値の書き込み・シナリオ適用', 'Everything a viewer can do, plus start, stop, write values and apply scenarios'), L('設定変更・ユーザー管理・CLI・ログ全消去', 'Change settings, manage users, run the CLI, purge logs')],
+          [L('管理者 (admin)', 'admin'), L('すべての操作、ユーザー管理、監査ログの消去', 'Every operation, user management, and purging the audit trail'), '—'],
+        ],
+      },
+      {
+        kind: 'h3',
+        text: L('パスワードの変更とログアウト', 'Change your password and sign out'),
+      },
+      {
+        kind: 'p',
+        text: L(
+          '画面上部のユーザー名横にある 🔑 からパスワードを変更できます。⎋ はログアウトです。セッションが切れると、作業中の画面は閉じられてログイン画面へ戻ります。',
+          'Use the 🔑 button beside your user name in the header to change your password, and ⎋ to sign out. When a session expires the current screen closes and you are returned to the sign-in screen.',
+        ),
+      },
+      {
+        kind: 'h3',
+        text: L('ユーザー管理', 'User management'),
+      },
+      {
+        kind: 'p',
+        text: L(
+          '管理者は「ユーザー」タブから新規作成・ロールの変更・削除ができます。管理者が最後の 1 人になると、その削除や降格は拒否されます（誰も入れなくなるのを防ぐため）。',
+          'Administrators can create users and change or remove them from the Users tab. The last remaining administrator cannot be deleted or demoted, so that the system can never lock everyone out.',
+        ),
+      },
+      {
+        kind: 'h3',
+        text: L('監査ログ', 'Audit trail'),
+      },
+      {
+        kind: 'p',
+        text: L(
+          '起動・停止・書き込み・設定変更・CLI・ログインなどの操作は「誰がいつ何をしたか」として記録され、「監査」タブから確認できます。閲覧はすべてのロールで可能ですが、消去は管理者だけです。',
+          'Actions such as starting, stopping, writing, changing settings, running the CLI, and signing in are recorded as who did what and when, and can be reviewed in the Audit tab. Every role may read the trail, but only administrators may purge it.',
         ),
       },
     ],

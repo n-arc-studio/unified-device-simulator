@@ -6,36 +6,46 @@ import HttpRunner from './pages/HttpRunner'
 import ConfigFile from './pages/ConfigFile'
 import Settings from './pages/Settings'
 import Manual from './pages/Manual'
+import Login from './pages/Login'
+import Users from './pages/Users'
 import { ToastProvider } from './components/Toast'
+import { PasswordModal } from './components/PasswordModal'
 import { AppStateProvider } from './store'
+import { AuthProvider } from './components/AuthProvider'
+import { useAuth } from './auth-context'
 import { useAppState } from './app-context'
 import { StatusDot } from './components/ui'
 import { LocaleProvider } from './i18n/LocaleProvider'
 import { useI18n } from './i18n/locale-context'
 import type { TKey } from './i18n/dict'
 
-type Tab = 'dashboard' | 'logs' | 'client' | 'http' | 'config' | 'manual' | 'settings'
+type Tab = 'dashboard' | 'logs' | 'client' | 'http' | 'config' | 'manual' | 'users' | 'settings'
 
-const nav: Array<{ id: Tab; labelKey: TKey; icon: string }> = [
+const nav: Array<{ id: Tab; labelKey: TKey; icon: string; adminOnly?: boolean }> = [
   { id: 'dashboard', labelKey: 'nav.dashboard', icon: '◧' },
   { id: 'logs', labelKey: 'nav.logs', icon: '☰' },
   { id: 'client', labelKey: 'nav.client', icon: '⇄' },
   { id: 'http', labelKey: 'nav.http', icon: '⌁' },
   { id: 'config', labelKey: 'nav.config', icon: '❯' },
   { id: 'manual', labelKey: 'nav.manual', icon: '?' },
+  { id: 'users', labelKey: 'nav.users', icon: '👤', adminOnly: true },
   { id: 'settings', labelKey: 'nav.settings', icon: '⚙' },
 ]
 
 function Shell() {
   const [tab, setTab] = useState<Tab>('dashboard')
   const [navOpen, setNavOpen] = useState(false)
+  const [passwordOpen, setPasswordOpen] = useState(false)
   const { runningCount, sims, connectionCount, ready, error, liveConnected, refresh } = useAppState()
   const { t } = useI18n()
+  const { user, isAdmin, logout } = useAuth()
 
   const select = (id: Tab) => {
     setTab(id)
     setNavOpen(false)
   }
+
+  const items = nav.filter((n) => !n.adminOnly || isAdmin)
 
   return (
     <div className="grid-bg flex h-full flex-col">
@@ -69,6 +79,35 @@ function Shell() {
             {runningCount > 0 ? t('app.statusOnline') : t('app.statusIdle')}
           </span>
           <span className="hidden font-mono text-slate-500 md:inline">{t('app.version')}</span>
+
+          {/* ログイン中のユーザー表示 (#72)。 */}
+          {user && (
+            <span className="hidden items-center gap-2 rounded-md border border-line bg-ink-800 px-2 py-1 sm:flex">
+              <span className="font-mono text-slate-200">{user.userName}</span>
+              {user.roles.map((r) => (
+                <span key={r} className="badge bg-accent-600/15 text-accent-400">
+                  {r}
+                </span>
+              ))}
+            </span>
+          )}
+          <button
+            className="btn btn-ghost"
+            onClick={() => setPasswordOpen(true)}
+            title={t('auth.changePassword')}
+            aria-label={t('auth.changePassword')}
+          >
+            🔑
+          </button>
+          <button
+            className="btn btn-ghost"
+            onClick={() => void logout()}
+            title={t('auth.logout')}
+            aria-label={t('auth.logout')}
+          >
+            ⎋
+          </button>
+
           <button
             className="btn btn-ghost h-7 w-7 justify-center p-0"
             onClick={() => select('manual')}
@@ -95,7 +134,7 @@ function Shell() {
             navOpen ? 'translate-x-0' : '-translate-x-full'
           }`}
         >
-          {nav.map((n) => (
+          {items.map((n) => (
             <button
               key={n.id}
               onClick={() => select(n.id)}
@@ -145,6 +184,7 @@ function Shell() {
           {tab === 'http' && <HttpRunner />}
           {tab === 'config' && <ConfigFile />}
           {tab === 'manual' && <Manual />}
+          {tab === 'users' && isAdmin && <Users />}
           {tab === 'settings' && <Settings />}
         </main>
       </div>
@@ -153,7 +193,29 @@ function Shell() {
         <span>{ready ? t('app.footerReady') : t('app.footerConnecting')}</span>
         <span>{t('app.footerStats', { run: runningCount, total: sims.length, clients: connectionCount })}</span>
       </footer>
+
+      {passwordOpen && <PasswordModal onClose={() => setPasswordOpen(false)} />}
     </div>
+  )
+}
+
+/** 認証ゲート (#72)。認証完了まで本体 UI（と SignalR 接続）をマウントしない。 */
+function Gate() {
+  const { status } = useAuth()
+  const { t } = useI18n()
+
+  if (status === 'checking') {
+    return (
+      <div className="grid-bg flex h-full items-center justify-center text-sm text-slate-400">{t('common.loading')}</div>
+    )
+  }
+  if (status === 'anonymous') return <Login />
+
+  // 認証中だけ API / WebSocket を接続する (#72)。
+  return (
+    <AppStateProvider>
+      <Shell />
+    </AppStateProvider>
   )
 }
 
@@ -162,9 +224,9 @@ export default function App() {
     <LocaleProvider>
       {/* AppStateProvider は競合などをトーストで出すため、Toast を外側に置く (#71)。 */}
       <ToastProvider>
-        <AppStateProvider>
-          <Shell />
-        </AppStateProvider>
+        <AuthProvider>
+          <Gate />
+        </AuthProvider>
       </ToastProvider>
     </LocaleProvider>
   )

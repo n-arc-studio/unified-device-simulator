@@ -213,3 +213,30 @@ export interface CliRunResultDto {
 
 /** GET /api/cli/commands */
 export type CliCommandsDto = string[]
+
+/** GET /api/auth/me と POST /api/auth/login の応答 (#72) */
+export interface AuthUserDto {
+  id: string
+  userName: string
+  roles: string[]
+}
+
+/** GET /api/users の 1 行 (#72) */
+export interface UserDto {
+  id: string
+  userName: string
+  roles: string[]
+}
+
+/** GET /api/audit の 1 件 (#72) */
+export interface AuditEntryDto {
+  id: number
+  timestamp: string
+  userId: string | null
+  userName: string | null
+  action: string
+  target: string | null
+  detail: string | null
+  remoteIp: string | null
+  success: boolean
+}

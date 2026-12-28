@@ -63,6 +63,7 @@ internal sealed class RestApiTestHost : IAsyncDisposable
     /// <param name="opcua">OPC UA 公開サービス。指定すると <c>/api/opcua</c> を追加 (#47)</param>
     /// <param name="profiles">構成 API を有効にする場合の構成ストア (#70)</param>
     /// <param name="roles">既定のテストユーザーに付与するロール (#72)。null なら admin。</param>
+    /// <param name="audit">監査 API を有効にする場合の監査ログ (#72)</param>
     public static async Task<RestApiTestHost> CreateAsync(
         SimulatorManager manager,
         InMemoryLogSink? logSink = null,
@@ -71,7 +72,8 @@ internal sealed class RestApiTestHost : IAsyncDisposable
         string? pathRoot = null,
         OpcUaPublishingService? opcua = null,
         IProfileStore? profiles = null,
-        IReadOnlyList<string>? roles = null)
+        IReadOnlyList<string>? roles = null,
+        IAuditLog? audit = null)
     {
         var builder = WebApplication.CreateBuilder(Array.Empty<string>());
         builder.Logging.ClearProviders();
@@ -89,7 +91,12 @@ internal sealed class RestApiTestHost : IAsyncDisposable
         app.UseAuthentication();
         app.UseAuthorization();
 
-        app.MapSimulatorApi(manager, logSink, settings, pathRoot, opcua, profiles);
+        app.MapSimulatorApi(manager, logSink, settings, pathRoot, opcua, profiles, audit);
+
+        if (audit is not null)
+        {
+            app.MapAuditApi(audit);
+        }
 
         if (cliRunner is not null)
         {

@@ -26,3 +26,7 @@ frontend/dist/
 # Web ホストの wwwroot は Dockerfile が SPA ビルド成果物で置き換える。
 # ローカルビルドの名残が混ざると古い UI が配信されるため、必ず除外する。
 src/UnifiedDeviceSimulator.Web/wwwroot/
+
+# compose が読むローカルシークレット。イメージには一切焼き込まない (#72)。
+.env
+.env.local

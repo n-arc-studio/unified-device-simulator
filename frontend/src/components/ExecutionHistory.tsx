@@ -1,9 +1,11 @@
-import { useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Card } from './ui'
 import { useToast } from '../toast-context'
 import { useI18n } from '../i18n/locale-context'
 import { useAppState } from '../app-context'
 import type { ExecutionEntry, ExecutionKind } from '../app-context'
+import { api } from '../api/client'
+import type { AuditEntryDto } from '../api/types'
 /** 種別バッジの色。Read 青 / Write 橙 / CLI 紫 / HTTP 緑。 */
 const KIND_CLASS: Record<ExecutionKind, string> = {
   read: 'bg-info/15 text-info',
@@ -35,11 +37,32 @@ export function ExecutionHistory({
   const { t, intl } = useI18n()
   const { executions, clearExecutions } = useAppState()
 
-  const [filter, setFilter] = useState<ExecutionKind | 'all'>(defaultFilter)
+  const [filter, setFilter] = useState<ExecutionKind | 'all' | 'audit'>(defaultFilter)
   const [openId, setOpenId] = useState<string | null>(null)
 
+  // 監査タブはサーバー側の AuditLogs を使う (#72)。ローカル履歴と違いリロードでも消えない。
+  const [auditRows, setAuditRows] = useState<AuditEntryDto[]>([])
+  const [auditError, setAuditError] = useState<string | null>(null)
+
+  const loadAudit = useCallback(() => {
+    api
+      .audit({ take: 500 })
+      .then((list) => {
+        setAuditRows(list)
+        setAuditError(null)
+      })
+      .catch((e) => setAuditError(e instanceof Error ? e.message : String(e)))
+  }, [])
+
+  useEffect(() => {
+    if (filter === 'audit') loadAudit()
+  }, [filter, loadAudit])
+
   const scoped = useMemo(() => executions.filter((e) => kinds.includes(e.kind)), [executions, kinds])
-  const rows = useMemo(() => (filter === 'all' ? scoped : scoped.filter((e) => e.kind === filter)), [scoped, filter])
+  const rows = useMemo(
+    () => (filter === 'all' ? scoped : filter === 'audit' ? [] : scoped.filter((e) => e.kind === filter)),
+    [scoped, filter],
+  )
 
   const kindLabel = (k: ExecutionKind) => t(`hist.kind.${k}` as 'hist.kind.read')
 
@@ -80,7 +103,7 @@ export function ExecutionHistory({
 
   return (
     <Card
-      title={t('hist.title', { n: rows.length })}
+      title={t('hist.title', { n: filter === 'audit' ? auditRows.length : rows.length })}
       actions={
         <>
           <button className="btn btn-ghost" onClick={downloadCsv} disabled={rows.length === 0}>
@@ -92,10 +115,10 @@ export function ExecutionHistory({
         </>
       }
     >
-      <p className="mb-3 text-xs text-slate-500">{t('hist.desc')}</p>
+      <p className="mb-3 text-xs text-slate-500">{filter === 'audit' ? t('audit.desc') : t('hist.desc')}</p>
 
       <div className="mb-3 flex flex-wrap gap-1" role="group" aria-label={t('hist.filter')}>
-        {(['all', ...kinds] as const).map((k) => (
+        {(['all', ...kinds, 'audit'] as const).map((k) => (
           <button
             key={k}
             type="button"
@@ -103,12 +126,14 @@ export function ExecutionHistory({
             className={`btn ${filter === k ? 'btn-primary' : 'btn-ghost'}`}
             onClick={() => setFilter(k)}
           >
-            {k === 'all' ? t('hist.filterAll') : kindLabel(k)}
+            {k === 'all' ? t('hist.filterAll') : k === 'audit' ? t('audit.tab') : kindLabel(k)}
           </button>
         ))}
       </div>
 
-      {rows.length === 0 ? (
+      {filter === 'audit' ? (
+        <AuditTable rows={auditRows} error={auditError} onRetry={loadAudit} />
+      ) : rows.length === 0 ? (
         <p className="rounded-md bg-ink-950 px-3 py-8 text-center font-mono text-[11px] text-slate-500">
           {t('hist.empty')}
         </p>
@@ -140,6 +165,74 @@ export function ExecutionHistory({
         </div>
       )}
     </Card>
+  )
+}
+
+/**
+ * サーバー側監査ログの表 (#72)。`#69` の共有ビューにタブとして組み込んでいるため、
+ * ローカル実行履歴と同じカード内に収まる。読み取りのみで、クリア操作は無い（証跡のため）。
+ */
+function AuditTable({
+  rows,
+  error,
+  onRetry,
+}: {
+  rows: AuditEntryDto[]
+  error: string | null
+  onRetry: () => void
+}) {
+  const { t, intl } = useI18n()
+
+  if (error) {
+    return (
+      <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-err/40 bg-err/10 px-4 py-3 text-xs text-err">
+        <span className="break-all">{t('audit.failedLoad', { msg: error })}</span>
+        <button className="btn btn-ghost" onClick={onRetry}>
+          {t('app.retry')}
+        </button>
+      </div>
+    )
+  }
+
+  if (rows.length === 0) {
+    return <p className="rounded-md bg-ink-950 px-3 py-8 text-center font-mono text-[11px] text-slate-500">{t('common.empty')}</p>
+  }
+
+  return (
+    <div className="scroll-thin h-[40vh] min-h-[240px] overflow-auto">
+      <table className="tbl">
+        <thead className="sticky top-0 bg-ink-850">
+          <tr>
+            <th className="w-24">{t('hist.col.time')}</th>
+            <th className="w-24">{t('audit.col.user')}</th>
+            <th className="w-44">{t('audit.col.action')}</th>
+            <th>{t('hist.col.target')}</th>
+            <th className="w-20">{t('hist.col.outcome')}</th>
+            <th className="w-28">{t('audit.col.ip')}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((e) => (
+            <tr key={e.id} className={e.success ? '' : 'border-l-2 border-err'}>
+              <td className="font-mono text-[11px] text-slate-500">
+                {new Date(e.timestamp).toLocaleTimeString(intl, { hour12: false })}
+              </td>
+              <td className="font-mono text-[11px] text-slate-300">{e.userName ?? '—'}</td>
+              <td className="truncate font-mono text-[11px] text-slate-300" title={e.action}>
+                {e.action}
+              </td>
+              <td className="max-w-0 truncate font-mono text-[11px] text-slate-400" title={e.detail ?? e.target ?? ''}>
+                <span className="block truncate">{[e.target, e.detail].filter(Boolean).join(' · ') || '—'}</span>
+              </td>
+              <td className={`font-mono text-[11px] ${e.success ? 'text-slate-300' : 'text-err'}`}>
+                {e.success ? t('audit.ok') : t('audit.fail')}
+              </td>
+              <td className="font-mono text-[11px] text-slate-500">{e.remoteIp ?? '—'}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   )
 }
 

@@ -1,4 +1,6 @@
 import type {
+  AuditEntryDto,
+  AuthUserDto,
   CliCommandsDto,
   CliRunRequestDto,
   CliRunResultDto,
@@ -17,6 +19,7 @@ import type {
   SimulatorProfileDto,
   StartSimulatorRequest,
   UiSettingsDto,
+  UserDto,
 } from './types'
 
 /** API 到達不能などのエラー。UI 側でメッセージ表示に使う。 */
@@ -58,6 +61,11 @@ export class ApiClient {
       })
     } catch (e) {
       throw new ApiError(e instanceof Error ? e.message : String(e))
+    }
+
+    if (res.status === 401) {
+      // セッション切れ (#72)。AuthProvider が購読してログイン画面へ戻す。
+      window.dispatchEvent(new Event('uds-unauthorized'))
     }
 
     if (!res.ok) {
@@ -239,6 +247,58 @@ export class ApiClient {
 
   runCli(body: CliRunRequestDto): Promise<CliRunResultDto> {
     return this.request<CliRunResultDto>('/cli', { method: 'POST', body: JSON.stringify(body) })
+  }
+
+  // --- 認証 / ユーザー管理 / 監査 (#72) ---------------------------------
+
+  /** 現在のユーザー。未認証は 401 → ApiError。 */
+  me(): Promise<AuthUserDto> {
+    return this.request<AuthUserDto>('/auth/me')
+  }
+
+  login(userName: string, password: string): Promise<AuthUserDto> {
+    return this.request<AuthUserDto>('/auth/login', { method: 'POST', body: JSON.stringify({ userName, password }) })
+  }
+
+  logout(): Promise<void> {
+    return this.request<void>('/auth/logout', { method: 'POST' })
+  }
+
+  changePassword(currentPassword: string, newPassword: string): Promise<void> {
+    return this.request<void>('/auth/password', {
+      method: 'PUT',
+      body: JSON.stringify({ currentPassword, newPassword }),
+    })
+  }
+
+  /** ユーザー一覧（admin）。viewer/operator は 403。 */
+  users(): Promise<UserDto[]> {
+    return this.request<UserDto[]>('/users')
+  }
+
+  createUser(body: { userName: string; password: string; roles: string[] }): Promise<UserDto> {
+    return this.request<UserDto>('/users', { method: 'POST', body: JSON.stringify(body) })
+  }
+
+  replaceUserRoles(id: string, roles: string[]): Promise<UserDto> {
+    return this.request<UserDto>(`/users/${encodeURIComponent(id)}/roles`, { method: 'PUT', body: JSON.stringify({ roles }) })
+  }
+
+  resetUserPassword(id: string, password: string): Promise<void> {
+    return this.request<void>(`/users/${encodeURIComponent(id)}/password`, { method: 'PUT', body: JSON.stringify({ password }) })
+  }
+
+  deleteUser(id: string): Promise<void> {
+    return this.request<void>(`/users/${encodeURIComponent(id)}`, { method: 'DELETE' })
+  }
+
+  /** 監査ログ（新しい順）。 */
+  audit(query: { take?: number; user?: string; action?: string } = {}): Promise<AuditEntryDto[]> {
+    const q = new URLSearchParams()
+    q.set('take', String(query.take ?? 300))
+    if (query.user) q.set('user', query.user)
+    if (query.action) q.set('action', query.action)
+    return this.request<AuditEntryDto[]>(`/audit?${q.toString()}`)
   }
 }
 
