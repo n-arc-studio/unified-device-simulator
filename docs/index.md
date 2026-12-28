@@ -107,6 +107,27 @@ curl http://localhost:5080/openapi/v1.json
 ファイルパスを受け取る API（スナップショット / シナリオ）は、`--path-root` の配下に限定されます。
 範囲外のパスは **403**、空のパスは **400** を返します。
 
+### デバイス値の読み取りと表示書式
+
+`GET /api/devices/{id}/{type}/{address}?size=N` は、先頭 1 語ではなく **N ワードぶんの実バイト列**を
+返します (#74)。以前は `size` を指定しても先頭 2 バイトしか返らず、D100 / D101 にまたがる
+32bit 値（`float` / `int` / `uint`）を REST 経由で取り出せませんでした。
+`size` が大きいほど確保ワード数が増えるため、`SimulatorManager.MaxAccessWords`（256）で丸めます。
+スナップショットの `size` も丸め後の値になります。
+
+SPA のモニタ／クライアントはこのバイト列を `frontend/src/format.ts` の `interpretBytes` で解釈します。
+監視行ごとに次の 3 つを指定できます (#74)。
+
+| 項目 | 選択肢 | 既定 |
+| --- | --- | --- |
+| 書式 | `ushort` `short` `int` `uint` `float` `hex` `bin` `bool` | `ushort` |
+| 語数 | 1 / 2 / 4 ワード | 書式から自動（`int` `uint` `float` は 2、他は 1） |
+| 語順 | `little` `big` `littleWordSwap` `bigWordSwap` | `little` |
+
+語順は `Core.ByteOrder` に対応します。シミュレータ内部は常にリトルエンディアン保存のため、
+`little` が実データそのまま、他は実機側の並びに読み替えるための指定です。
+旧 `formatWord`（16bit 前提）は非推奨になりました。
+
 ### SignalR ハブ
 
 `/hubs/live`（閲覧ポリシー `uds.view` を要求 (#72)）。`LiveTicker` が統計とデバイス値を配信し、

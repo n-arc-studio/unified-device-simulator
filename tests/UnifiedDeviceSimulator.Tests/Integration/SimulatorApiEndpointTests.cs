@@ -210,6 +210,92 @@ public class SimulatorApiEndpointTests
     }
 
     [Fact]
+    public async Task Devices_Get_TwoWordRead_ReturnsBothConsecutiveWords()
+    {
+        await using var manager = new SimulatorManager(NullLoggerFactory.Instance);
+        await using var host = await RestApiTestHost.CreateAsync(manager);
+        var id = await host.StartSimulatorAsync();
+
+        await host.Client.PutAsJsonAsync($"/api/devices/{id}/D/50", new DeviceWriteRequest { Word = 0x1234 });
+        await host.Client.PutAsJsonAsync($"/api/devices/{id}/D/51", new DeviceWriteRequest { Word = 0x5678 });
+
+        var get = await host.Client.GetFromJsonAsync<DeviceSnapshot>($"/api/devices/{id}/D/50?size=2");
+
+        // size=2 は先頭語だけでなく 2 語ぶんのバイト列を返す (#74)。
+        get!.Bytes.Should().Equal(0x34, 0x12, 0x78, 0x56);
+    }
+
+    [Fact]
+    public async Task Devices_Get_TwoWordRead_PreservesFullFloatSpan()
+    {
+        await using var manager = new SimulatorManager(NullLoggerFactory.Instance);
+        await using var host = await RestApiTestHost.CreateAsync(manager);
+        var id = await host.StartSimulatorAsync();
+
+        const float expected = 1234.5f;
+        var bytes = BitConverter.GetBytes(expected);
+        await host.Client.PutAsJsonAsync(
+            $"/api/devices/{id}/D/100?size=2",
+            new DeviceWriteRequest { Bytes = bytes.Select(b => (int)b).ToArray() });
+
+        var get = await host.Client.GetFromJsonAsync<DeviceSnapshot>($"/api/devices/{id}/D/100?size=2");
+
+        // 従来は先頭 16bit しか返らず、D100/D101 にまたがる 32bit 値を復元できなかった (#74)。
+        get!.Bytes.Should().HaveCount(4);
+        BitConverter.ToSingle([.. get.Bytes.Select(b => (byte)b)], 0).Should().Be(expected);
+        // 便宜フィールドの word は依然として先頭 2 バイトのみ。
+        get.Word.Should().Be(BitConverter.ToUInt16(bytes, 0));
+    }
+
+    [Fact]
+    public async Task Devices_Put_TwoWordWrite_WritesEachWordToItsOwnAddress()
+    {
+        await using var manager = new SimulatorManager(NullLoggerFactory.Instance);
+        await using var host = await RestApiTestHost.CreateAsync(manager);
+        var id = await host.StartSimulatorAsync();
+
+        var put = await host.Client.PutAsJsonAsync(
+            $"/api/devices/{id}/D/70?size=2",
+            new DeviceWriteRequest { Bytes = new[] { 0x11, 0x22, 0x33, 0x44 } });
+        put.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        var low = await host.Client.GetFromJsonAsync<DeviceSnapshot>($"/api/devices/{id}/D/70");
+        var high = await host.Client.GetFromJsonAsync<DeviceSnapshot>($"/api/devices/{id}/D/71");
+
+        low!.Word.Should().Be(0x2211);
+        high!.Word.Should().Be(0x4433);
+    }
+
+    [Fact]
+    public async Task Devices_Get_TwoWordRead_WhenUpperWordUnset_ReturnsEmptyBytes()
+    {
+        await using var manager = new SimulatorManager(NullLoggerFactory.Instance);
+        await using var host = await RestApiTestHost.CreateAsync(manager);
+        var id = await host.StartSimulatorAsync();
+
+        await host.Client.PutAsJsonAsync($"/api/devices/{id}/D/60", new DeviceWriteRequest { Word = 7 });
+
+        var get = await host.Client.GetFromJsonAsync<DeviceSnapshot>($"/api/devices/{id}/D/60?size=2");
+
+        // 32bit 値として成立しないので「未設定」扱い。半分だけの値を返さない (#74)。
+        get!.Bytes.Should().BeEmpty();
+        get.Word.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task Devices_Get_OversizedSizeQuery_IsClampedToMaxAccessWords()
+    {
+        await using var manager = new SimulatorManager(NullLoggerFactory.Instance);
+        await using var host = await RestApiTestHost.CreateAsync(manager);
+        var id = await host.StartSimulatorAsync();
+
+        var get = await host.Client.GetFromJsonAsync<DeviceSnapshot>($"/api/devices/{id}/D/80?size=999999");
+
+        // size はクエリ文字列。語単位アクセスすると巨大値がそのままループ回数になるため上限で抑える (#74)。
+        get!.Size.Should().Be(SimulatorManager.MaxAccessWords);
+    }
+
+    [Fact]
     public async Task Devices_PutWithoutValue_ReturnsBadRequestWithJapaneseMessage()
     {
         await using var manager = new SimulatorManager(NullLoggerFactory.Instance);

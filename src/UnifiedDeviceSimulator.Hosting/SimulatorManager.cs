@@ -220,6 +220,12 @@ public sealed class SimulatorManager : IAsyncDisposable
     }
 
     /// <summary>
+    /// 1 回のアクセスで許す最大ワード数。`size` はクエリ文字列なので、
+    /// 巨大値でメモリを確保されないよう上限を設ける (#74)。
+    /// </summary>
+    public const int MaxAccessWords = 256;
+
+    /// <summary>
     /// デバイス値を読み取る。
     /// </summary>
     /// <param name="id">シミュレータ ID</param>
@@ -234,8 +240,15 @@ public sealed class SimulatorManager : IAsyncDisposable
             return null;
         }
 
-        var bytes = entry.Simulator.GetDeviceValue(new DeviceAddress(type, address, size));
-        return DeviceSnapshot.From(id, type, address, size, bytes);
+        var words = Math.Clamp(size, 1, MaxAccessWords);
+        // size > 1 のとき GetDeviceValue だと先頭ワードしか返らず 32bit 値が潰れるため、
+        // 語単位アクセスへ切り替える (#74)。語単位非対応の実装は従来どおり先頭語のみ。
+        var bytes = words == 1
+            ? entry.Simulator.GetDeviceValue(new DeviceAddress(type, address, words))
+            : entry.Simulator is DeviceSimulatorBase worded
+                ? worded.GetDeviceWords(type, address, words)
+                : entry.Simulator.GetDeviceValue(new DeviceAddress(type, address, words));
+        return DeviceSnapshot.From(id, type, address, words, bytes);
     }
 
     /// <summary>
@@ -256,7 +269,17 @@ public sealed class SimulatorManager : IAsyncDisposable
             return false;
         }
 
-        entry.Simulator.SetDeviceValue(new DeviceAddress(type, address, size), value);
+        var words = Math.Clamp(size, 1, MaxAccessWords);
+        if (words == 1 || entry.Simulator is not DeviceSimulatorBase worded)
+        {
+            entry.Simulator.SetDeviceValue(new DeviceAddress(type, address, words), value);
+        }
+        else
+        {
+            // 語ごとに別キーを持つシミュレータでも 32bit 値が正しいアドレスへ届くようにする (#74)。
+            worded.SetDeviceWords(type, address, value);
+        }
+
         return true;
     }
 

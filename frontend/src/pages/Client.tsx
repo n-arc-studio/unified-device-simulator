@@ -6,7 +6,7 @@ import { useToast } from '../toast-context'
 import { useI18n } from '../i18n/locale-context'
 import { useAppState } from '../app-context'
 import { api } from '../api/client'
-import { formatWord, readFormats, type ReadFormat } from '../format'
+import { formatBytes, readFormats, type ReadFormat } from '../format'
 import type { DeviceInfoDto } from '../api/types'
 
 function message(e: unknown): string {
@@ -26,7 +26,7 @@ export default function Client() {
 
   const [target, setTarget] = useState('')
   const [attached, setAttached] = useState('')
-  const [format, setFormat] = useState<ReadFormat>('short')
+  const [format, setFormat] = useState<ReadFormat>('ushort')
   const [kind, setKind] = useState('D')
   const [number, setNumber] = useState('100')
   const [words, setWords] = useState('1')
@@ -125,7 +125,7 @@ export default function Client() {
         })
         return
       }
-      const value = formatWord(snap.word, snap.bytes, format)
+      const value = formatBytes(snap.bytes, format, size)
       setReadResult(value)
       toast.push(t('client.toast.read', { addr }), 'info')
       pushExecution({
@@ -164,7 +164,7 @@ export default function Client() {
       const v = Number(writeVal)
       const body = Number.isFinite(v) ? { word: Math.trunc(v) & 0xffff } : { bytes: [0] }
       const snap = await api.writeDevice(serverId, kind.toUpperCase(), Number(number) || 0, body, size)
-      const value = formatWord(snap.word, snap.bytes, format)
+      const value = formatBytes(snap.bytes, format, size)
       setReadResult(value)
       toast.push(t('client.toast.written', { addr, value: writeVal }), 'success')
       pushExecution({
@@ -195,9 +195,10 @@ export default function Client() {
     }
   }, [addr, format, kind, number, pushExecution, serverId, t, toast, writeVal, words])
 
-  /** 監視対象はダッシュボードのデバイスモニタと共通の一覧を使う。 */
+  /** 監視対象はダッシュボードのデバイスモニタと共通の一覧を使う。選択中の書式・語数をそのまま引き渡す (#74)。 */
   const addToMonitor = () => {
-    if (!addWatch(addr)) {
+    const size = Number(words) || 1
+    if (!addWatch(addr, format, size)) {
       toast.push(t('client.toast.monExists', { addr }), 'warn')
       return
     }

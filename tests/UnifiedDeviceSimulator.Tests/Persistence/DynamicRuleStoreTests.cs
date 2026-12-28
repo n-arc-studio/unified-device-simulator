@@ -129,9 +129,9 @@ public class DynamicRuleStoreTests
         db.Profiles.Set([Profile("a")]);
         db.Profiles.ReplaceDynamics("a", [Rule("keep"), Rule("drop")]);
 
-        var saved = db.Profiles.ReplaceDynamics("a", [Rule("keep", address: 777)]);
+        var saved = db.Profiles.ReplaceDynamics("a", [Rule("keep", address: 777)])!;
 
-        saved!.Select(r => r.Id).Should().Equal("keep");
+        saved.Select(r => r.Id).Should().Equal("keep");
         saved.Single(r => r.Id == "keep").Address.Should().Be(777);
         db.Profiles.GetDynamics("a")!.Select(r => r.Id).Should().Equal("keep");
     }

@@ -78,8 +78,8 @@ public class ProfileDynamicsApiTests
         });
         response.StatusCode.Should().Be(HttpStatusCode.OK);
 
-        var saved = await host.Client.GetFromJsonAsync<List<DynamicValueRule>>("/api/profiles/p1/dynamics");
-        saved!.Select(r => r.Id).Should().Equal("gui", "noise");
+        var saved = (await host.Client.GetFromJsonAsync<List<DynamicValueRule>>("/api/profiles/p1/dynamics"))!;
+        saved.Select(r => r.Id).Should().Equal("gui", "noise");
         saved.Single(r => r.Id == "gui").Mode.Should().Be("random");
         saved.Single(r => r.Id == "gui").Step.Should().Be(11);
 

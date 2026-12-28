@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { AppCtx, type AppState, type ExecutionEntry, type SimProfile, type SimulatorRow } from './app-context'
+import { AppCtx, type AppState, type ExecutionEntry, type SimProfile, type SimulatorRow, type WatchEntry } from './app-context'
+import { byteOrders, defaultSizeFor, readFormats, type ByteOrderName, type ReadFormat } from './format'
 import { ApiClient, ApiError, DEFAULT_API_BASE } from './api/client'
 import { LiveConnection } from './api/live'
 import type {
@@ -20,20 +21,46 @@ const OUTPUT_LEN = 10_000
 /** 構成保存の trailing デバウンス。連続編集を 1 回の PUT にまとめる (#71)。 */
 const PROFILE_PERSIST_DELAY_MS = 400
 
-const defaultWatch = ['D100', 'D101', 'M0', 'M1']
+/** 監視エントリの既定書式。ビットデバイスらしいアドレスは `bool` にする (#74)。 */
+function watchEntry(addr: string, format: ReadFormat = 'ushort'): WatchEntry {
+  return { addr, format, size: defaultSizeFor(format), byteOrder: 'little' }
+}
 
-function loadWatch(): string[] {
+const defaultWatch: WatchEntry[] = [
+  watchEntry('D100'),
+  watchEntry('D101'),
+  watchEntry('M0', 'bool'),
+  watchEntry('M1', 'bool'),
+]
+
+/**
+ * `pls.watch` を読み出す (#74)。
+ * 旧形式（文字列配列）はマイグレーションせず既定値へ戻す。書式情報を推測できないため。
+ */
+function loadWatch(): WatchEntry[] {
   try {
     const raw = localStorage.getItem(WATCH_KEY)
     if (!raw) return defaultWatch
-    const parsed = JSON.parse(raw) as string[]
-    return Array.isArray(parsed) ? parsed : defaultWatch
+    const parsed: unknown = JSON.parse(raw)
+    if (!Array.isArray(parsed)) return defaultWatch
+    const list: WatchEntry[] = []
+    for (const item of parsed) {
+      if (typeof item === 'string') return defaultWatch // 旧形式
+      if (typeof item !== 'object' || item === null) continue
+      const e = item as Partial<WatchEntry>
+      if (typeof e.addr !== 'string' || e.addr.trim() === '') continue
+      const format = readFormats.includes(e.format as ReadFormat) ? (e.format as ReadFormat) : 'ushort'
+      const size = typeof e.size === 'number' && e.size >= 1 && e.size <= 8 ? Math.trunc(e.size) : defaultSizeFor(format)
+      const byteOrder = byteOrders.includes(e.byteOrder as ByteOrderName) ? (e.byteOrder as ByteOrderName) : 'little'
+      list.push({ addr: e.addr.trim().toUpperCase(), format, size, byteOrder })
+    }
+    return list.length > 0 ? list : defaultWatch
   } catch {
     return defaultWatch
   }
 }
 
-function saveWatch(list: string[]): void {
+function saveWatch(list: WatchEntry[]): void {
   try {
     localStorage.setItem(WATCH_KEY, JSON.stringify(list))
   } catch {
@@ -114,7 +141,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   const [settings, setSettings] = useState<AppState['settings']>(null)
   const [opcua, setOpcua] = useState<AppState['opcua']>(null)
   const [profiles, setProfiles] = useState<SimProfile[]>([])
-  const [watch, setWatch] = useState<string[]>(loadWatch)
+  const [watch, setWatch] = useState<WatchEntry[]>(loadWatch)
   const [serverSims, setServerSims] = useState<SimulatorDto[]>([])
   const [stats, setStats] = useState<RuntimeStatsDto>(emptyStats)
   const [statsHistory, setStatsHistory] = useState<number[]>([])
@@ -500,10 +527,11 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     setError(null)
   }, [cancelPersist])
 
-  // --- デバイスモニタの監視アドレス --------------------------------------
+  // --- デバイスモニタの監視エントリ --------------------------------------
   // クライアント画面の「監視に追加」とダッシュボードのモニタが同じ一覧を使う。
+  // 書式・語数・語順はエントリ単位で持つ (#74)。
   const watchRef = useRef(watch)
-  const setWatchSync = useCallback((updater: (prev: string[]) => string[]) => {
+  const setWatchSync = useCallback((updater: (prev: WatchEntry[]) => WatchEntry[]) => {
     const next = updater(watchRef.current)
     watchRef.current = next
     saveWatch(next)
@@ -511,17 +539,32 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const addWatch = useCallback(
-    (addr: string) => {
+    (addr: string, format: ReadFormat = 'ushort', size?: number, byteOrder: ByteOrderName = 'little') => {
       const normalized = addr.trim().toUpperCase()
-      if (normalized === '' || watchRef.current.includes(normalized)) return false
-      setWatchSync((prev) => [normalized, ...prev])
+      if (normalized === '' || watchRef.current.some((w) => w.addr === normalized)) return false
+      const resolvedSize = size && size >= 1 ? Math.trunc(size) : defaultSizeFor(format)
+      setWatchSync((prev) => [{ addr: normalized, format, size: resolvedSize, byteOrder }, ...prev])
       return true
     },
     [setWatchSync],
   )
 
+  const updateWatch = useCallback(
+    (addr: string, patch: Partial<Omit<WatchEntry, 'addr'>>) =>
+      setWatchSync((prev) =>
+        prev.map((w) => {
+          if (w.addr !== addr) return w
+          const format = patch.format ?? w.format
+          // 書式を変えたら語数を自動決定し直す（呼び出し側が明示的に size を渡せば上書きできる）(#74)
+          const size = patch.size !== undefined ? Math.max(1, Math.trunc(patch.size)) : patch.format ? defaultSizeFor(format) : w.size
+          return { ...w, ...patch, format, size }
+        }),
+      ),
+    [setWatchSync],
+  )
+
   const removeWatch = useCallback(
-    (addr: string) => setWatchSync((prev) => prev.filter((x) => x !== addr)),
+    (addr: string) => setWatchSync((prev) => prev.filter((x) => x.addr !== addr)),
     [setWatchSync],
   )
 
@@ -615,6 +658,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       removeRow,
       resetProfiles,
       addWatch,
+      updateWatch,
       removeWatch,
       refreshLogs,
       clearLogs,
@@ -647,6 +691,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       removeRow,
       resetProfiles,
       addWatch,
+      updateWatch,
       removeWatch,
       refreshLogs,
       clearLogs,
