@@ -51,6 +51,18 @@
       "values": [0, 100, 250, 100]
     },
     {
+      "id": "pressure",
+      "type": "D",
+      "address": 204,
+      "mode": "sine",
+      "intervalMs": 400,
+      "min": 0,
+      "max": 250.5,
+      "periodMs": 15000,
+      "format": "float",
+      "byteOrder": "little"
+    },
+    {
       "id": "running-lamp",
       "type": "M",
       "address": 20,

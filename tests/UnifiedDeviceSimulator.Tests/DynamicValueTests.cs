@@ -219,6 +219,142 @@ public class DynamicValueTests
         new DynamicValueRule { Min = 0 }.ResolvedFormat.Should().Be("ushort");
     }
 
+    [Theory]
+    [InlineData(0.5, 0, 100, null, "float")]
+    [InlineData(1, 0, 100, 12.5, "float")]
+    [InlineData(1, -0.25, 100, null, "float")]
+    [InlineData(1, 0, 100, null, "ushort")]
+    [InlineData(1, -10, 100, null, "short")]
+    public void Normalize_InfersFloatFromFractionalSettings(double step, double min, double max, double? initial, string expected)
+    {
+        var rule = new DynamicValueRule
+        {
+            Type = "D",
+            Address = 1,
+            Step = step,
+            Min = min,
+            Max = max,
+            Initial = initial,
+        }.Normalize();
+
+        rule.ResolvedFormat.Should().Be(expected);
+    }
+
+    [Fact]
+    public void Normalize_InfersFloatFromFractionalValues()
+    {
+        var rule = new DynamicValueRule { Type = "D", Address = 1, Values = { 1.5, 2 } }.Normalize();
+
+        rule.ResolvedFormat.Should().Be("float");
+    }
+
+    [Fact]
+    public void ResolvedSize_IsTwoWordsFor32BitFormats()
+    {
+        new DynamicValueRule { Type = "D", Address = 1, Format = "float" }.ResolvedSize.Should().Be(2);
+        new DynamicValueRule { Type = "D", Address = 1, Format = "int" }.ResolvedSize.Should().Be(2);
+        new DynamicValueRule { Type = "D", Address = 1, Format = "ushort" }.ResolvedSize.Should().Be(1);
+    }
+
+    [Fact]
+    public void Normalize_KeepsExplicitSizeButNeverBelowFormatMinimum()
+    {
+        new DynamicValueRule { Type = "D", Address = 1, Format = "float", Size = 3 }.Normalize().Size.Should().Be(3);
+        new DynamicValueRule { Type = "D", Address = 1, Format = "float", Size = 1 }.Normalize().Size.Should().Be(2);
+    }
+
+    [Theory]
+    [InlineData("little")]
+    [InlineData("big")]
+    [InlineData("littleWordSwap")]
+    [InlineData("bigWordSwap")]
+    public void EncodeThenDecode_RoundTripsEveryByteOrder(string order)
+    {
+        var rule = new DynamicValueRule { Type = "D", Address = 1, Format = "int", ByteOrder = order }.Normalize();
+        const int value = 0x1234_5678;
+
+        var bytes = rule.Encode(value);
+
+        bytes.Should().HaveCount(4);
+        rule.TryDecode(bytes, out var decoded).Should().BeTrue();
+        decoded.Should().Be(value);
+    }
+
+    [Fact]
+    public void Encode_BigEndianPlacesMostSignificantWordFirst()
+    {
+        var rule = new DynamicValueRule { Type = "D", Address = 1, Format = "int", ByteOrder = "big" }.Normalize();
+
+        rule.Encode(0x1234_5678).Should().Equal(0x12, 0x34, 0x56, 0x78);
+    }
+
+    [Fact]
+    public void Encode_LittleEndianWordSwapKeepsWordOrderAndSwapsBytesWithinWord()
+    {
+        var rule = new DynamicValueRule { Type = "D", Address = 1, Format = "int", ByteOrder = "littleWordSwap" }.Normalize();
+
+        rule.Encode(0x1234_5678).Should().Equal(0x56, 0x78, 0x12, 0x34);
+    }
+
+    [Fact]
+    public void Encode_BigEndianWordSwapReversesWordsOnly()
+    {
+        var rule = new DynamicValueRule { Type = "D", Address = 1, Format = "int", ByteOrder = "bigWordSwap" }.Normalize();
+
+        rule.Encode(0x1234_5678).Should().Equal(0x34, 0x12, 0x78, 0x56);
+    }
+
+    [Fact]
+    public void Encode_SignExtendsWhenSizeExceedsFormatLength()
+    {
+        DynamicValueRule.Encode(-5, "short", 2, ByteOrder.LittleEndian)
+            .Should().Equal(0xFB, 0xFF, 0xFF, 0xFF);
+    }
+
+    [Fact]
+    public void TryDecode_RejectsBytesShorterThanRequiredWords()
+    {
+        var rule = new DynamicValueRule { Type = "D", Address = 1, Format = "float" }.Normalize();
+
+        rule.TryDecode([0x00, 0x00], out _).Should().BeFalse("1 ワードだけでは 32bit 値を解釈できない");
+    }
+
+    [Fact]
+    public void Normalize_RejectsUnknownByteOrder()
+    {
+        var rule = new DynamicValueRule { Type = "D", Address = 1, ByteOrder = "middle" };
+
+        var act = () => rule.Normalize();
+
+        act.Should().Throw<ArgumentException>().WithMessage("*middle*");
+    }
+
+    [Fact]
+    public void Next_FloatWrap_ReachesUpperBound()
+    {
+        var rule = new DynamicValueRule
+        {
+            Type = "D",
+            Address = 1,
+            Mode = "increment",
+            Min = 0,
+            Max = 100,
+            Step = 0.5,
+            Format = "float",
+        }.Normalize();
+
+        var current = 0d;
+        var seen = new List<double>();
+        for (var i = 0; i < 210; i++)
+        {
+            current = rule.Next(current, 0, 0, SeededRandom);
+            seen.Add(current);
+        }
+
+        seen.Should().Contain(100d, "折り返し幅で上限が下限へ潰れて上限に到達しない不具合を修正 (#75)");
+        seen.Should().OnlyContain(v => v >= 0d && v <= 100d);
+    }
+
     [Fact]
     public void Rule_IsSerializableWithJsonNames()
     {
@@ -386,6 +522,124 @@ public class DynamicValueTests
     }
 
     #endregion
+
+    [Fact]
+    public void Engine_FloatRule_WritesTwoConsecutiveWords()
+    {
+        using var simulator = new MitsubishiMCSimulator();
+        var rule = new DynamicValueRule
+        {
+            Type = "D",
+            Address = 100,
+            Mode = "increment",
+            Min = 0,
+            Max = 100,
+            Step = 0.5,
+            Format = "float",
+        }.Normalize();
+        simulator.Dynamics.Upsert(rule);
+
+        simulator.Dynamics.Tick(TimeSpan.FromMilliseconds(1000));
+
+        // 2 ワード読むと元の浮動小数値が復元できること (#75)。
+        var bytes = simulator.GetDeviceWords("D", 100, 2);
+        bytes.Should().HaveCount(4);
+        ((double)BitConverter.ToSingle(bytes!, 0)).Should().BeApproximately(0.5, 0.0001);
+        ReadWord(simulator, "D", 101).Should().NotBe((ushort)0, "上位語にも値が乗る");
+    }
+
+    [Fact]
+    public void Engine_FloatRule_ContinuesFromMemoryAcrossTicks()
+    {
+        using var simulator = new MitsubishiMCSimulator();
+        var rule = new DynamicValueRule
+        {
+            Type = "D",
+            Address = 200,
+            Mode = "increment",
+            Min = 0,
+            Max = 10,
+            Step = 1.25,
+            Format = "float",
+        }.Normalize();
+        simulator.Dynamics.Upsert(rule);
+
+        for (var i = 0; i < 3; i++)
+        {
+            simulator.Dynamics.Tick(TimeSpan.FromMilliseconds(1000));
+        }
+
+        var bytes = simulator.GetDeviceWords("D", 200, 2);
+        ((double)BitConverter.ToSingle(bytes!, 0)).Should().BeApproximately(3.75, 0.0001, "メモリ上の 32bit 値を読み直して加算する");
+    }
+
+    [Fact]
+    public void Engine_IntRule_WritesTwoConsecutiveWords()
+    {
+        using var simulator = new MitsubishiMCSimulator();
+        var rule = new DynamicValueRule
+        {
+            Type = "D",
+            Address = 300,
+            Mode = "increment",
+            Min = 0,
+            Max = 100_000,
+            Step = 70_000,
+            Format = "int",
+        }.Normalize();
+        simulator.Dynamics.Upsert(rule);
+
+        simulator.Dynamics.Tick(TimeSpan.FromMilliseconds(1000));
+
+        BitConverter.ToInt32(simulator.GetDeviceWords("D", 300, 2)!, 0).Should().Be(70_000);
+    }
+
+    [Fact]
+    public void Engine_FloatRule_UpdatesTwoModbusRegisters()
+    {
+        using var simulator = new ModbusSimulator();
+        var rule = new DynamicValueRule
+        {
+            Type = "4X",
+            Address = 10,
+            Mode = "increment",
+            Min = 0,
+            Max = 100,
+            Step = 2.5,
+            Format = "float",
+        }.Normalize();
+        simulator.Dynamics.Upsert(rule);
+
+        simulator.Dynamics.Tick(TimeSpan.FromMilliseconds(1000));
+
+        var high = simulator.GetDeviceValue(new DeviceAddress("4X", 11));
+        high.Should().NotBeNull();
+        BitConverter.ToUInt16(high!, 0).Should().NotBe((ushort)0, "2 語目が未更新だと float が復元できない (#75)");
+
+        var bytes = simulator.GetDeviceWords("4X", 10, 2);
+        ((double)BitConverter.ToSingle(bytes!, 0)).Should().BeApproximately(2.5, 0.0001);
+    }
+
+    [Fact]
+    public void GetDeviceWords_ReturnsNullWhenAnyWordIsMissing()
+    {
+        using var simulator = new MitsubishiMCSimulator();
+        simulator.SetDeviceValue(new DeviceAddress("D", 400), BitConverter.GetBytes((ushort)7));
+
+        simulator.GetDeviceWords("D", 400, 2).Should().BeNull("上位語が未設定なら誤解釈しない");
+        simulator.GetDeviceWords("D", 400, 1).Should().Equal(BitConverter.GetBytes((ushort)7));
+    }
+
+    [Fact]
+    public void SetDeviceWords_SpreadsBytesAcrossAddresses()
+    {
+        using var simulator = new MitsubishiMCSimulator();
+
+        simulator.SetDeviceWords("D", 500, [0x11, 0x22, 0x33, 0x44]);
+
+        ReadWord(simulator, "D", 500).Should().Be(0x2211);
+        ReadWord(simulator, "D", 501).Should().Be(0x4433);
+    }
 
     private static ushort ReadWord(DeviceSimulatorBase simulator, string type, int address)
     {

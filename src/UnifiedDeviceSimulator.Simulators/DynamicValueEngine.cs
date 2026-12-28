@@ -282,8 +282,8 @@ public sealed class DynamicValueEngine : IDisposable
         var rule = slot.Rule;
         try
         {
-            var address = new DeviceAddress(rule.Type, rule.Address);
-            var bytes = _simulator.GetDeviceValue(address);
+            // 32bit 値は複数ワードにまたがるため、語単位で読み書きする (#75)。
+            var bytes = _simulator.GetDeviceWords(rule.Type, rule.Address, rule.ResolvedSize);
 
             // メモリが未設定、または書式違いで解读できない場合はエンジン側の直前値を継続利用する。
             var current = rule.TryDecode(bytes, out var decoded)
@@ -291,7 +291,7 @@ public sealed class DynamicValueEngine : IDisposable
                 : slot.LastValue ?? rule.Initial ?? rule.Min;
 
             var next = rule.Next(current, slot.ElapsedTotalMs, slot.AppliedCount, slot.Random);
-            _simulator.SetDeviceValue(address, rule.Encode(next));
+            _simulator.SetDeviceWords(rule.Type, rule.Address, rule.Encode(next));
 
             slot.LastValue = next;
             slot.LastAppliedAt = DateTime.UtcNow;

@@ -238,6 +238,8 @@ await simulator.StopAsync();
 
 - **定義場所**: シナリオファイルの `dynamics`、`simulator.json` の `simulators[].dynamics`、REST API
 - **モード**: `increment` / `decrement` / `random` / `sine` / `toggle` / `sequence`
+- **32bit 値**: `format` が `int` / `float` のルールは 2 ワード連続を確保します。`size` で語数を、
+  `byteOrder`（`little` / `big` / `littleWordSwap` / `bigWordSwap`）で語順を指定できます (#75)
 - **実行**: [`DynamicValueEngine`](xref:UnifiedDeviceSimulator.Simulators.DynamicValueEngine) が
   25 ms 分解能の `PeriodicTimer` で各ルールを評価します。シミュレータの停止中は一時停止し、再起動で再開します
 - **優先順位**: シナリオの `dynamics` を適用後に `simulator.json` の `dynamics` を同一 ID で上書きします

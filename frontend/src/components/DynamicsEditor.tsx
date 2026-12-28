@@ -1,16 +1,19 @@
 import { useState } from 'react'
 import { useI18n } from '../i18n/locale-context'
 import {
+  dynamicByteOrders,
   dynamicFormats,
   dynamicModes,
+  naturalWordCount,
   type DeviceInfoDto,
+  type DynamicByteOrder,
   type DynamicFormat,
   type DynamicMode,
   type DynamicRuleDto,
   type DynamicValueDto,
 } from '../api/types'
 import type { TKey } from '../i18n/dict'
-import { newDynamicRule } from './dynamics-model'
+import { applyFormatDefaults, newDynamicRule, resolveDynamicFormat } from './dynamics-model'
 
 const modeKeys: Record<DynamicMode, TKey> = {
   increment: 'dyn.mode.increment',
@@ -155,6 +158,8 @@ export function DynamicsEditor({
           {rules.map((r, i) => {
             const status = statuses?.[r.id && r.id !== '' ? r.id : `${r.type}${r.address}`]
             const fields = fieldsFor(r.mode)
+            const resolved = resolveDynamicFormat(r)
+            const is32Bit = naturalWordCount(resolved) > 1
             const catalog = deviceTypes && deviceTypes.length > 0 ? deviceTypes : null
             const typeKnown = catalog === null || catalog.some((d) => d.type.toUpperCase() === r.type.toUpperCase())
             return (
@@ -242,7 +247,7 @@ export function DynamicsEditor({
                     <select
                       className="field mt-1 w-full"
                       value={r.format ?? ''}
-                      onChange={(e) => patch(i, { format: e.target.value === '' ? null : (e.target.value as DynamicFormat) })}
+                      onChange={(e) => patch(i, applyFormatDefaults(r, e.target.value === '' ? null : (e.target.value as DynamicFormat)))}
                       aria-label={t('dyn.format')}
                     >
                       <option value="">{t('dyn.format.auto')}</option>
@@ -252,7 +257,29 @@ export function DynamicsEditor({
                         </option>
                       ))}
                     </select>
+                    {!r.format && (
+                      <span className="mt-1 block text-[10px] text-slate-500">
+                        {t('dyn.format.resolved', { format: resolved, size: naturalWordCount(resolved) })}
+                      </span>
+                    )}
                   </label>
+                  {is32Bit && (
+                    <label className="block text-[11px] text-slate-400" title={t('dyn.byteOrder.hint')}>
+                      {t('dyn.byteOrder')}
+                      <select
+                        className="field mt-1 w-full"
+                        value={r.byteOrder ?? 'little'}
+                        onChange={(e) => patch(i, { byteOrder: e.target.value as DynamicByteOrder })}
+                        aria-label={t('dyn.byteOrder')}
+                      >
+                        {dynamicByteOrders.map((o) => (
+                          <option key={o} value={o}>
+                            {o}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
                   {fields.includes('values') && <ValuesField values={r.values} onValues={(v) => patch(i, { values: v })} />}
                   <label className="flex items-center gap-1.5 pt-4 text-[11px] text-slate-400">
                     <input

@@ -158,9 +158,38 @@ curl http://localhost:8080/api/devices/mitsubishi-0/D/0
 ```
 
 共通フィールドは `type` / `address` / `mode` / `intervalMs` / `step` / `min` / `max` / `values` /
-`periodMs` / `format` / `wrap` / `enabled` / `id`。`id` を省略すると `{TYPE}{ADDRESS}` になり、
+`periodMs` / `format` / `size` / `byteOrder` / `wrap` / `enabled` / `id`。`id` を省略すると `{TYPE}{ADDRESS}` になり、
 同じ ID のルールは置き換わります。シナリオの `dynamics` を適用した後に
 `simulator.json` の `dynamics` が重ねて適用されるため、同一 ID では `simulator.json` 側が優先されます。
+
+#### 32bit 値（`int` / `float`）
+
+`format` に `int` または `float` を指定すると、ルールは **2 ワード連続**（例: `D100` と `D101`）を確保します (#75)。
+`size` を明示するとそれ以上のワード数を確保でき、書式の自然長より小さくはなりません。
+`format` を省略（自動）した場合は、`step` / `min` / `max` / `initial` / `values` に小数が含まれていれば
+`float`、それ以外は `min` が負なら `short`・それ以外なら `ushort` に解決されます。
+
+`byteOrder` は 32bit 値をワードへ展開する順序で、既定は `little`（三菱 MC 系）です。
+Modbus などワイヤ上ビッグエンディアン機器に合わせる場合は `big` を指定します。
+指定できる値は `little` / `big` / `littleWordSwap` / `bigWordSwap`。
+
+```json
+{
+  "id": "temperature-f",
+  "type": "D",
+  "address": 100,
+  "mode": "increment",
+  "intervalMs": 500,
+  "step": 0.5,
+  "min": 0,
+  "max": 100,
+  "format": "float",
+  "byteOrder": "little"
+}
+```
+
+上記のルールは `D100` / `D101` の 2 ワードに単精度浮動小数を書き込むため、
+クライアントが 2 ワード読むと元の値がそのまま復元できます。
 
 ```bash
 # 起動中のシミュレータへ 2 件反映
