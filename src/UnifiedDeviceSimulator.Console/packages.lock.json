@@ -209,6 +209,7 @@
       "unifieddevicesimulator.opcua": {
         "type": "Project",
         "dependencies": {
+          "Microsoft.Extensions.DependencyInjection": "[11.0.1, )",
           "OPCFoundation.NetStandard.Opc.Ua.Configuration": "[1.5.378.210, )",
           "OPCFoundation.NetStandard.Opc.Ua.Server": "[1.5.378.210, )",
           "UnifiedDeviceSimulator.Core": "[1.0.0, )"

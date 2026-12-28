@@ -20,6 +20,7 @@
   <!-- OPC UA スタックは 1.5.x に固定。2.0.x は net10.0 専用なので本プロジェクトでも利用可能だが、
        API 変更を追従していないため段階的に移行する (#47)。 -->
   <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="11.0.1" />
     <PackageReference Include="OPCFoundation.NetStandard.Opc.Ua.Configuration" Version="1.5.378.210" />
     <PackageReference Include="OPCFoundation.NetStandard.Opc.Ua.Server" Version="1.5.378.210" />
   </ItemGroup>
