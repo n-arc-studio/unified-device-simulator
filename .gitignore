@@ -38,3 +38,11 @@ src/UnifiedDeviceSimulator.Web/wwwroot/
 # 雛形は .env.example。
 .env
 .env.local
+
+# DocFX トップページが参照する画像 (hero / architecture / スクリーンショット) は生成物。
+#   node tools/generate-graphics.mjs     # SVG 2 枚
+#   node tools/capture-screenshots.mjs   # Web GUI の実キャプチャ 5 枚
+#   node tools/make-placeholder.mjs      # 撮影できない環境向けのプレースホルダ
+# CI の docs ジョブが Pages ビルド前に自動生成するため、コミットしない。
+/images/
+tools/node_modules/

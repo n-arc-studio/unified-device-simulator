@@ -1,4 +1,8 @@
 - name: Home
   href: index.md
+- name: リリース情報
+  href: docs/release-info.md
+- name: セキュリティ
+  href: docs/security-anonymous-access-audit.md
 - name: API
   href: api/

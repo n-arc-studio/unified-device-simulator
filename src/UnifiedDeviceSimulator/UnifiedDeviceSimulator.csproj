@@ -20,6 +20,7 @@
     <PackageId>UnifiedDeviceSimulator</PackageId>
     <Description>Multi-protocol industrial device simulator and client library - Mitsubishi MC / Omron FINS / Keyence SLMP / Modbus TCP. Ships the simulator classes and the protocol clients in a single package.</Description>
     <PackageTags>PLC;Simulator;Mitsubishi;Omron;Keyence;Modbus;MC;FINS;SLMP;Industrial;Automation</PackageTags>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
     <TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);AddBundledAssemblies</TargetsForTfmSpecificContentInPackage>
   </PropertyGroup>
 
@@ -52,6 +53,11 @@
     <_BundledAssembly Include="UnifiedDeviceSimulator.Protocols.Omron" />
     <_BundledAssembly Include="UnifiedDeviceSimulator.Protocols.Keyence" />
     <_BundledAssembly Include="UnifiedDeviceSimulator.Protocols.Modbus" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- nuget.org の「Readme」タブに表示する説明文（英語版は nuget/README.en.md）。 -->
+    <None Include="..\..\nuget\README.md" Pack="true" PackagePath="README.md" />
   </ItemGroup>
 
   <Target Name="AddBundledAssemblies">

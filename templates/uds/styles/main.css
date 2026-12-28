@@ -1,0 +1,373 @@
+/* DocFX デフォルトテンプレートの上書き。
+   frontend/src/index.css の @theme と同じ産業計装風ダークパレットに揃える。
+   変数名も SPA に合わせてあるので、どちらか直せばもう一方も追従させやすい。 */
+:root {
+  --uds-ink-950: #07090c;
+  --uds-ink-900: #0d1117;
+  --uds-ink-850: #11161d;
+  --uds-ink-800: #161c24;
+  --uds-ink-700: #1f2731;
+  --uds-ink-600: #2a3541;
+  --uds-line: #232c37;
+
+  --uds-accent: #22d3ee;
+  --uds-accent-400: #67e8f9;
+  --uds-accent-600: #0891b2;
+
+  --uds-ok: #34d399;
+  --uds-warn: #fbbf24;
+  --uds-err: #f87171;
+  --uds-info: #60a5fa;
+
+  --uds-text: #e5e7eb;
+  --uds-text-dim: #cbd5e1;
+  --uds-text-muted: #94a3b8;
+  --uds-text-faint: #64748b;
+}
+
+/* ── 全体 ─────────────────────────────────────────────── */
+body {
+  background: var(--uds-ink-950);
+  color: var(--uds-text);
+  /* 産業計装風のグリッド（SPA の .grid-bg と同じ） */
+  background-image:
+    linear-gradient(to right, rgb(34 211 238 / 0.035) 1px, transparent 1px),
+    linear-gradient(to bottom, rgb(34 211 238 / 0.035) 1px, transparent 1px);
+  background-size: 32px 32px;
+  background-attachment: fixed;
+}
+
+a {
+  color: var(--uds-accent-400);
+}
+a:hover,
+a:focus {
+  color: var(--uds-accent);
+}
+
+hr {
+  border-top-color: var(--uds-line);
+}
+
+/* ── ヘッダー / ナビ ──────────────────────────────────── */
+.navbar,
+.navbar-default,
+#navbar {
+  background: var(--uds-ink-900);
+  border-color: var(--uds-line);
+}
+.navbar-brand,
+.navbar-brand:hover,
+.navbar-brand:focus {
+  color: var(--uds-text);
+  font-weight: 700;
+}
+.navbar-default .navbar-nav > li > a,
+.navbar-default .navbar-text {
+  color: var(--uds-text-dim);
+}
+.navbar-default .navbar-nav > li > a:hover,
+.navbar-default .navbar-nav > li > a:focus {
+  color: var(--uds-accent);
+  background: var(--uds-ink-700);
+}
+.navbar-default .navbar-nav > .active > a,
+.navbar-default .navbar-nav > .active > a:hover {
+  color: var(--uds-accent);
+  background: var(--uds-ink-800);
+}
+.navbar-toggle {
+  border-color: var(--uds-ink-600);
+}
+.navbar-toggle .icon-bar {
+  background: var(--uds-text-muted);
+}
+
+/* ── 検索ボックス ─────────────────────────────────────── */
+#search-form,
+#search-results {
+  color: var(--uds-text);
+}
+#search-query,
+.form-control {
+  background: var(--uds-ink-800);
+  border: 1px solid var(--uds-ink-600);
+  color: var(--uds-text);
+  border-radius: 6px;
+}
+#search-query::placeholder,
+.form-control::placeholder {
+  color: var(--uds-text-faint);
+}
+#search-query:focus,
+.form-control:focus {
+  background: var(--uds-ink-800);
+  border-color: var(--uds-accent-600);
+  color: var(--uds-text);
+  box-shadow: 0 0 0 2px rgb(34 211 238 / 0.15);
+}
+.search-results > .search-list-title {
+  color: var(--uds-text-faint);
+}
+.search-results a {
+  color: var(--uds-accent-400);
+}
+
+/* ── 左 TOC ──────────────────────────────────────────── */
+.toc,
+body .toc {
+  background: transparent;
+}
+.toc .nav > li > a {
+  color: var(--uds-text-dim);
+}
+.toc .nav > li > a:hover,
+.toc .nav > li > a:focus {
+  color: var(--uds-accent);
+  background: var(--uds-ink-800);
+}
+.toc .nav > li.active > a,
+.toc .nav > li.active > a:hover,
+.toc .nav > li.active > a:focus {
+  color: var(--uds-accent);
+  background: var(--uds-ink-800);
+  border-left: 2px solid var(--uds-accent-600);
+}
+.toc .nav > li > .expand-stub::before,
+.toc .nav > li.active > .expand-stub::before {
+  color: var(--uds-text-faint);
+}
+.toc-filter > input {
+  background: var(--uds-ink-800);
+  border-color: var(--uds-ink-600);
+  color: var(--uds-text);
+}
+.toc-filter > .filter-icon,
+.toc-filter > .clear-icon {
+  color: var(--uds-text-faint);
+}
+
+/* ── 右アフィックス ──────────────────────────────────── */
+.affix > ul.level1 > li > a {
+  color: var(--uds-text-muted);
+}
+.affix > ul.level1 > li > a:hover,
+.affix ul > li.active > a,
+.affix ul > li.active > a:hover {
+  color: var(--uds-accent);
+}
+.affix h5 {
+  color: var(--uds-text-faint);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+/* ── 本文 ────────────────────────────────────────────── */
+.content h1,
+.content h2,
+.content h3,
+.content h4,
+.content h5,
+.content h6 {
+  color: var(--uds-text);
+}
+.content h2 {
+  border-bottom: 1px solid var(--uds-line);
+  padding-bottom: 0.3em;
+}
+
+blockquote {
+  border-left: 3px solid var(--uds-accent-600);
+  background: var(--uds-ink-900);
+  color: var(--uds-text-dim);
+}
+
+/* ── 表 ──────────────────────────────────────────────── */
+table {
+  background: var(--uds-ink-900);
+  border: 1px solid var(--uds-line);
+}
+table th {
+  background: var(--uds-ink-850);
+  color: var(--uds-text-faint);
+  border: 1px solid var(--uds-line);
+  font-size: 0.75rem;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+table td {
+  border: 1px solid var(--uds-line);
+  color: var(--uds-text-dim);
+}
+table tr:nth-child(even) td {
+  background: rgb(255 255 255 / 0.015);
+}
+table tr:hover td {
+  background: rgb(34 211 238 / 0.05);
+}
+
+/* ── コード ──────────────────────────────────────────── */
+code,
+kbd,
+pre {
+  background: var(--uds-ink-850);
+  color: var(--uds-accent-400);
+  border: 1px solid var(--uds-line);
+  border-radius: 4px;
+}
+pre {
+  background: var(--uds-ink-900);
+  color: var(--uds-text);
+  padding: 0.85rem 1rem;
+}
+pre code {
+  background: transparent;
+  border: 0;
+  color: inherit;
+}
+
+/* highlight.js（デフォルトは明色テーマなので反転させる） */
+.hljs {
+  background: var(--uds-ink-900);
+  color: var(--uds-text);
+}
+.hljs-comment,
+.hljs-quote {
+  color: var(--uds-text-faint);
+  font-style: italic;
+}
+.hljs-keyword,
+.hljs-selector-tag,
+.hljs-literal,
+.hljs-name {
+  color: var(--uds-info);
+}
+.hljs-string,
+.hljs-type {
+  color: var(--uds-ok);
+}
+.hljs-number,
+.hljs-meta,
+.hljs-built_in {
+  color: var(--uds-warn);
+}
+.hljs-title,
+.hljs-section,
+.hljs-attr,
+.hljs-attribute,
+.hljs-variable,
+.hljs-template-variable {
+  color: var(--uds-accent-400);
+}
+.hljs-addition {
+  color: var(--uds-ok);
+}
+.hljs-deletion {
+  color: var(--uds-err);
+}
+
+/* ── 注意書き（[!NOTE] / [!WARNING] 等）───────────────── */
+div.alert {
+  background: var(--uds-ink-850);
+  border: 1px solid var(--uds-line);
+  border-left: 3px solid var(--uds-info);
+  color: var(--uds-text-dim);
+  border-radius: 6px;
+}
+div.alert-warning {
+  border-left-color: var(--uds-warn);
+}
+div.alert-danger {
+  border-left-color: var(--uds-err);
+}
+div.alert-success {
+  border-left-color: var(--uds-ok);
+}
+
+/* ── パンくず / ページネーション ──────────────────────── */
+.breadcrumb {
+  background: transparent;
+  border-bottom: 1px solid var(--uds-line);
+}
+.breadcrumb > li,
+.breadcrumb > li + li::before {
+  color: var(--uds-text-faint);
+}
+.breadcrumb > .active {
+  color: var(--uds-text-muted);
+}
+.pagination > li > a {
+  background: var(--uds-ink-850);
+  border-color: var(--uds-line);
+  color: var(--uds-text-dim);
+}
+.pagination > li > a:hover {
+  background: var(--uds-ink-700);
+  color: var(--uds-accent);
+}
+.pagination > .active > a,
+.pagination > .active > a:hover {
+  background: var(--uds-accent-600);
+  border-color: var(--uds-accent-600);
+  color: #04121a;
+}
+
+/* ── API 一覧（Managed Reference）─────────────────────── */
+.inherited span,
+.inherited a {
+  color: var(--uds-text-muted);
+}
+.inherited h4.inherited,
+.inheritance h5,
+.inherited h5 {
+  color: var(--uds-text-faint);
+}
+.inherited .content {
+  border-top: 1px solid var(--uds-line);
+  border-bottom: 1px solid var(--uds-line);
+}
+span.tyname,
+.tyname {
+  color: var(--uds-text);
+}
+.inheritance .inheritance a {
+  color: var(--uds-accent-400);
+}
+
+/* ── フッター ────────────────────────────────────────── */
+footer {
+  background: var(--uds-ink-900);
+  border-top: 1px solid var(--uds-line);
+  color: var(--uds-text-faint);
+}
+footer a {
+  color: var(--uds-text-muted);
+}
+footer a:hover {
+  color: var(--uds-accent);
+}
+
+/* ── その他 ──────────────────────────────────────────── */
+::selection {
+  background: rgb(34 211 238 / 0.28);
+}
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--uds-ink-600);
+  border-radius: 4px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
