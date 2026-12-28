@@ -41,15 +41,15 @@ export function PasswordModal({ onClose }: { onClose: () => void }) {
       <form onSubmit={(e) => void submit(e)} className="space-y-3">
         <label className="block text-xs text-slate-400">
           {t('auth.currentPassword')}
-          <input className="input mt-1" type="password" value={current} onChange={(e) => setCurrent(e.target.value)} autoComplete="current-password" autoFocus required />
+          <input className="field mt-1 w-full" type="password" value={current} onChange={(e) => setCurrent(e.target.value)} autoComplete="current-password" autoFocus required />
         </label>
         <label className="block text-xs text-slate-400">
           {t('auth.newPassword')}
-          <input className="input mt-1" type="password" value={next} onChange={(e) => setNext(e.target.value)} autoComplete="new-password" required />
+          <input className="field mt-1 w-full" type="password" value={next} onChange={(e) => setNext(e.target.value)} autoComplete="new-password" required />
         </label>
         <label className="block text-xs text-slate-400">
           {t('auth.confirmPassword')}
-          <input className="input mt-1" type="password" value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="new-password" required />
+          <input className="field mt-1 w-full" type="password" value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="new-password" required />
         </label>
         {error && (
           <p role="alert" className="rounded-md border border-err/40 bg-err/10 px-3 py-2 text-xs text-err">

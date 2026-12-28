@@ -45,7 +45,7 @@ export default function Login() {
         <label className="mb-3 block text-xs text-slate-400">
           {t('auth.user')}
           <input
-            className="input mt-1"
+            className="field mt-1 w-full"
             value={userName}
             onChange={(e) => setUserName(e.target.value)}
             autoFocus
@@ -56,7 +56,7 @@ export default function Login() {
         <label className="mb-4 block text-xs text-slate-400">
           {t('auth.password')}
           <input
-            className="input mt-1"
+            className="field mt-1 w-full"
             type="password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
