@@ -1,0 +1,13 @@
+{
+  "name": "uds-tools",
+  "private": true,
+  "type": "module",
+  "description": "docs 用画像（hero / architecture / スクリーンショット）の生成スクリプト",
+  "scripts": {
+    "graphics": "node prepare-images.mjs",
+    "screenshots": "node prepare-images.mjs --screenshots"
+  },
+  "devDependencies": {
+    "playwright": "^1.57.0"
+  }
+}
