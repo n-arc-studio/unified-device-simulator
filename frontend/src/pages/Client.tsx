@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Card } from '../components/ui'
+import { CliRunner } from '../components/CliRunner'
 import { useToast } from '../toast-context'
 import { useI18n } from '../i18n/locale-context'
 import { useAppState } from '../app-context'
@@ -40,6 +41,12 @@ export default function Client() {
   const connected = serverId !== ''
 
   const addr = useMemo(() => `${kind.toUpperCase()}${number}`, [kind, number])
+
+  /** CLI ランナーへ自動入力する対象。接続中が最優先、無ければ「接続」カードの選択を使う。 */
+  const cliSim = useMemo(
+    () => running.find((s) => (s.serverId ?? '') === (serverId !== '' ? serverId : target)) ?? null,
+    [running, serverId, target],
+  )
 
   // --- デバイス種別カタログ ---------------------------------------------
   useEffect(() => {
@@ -232,6 +239,8 @@ export default function Client() {
           <p className="mt-2 text-[11px] text-slate-500">{t('client.monHint')}</p>
         </div>
       </Card>
+
+      <CliRunner sim={cliSim} />
 
       <Card title={t('client.devicesTitle', { n: devices.length })}>
         <div className="mb-3 flex gap-2">

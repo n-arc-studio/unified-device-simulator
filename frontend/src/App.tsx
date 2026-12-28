@@ -2,7 +2,7 @@ import { useState } from 'react'
 import Dashboard from './pages/Dashboard'
 import Logs from './pages/Logs'
 import Client from './pages/Client'
-import Cli from './pages/Cli'
+import ConfigFile from './pages/ConfigFile'
 import Settings from './pages/Settings'
 import Manual from './pages/Manual'
 import { ToastProvider } from './components/Toast'
@@ -13,13 +13,13 @@ import { LocaleProvider } from './i18n/LocaleProvider'
 import { useI18n } from './i18n/locale-context'
 import type { TKey } from './i18n/dict'
 
-type Tab = 'dashboard' | 'logs' | 'client' | 'cli' | 'manual' | 'settings'
+type Tab = 'dashboard' | 'logs' | 'client' | 'config' | 'manual' | 'settings'
 
 const nav: Array<{ id: Tab; labelKey: TKey; icon: string }> = [
   { id: 'dashboard', labelKey: 'nav.dashboard', icon: '◧' },
   { id: 'logs', labelKey: 'nav.logs', icon: '☰' },
   { id: 'client', labelKey: 'nav.client', icon: '⇄' },
-  { id: 'cli', labelKey: 'nav.cli', icon: '❯' },
+  { id: 'config', labelKey: 'nav.config', icon: '❯' },
   { id: 'manual', labelKey: 'nav.manual', icon: '?' },
   { id: 'settings', labelKey: 'nav.settings', icon: '⚙' },
 ]
@@ -140,7 +140,7 @@ function Shell() {
           {tab === 'dashboard' && <Dashboard />}
           {tab === 'logs' && <Logs />}
           {tab === 'client' && <Client />}
-          {tab === 'cli' && <Cli />}
+          {tab === 'config' && <ConfigFile />}
           {tab === 'manual' && <Manual />}
           {tab === 'settings' && <Settings />}
         </main>

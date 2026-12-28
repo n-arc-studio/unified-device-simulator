@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { AppCtx, type AppState, type SimProfile, type SimulatorRow } from './app-context'
+import { AppCtx, type AppState, type ExecutionEntry, type SimProfile, type SimulatorRow } from './app-context'
 import { ApiClient, ApiError, DEFAULT_API_BASE } from './api/client'
 import { LiveConnection } from './api/live'
 import type { LogEntryDto, RuntimeStatsDto, SimulatorDto, StartSimulatorRequest, UiSettingsDto } from './api/types'
@@ -7,6 +7,7 @@ import type { LogEntryDto, RuntimeStatsDto, SimulatorDto, StartSimulatorRequest,
 const PROFILES_KEY = 'pls.profiles'
 const WATCH_KEY = 'pls.watch'
 const HISTORY_LEN = 40
+const EXECUTION_LEN = 50
 
 const defaultWatch = ['D100', 'D101', 'M0', 'M1']
 
@@ -88,6 +89,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   const [stats, setStats] = useState<RuntimeStatsDto>(emptyStats)
   const [statsHistory, setStatsHistory] = useState<number[]>([])
   const [logs, setLogs] = useState<LogEntryDto[]>([])
+  const [executions, setExecutions] = useState<ExecutionEntry[]>([])
 
   const apiRef = useRef(new ApiClient(DEFAULT_API_BASE))
   const profilesRef = useRef(profiles)
@@ -447,6 +449,17 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     return res.cleared
   }, [])
 
+  // --- 実行履歴 (#62) ----------------------------------------------------
+  // CLI ランナーや HTTP ランナーの実行結果を 1 箇所に積む。ブラウザには保存しない。
+  const execSeq = useRef(0)
+  const pushExecution = useCallback((entry: Omit<ExecutionEntry, 'id' | 'startedAt'>) => {
+    execSeq.current += 1
+    const item: ExecutionEntry = { ...entry, id: `e${execSeq.current}`, startedAt: new Date().toISOString() }
+    setExecutions((prev) => [item, ...prev].slice(0, EXECUTION_LEN))
+  }, [])
+
+  const clearExecutions = useCallback(() => setExecutions([]), [])
+
   const saveSettings = useCallback(async (next: UiSettingsDto) => {
     setSettings(await apiRef.current.saveSettings(next))
     // 設定保存は OPC UA 公開へも反映されるため、状態を再取得する (#47)。
@@ -485,6 +498,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       stats,
       statsHistory,
       logs,
+      executions,
       watch,
       runningCount: sims.filter((s) => s.running).length,
       connectionCount: sims.reduce((a, s) => a + (s.running ? s.connections : 0), 0),
@@ -499,6 +513,8 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       removeWatch,
       refreshLogs,
       clearLogs,
+      pushExecution,
+      clearExecutions,
       saveSettings,
       resetSettings,
       refreshOpcUa,
@@ -515,6 +531,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       stats,
       statsHistory,
       logs,
+      executions,
       watch,
       startRow,
       stopRow,
@@ -527,6 +544,8 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       removeWatch,
       refreshLogs,
       clearLogs,
+      pushExecution,
+      clearExecutions,
       saveSettings,
       resetSettings,
       refreshOpcUa,

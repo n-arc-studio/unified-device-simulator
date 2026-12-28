@@ -24,6 +24,30 @@ export interface SimulatorRow extends SimProfile {
   orphan: boolean
 }
 
+/** CLI / HTTP 実行の履歴 1 件 (#62)。読み書きの実行履歴へも共有する (#69)。 */
+export interface ExecutionEntry {
+  /** クライアント発行の一意 ID */
+  id: string
+  /** 実行経路 */
+  kind: 'cli' | 'http'
+  /** 1 行で示すコマンド（`UnifiedDeviceSimulator.Console read ...` や `GET /api/...`） */
+  label: string
+  /** 実行開始時刻（ISO） */
+  startedAt: string
+  /** 終了コード。HTTP は HTTP ステータス、未取得は null */
+  exitCode: number | null
+  /** 成否の短い表示（`exit 0` / `200 OK` など） */
+  statusText: string
+  /** 成否 */
+  ok: boolean
+  /** 所要時間（ms） */
+  elapsedMs: number
+  /** 標準出力 / レスポンス本文 */
+  output: string
+  /** 標準エラー / エラー本文 */
+  errorText: string
+}
+
 export interface AppState {
   /** 初期ロード完了 */
   ready: boolean
@@ -41,6 +65,9 @@ export interface AppState {
   /** スループットの時系列（SignalR の stats 配信から蓄積） */
   statsHistory: number[]
   logs: LogEntryDto[]
+
+  /** CLI / HTTP 実行の履歴。新しい順。ブラウザには保存しない (#62)。 */
+  executions: ExecutionEntry[]
 
   runningCount: number
   connectionCount: number
@@ -61,6 +88,11 @@ export interface AppState {
 
   refreshLogs: () => Promise<void>
   clearLogs: () => Promise<number>
+
+  /** 実行履歴へ 1 件積む。ID と開始時刻はここで採番する (#62)。 */
+  pushExecution: (entry: Omit<ExecutionEntry, 'id' | 'startedAt'>) => void
+  /** 実行履歴を空にする (#62)。 */
+  clearExecutions: () => void
   saveSettings: (next: UiSettingsDto) => Promise<void>
   resetSettings: () => Promise<UiSettingsDto>
   refreshOpcUa: () => Promise<void>

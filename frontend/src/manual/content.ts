@@ -239,6 +239,13 @@ export const manualSections: ManualSection[] = [
           'This screen does not run continuous monitoring. Pressing "Add to Monitor" registers the address with the Device Monitor on the dashboard, which then tracks its value and trend. Change the interval or format on the dashboard.',
         ),
       },
+      {
+        kind: 'p',
+        text: L(
+          '「CLI ランナー」カードは、同じ接続先をコンソールクライアントとして叩くためのパネルです。サーバーが許可しているコマンド（read / write / list-devices / status）を一覧から選び、そのコマンドが受け付けるオプションだけを表示します。接続中のシミュレータがあればホスト・ポート・プロトコルを自動入力し、実行結果は下の履歴として積み残します。',
+          'The "CLI Runner" card drives the same endpoint as a console client. Pick from the commands the server allows (read / write / list-devices / status); only the options that command accepts are shown. When a simulator is connected, host, port and protocol are prefilled, and every run is appended to the history below instead of overwriting the last one.',
+        ),
+      },
     ],
   },
 
@@ -249,7 +256,7 @@ export const manualSections: ManualSection[] = [
     blocks: [
       {
         kind: 'p',
-        text: L('CLI / 設定ファイル画面では、コンソール版のコマンドを GUI から組み立てて実行できます。生成されたコマンドラインはそのままスクリプトや CI で再利用できます。', 'The CLI / Config screen builds and runs console commands from the GUI. The generated command line can be reused as-is in scripts or CI.'),
+        text: L('このページはコンソール版そのものの使い方です。GUI からの実行はクライアントタブの「CLI ランナー」、設定ファイルの編集は設定ファイルタブで行います。生成されたコマンドラインはそのままスクリプトや CI で再利用できます。', 'This page documents the console program itself. From the GUI, run commands with the "CLI Runner" card on the Client tab, and edit simulator.json on the Config File tab. The generated command line can be reused as-is in scripts or CI.'),
       },
       {
         kind: 'table',
@@ -431,6 +438,37 @@ export const manualSections: ManualSection[] = [
         text: L(
           'id を省略すると {TYPE}{ADDRESS} が ID になります。同じ ID のルールは置き換わり、シナリオの dynamics より後に simulator.json の dynamics が適用されるため、同一 ID では設定ファイル側が優先されます。実行は 25 ms 分解能のタイマーで、シミュレータの停止中は一時停止し、再起動で再開します。',
           'Omitting id gives the rule the ID {TYPE}{ADDRESS}. Rules with the same ID replace each other, and simulators[].dynamics is applied after the scenario dynamics, so the config file wins for a shared ID. Rules run on a 25 ms resolution timer; they pause while the simulator is stopped and resume when it starts again.',
+        ),
+      },
+    ],
+  },
+
+  {
+    id: 'config',
+    icon: '❯',
+    title: L('設定ファイル', 'Config File'),
+    blocks: [
+      {
+        kind: 'p',
+        text: L(
+          '設定ファイルタブは、ヘッドレス設定 simulator.json を書くためのページです。起動方法、フォームと JSON の両方向で編集できるエディタ、設定項目のリファレンス表だけを置き、実行系（CLI ランナーなど）はクライアントタブにまとめました。',
+          'The Config File tab is where you write the headless simulator.json. It holds only the start-up command, an editor you can drive from either the form or the JSON, and the settings reference table. Everything that runs things (the CLI runner and so on) lives on the Client tab.',
+        ),
+      },
+      {
+        kind: 'ol',
+        items: [
+          L('「＋ 追加」で起動したいシミュレータを 1 行ずつ登録します。', 'Add one row per simulator with "+ Add".'),
+          L('REST API・ログレベル・共通シナリオ・OPC UA 公開を設定します。', 'Set the REST API, log level, shared scenario and OPC UA publishing.'),
+          L('「JSON をコピー」または「simulator.json を保存」でファイルとして書き出します。', 'Export it with "Copy JSON" or "Save simulator.json".'),
+          L('UnifiedDeviceSimulator.Web --config simulator.json で起動します。', 'Start it with UnifiedDeviceSimulator.Web --config simulator.json.'),
+        ],
+      },
+      {
+        kind: 'p',
+        text: L(
+          'フォームと JSON は双方向です。JSON 側で編集した内容もフォームに反映され、設定に問題がある場合はフィールドの近くにエラーとして出ます。設定項目の意味が分からないときは、下の「設定項目」表に JSON のプロパティと 1:1 で対応する説明があります。',
+          'The form and the JSON stay in sync. Edits made in the JSON are reflected in the form, and problems are reported next to the offending field. The "Settings reference" table below maps 1:1 to the JSON properties.',
         ),
       },
     ],
