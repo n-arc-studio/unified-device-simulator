@@ -4,10 +4,10 @@
     "net10.0": {
       "Microsoft.Extensions.DependencyInjection": {
         "type": "Transitive",
-        "resolved": "10.0.16",
-        "contentHash": "lsWeN69Zagl5ohY+2dPJ+QgdAuDGwqPpYQmGgVKZ+o+FHrIB7YaUc9TpmnH+2HFJwtt0sZBTxPRRVr+z4HTbhQ==",
+        "resolved": "11.0.1",
+        "contentHash": "jP60yZEsYAVbGHSGHF8oi/QBdDo+X1D0iH21/19Wv5BcUxhCILwjNS3qMAn+IDLiAceN9wXCvBx1VWUaT6Z4YQ==",
         "dependencies": {
-          "Microsoft.Extensions.DependencyInjection.Abstractions": "10.0.16"
+          "Microsoft.Extensions.DependencyInjection.Abstractions": "11.0.1"
         }
       },
       "Microsoft.Extensions.DependencyInjection.Abstractions": {
@@ -111,7 +111,7 @@
       "unifieddevicesimulator.opcua": {
         "type": "Project",
         "dependencies": {
-          "Microsoft.Extensions.Logging.Abstractions": "[11.0.1, )",
+          "Microsoft.Extensions.DependencyInjection": "[11.0.1, )",
           "OPCFoundation.NetStandard.Opc.Ua.Configuration": "[1.5.378.210, )",
           "OPCFoundation.NetStandard.Opc.Ua.Server": "[1.5.378.210, )",
           "UnifiedDeviceSimulator.Core": "[1.0.0, )"

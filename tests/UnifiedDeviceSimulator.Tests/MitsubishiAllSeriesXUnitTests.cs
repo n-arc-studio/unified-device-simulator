@@ -15,7 +15,7 @@ public class MitsubishiAllSeriesXUnitTests
     {
         // すべてのPLCシリーズ列挙値が適切に定義されているかテスト
         var seriesValues = Enum.GetValues<MitsubishiPLCSeries>();
-        seriesValues.Length.Should().BeGreaterOrEqualTo(10, "10個以上のPLCシリーズが定義されている必要があります");
+        seriesValues.Length.Should().BeGreaterThanOrEqualTo(10, "10個以上のPLCシリーズが定義されている必要があります");
 
         foreach (var series in seriesValues)
         {
@@ -193,7 +193,7 @@ public class MitsubishiAllSeriesXUnitTests
         // ファクトリメソッドのテスト
         var allSimulators = MitsubishiPLCSimulatorFactory.CreateAllSimulators();
 
-        allSimulators.Should().HaveCountGreaterOrEqualTo(10, "10個以上のシミュレータが作成される必要があります");
+        allSimulators.Should().HaveCountGreaterThanOrEqualTo(10, "10個以上のシミュレータが作成される必要があります");
 
         foreach (MitsubishiPLCSeries series in Enum.GetValues<MitsubishiPLCSeries>())
         {
@@ -216,12 +216,12 @@ public class MitsubishiAllSeriesXUnitTests
     {
         // 利用可能シリーズの取得テスト
         var availableSeries = MitsubishiPLCSimulatorFactory.GetAvailableSeries();
-        availableSeries.Should().HaveCountGreaterOrEqualTo(10, "10個以上の利用可能シリーズが取得される必要があります");
+        availableSeries.Should().HaveCountGreaterThanOrEqualTo(10, "10個以上の利用可能シリーズが取得される必要があります");
 
         // ポート番号でソートされているかチェック
         for (int i = 0; i < availableSeries.Count - 1; i++)
         {
-            availableSeries[i].Port.Should().BeLessOrEqualTo(availableSeries[i + 1].Port, "利用可能シリーズがポート番号順にソートされていません");
+            availableSeries[i].Port.Should().BeLessThanOrEqualTo(availableSeries[i + 1].Port, "利用可能シリーズがポート番号順にソートされていません");
         }
     }
 
