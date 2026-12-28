@@ -16,7 +16,7 @@
 
   <ItemGroup>
     <!-- net10.0 化に伴い、Console / Hosting / Tests で既に使われている 10.0.16 へ統一 (#47)。 -->
-    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.16" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="11.0.1" />
     <!-- Microsoft.SourceLink.GitHub は Directory.Build.props で全ライブラリに付与 (#31)。 -->
   </ItemGroup>
 

@@ -42,7 +42,7 @@
   <ItemGroup>
     <!-- Core が依存する外部パッケージ。PrivateAssets=all で伝搬が消えるため、
          利用側に届くようここで宣言する (#31)。 -->
-    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.16" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="11.0.1" />
   </ItemGroup>
 
   <!-- 同梱するアセンブリ。ProjectReference により OutputPath へ揃うため名前で列挙する。 -->

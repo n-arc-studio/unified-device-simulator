@@ -181,6 +181,15 @@
         "resolved": "10.0.16",
         "contentHash": "MTCvZDWqNy4bLfR2fHpndBnbBEz518Ptme0rpIZC1RFY1j5juGv8TLjk8JDlpF1s424bqza/50aGfPTOQqR/1g=="
       },
+      "Microsoft.Extensions.Logging.Abstractions": {
+        "type": "Transitive",
+        "resolved": "11.0.1",
+        "contentHash": "j+PCC0f+zoadnp5WKUi3nEXgKRzT9YngpHyxxcYeWyf9HnJIbnOYRKXfLnrUwtDhwuBvIiBcNMTNxs7tdeWo/A==",
+        "dependencies": {
+          "Microsoft.Extensions.DependencyInjection.Abstractions": "11.0.1",
+          "System.Diagnostics.DiagnosticSource": "11.0.1"
+        }
+      },
       "Microsoft.OpenApi": {
         "type": "Transitive",
         "resolved": "2.13.0",
@@ -324,6 +333,11 @@
           "System.Composition.Runtime": "9.0.0"
         }
       },
+      "System.Diagnostics.DiagnosticSource": {
+        "type": "Transitive",
+        "resolved": "11.0.1",
+        "contentHash": "ZoXxzRlqESIeIQTa849ROokip2026g20rvyfA5ogrOmhrxXqn7Sqs8Y2iI2vlVVBxACbKlGmIdxGGeRYlauikA=="
+      },
       "unifieddevicesimulator.console": {
         "type": "Project",
         "dependencies": {
@@ -336,7 +350,10 @@
         }
       },
       "unifieddevicesimulator.core": {
-        "type": "Project"
+        "type": "Project",
+        "dependencies": {
+          "Microsoft.Extensions.Logging.Abstractions": "[11.0.1, )"
+        }
       },
       "unifieddevicesimulator.data": {
         "type": "Project",
@@ -369,30 +386,35 @@
       "unifieddevicesimulator.protocols.keyence": {
         "type": "Project",
         "dependencies": {
+          "Microsoft.Extensions.Logging.Abstractions": "[11.0.1, )",
           "UnifiedDeviceSimulator.Core": "[1.0.0, )"
         }
       },
       "unifieddevicesimulator.protocols.mitsubishi": {
         "type": "Project",
         "dependencies": {
+          "Microsoft.Extensions.Logging.Abstractions": "[11.0.1, )",
           "UnifiedDeviceSimulator.Core": "[1.0.0, )"
         }
       },
       "unifieddevicesimulator.protocols.modbus": {
         "type": "Project",
         "dependencies": {
+          "Microsoft.Extensions.Logging.Abstractions": "[11.0.1, )",
           "UnifiedDeviceSimulator.Core": "[1.0.0, )"
         }
       },
       "unifieddevicesimulator.protocols.omron": {
         "type": "Project",
         "dependencies": {
+          "Microsoft.Extensions.Logging.Abstractions": "[11.0.1, )",
           "UnifiedDeviceSimulator.Core": "[1.0.0, )"
         }
       },
       "unifieddevicesimulator.simulators": {
         "type": "Project",
         "dependencies": {
+          "Microsoft.Extensions.Logging.Abstractions": "[11.0.1, )",
           "UnifiedDeviceSimulator.Core": "[1.0.0, )",
           "UnifiedDeviceSimulator.Protocols.Keyence": "[1.0.0, )",
           "UnifiedDeviceSimulator.Protocols.Mitsubishi": "[1.0.0, )",
