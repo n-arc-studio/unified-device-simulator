@@ -36,14 +36,15 @@ public static class SimulatorApiEndpoints
         ArgumentNullException.ThrowIfNull(app);
         ArgumentNullException.ThrowIfNull(manager);
 
-        var group = app.MapGroup("/api").WithTags("Simulators");
+        // タグはエンドポイントごとに付与する (#64)。グループ共通のタグを付けると二重に列挙される。
+        var group = app.MapGroup("/api");
 
         MapCatalog(group);
         MapRuntimeStats(group, manager);
         MapDynamics(group, manager);
 
         // GET /api/simulators — 起動中のシミュレータ一覧
-        group.MapGet("/simulators", () => Results.Ok(manager.List()));
+        group.MapGet("/simulators", () => Results.Ok(manager.List())).WithTags("Simulators").WithSummary("起動中のシミュレータ一覧");
 
         // POST /api/simulators — シミュレータ起動
         group.MapPost("/simulators", async (SimulatorConfig config, CancellationToken cancellationToken) =>
@@ -61,7 +62,7 @@ public static class SimulatorApiEndpoints
             {
                 return Results.BadRequest(new { error = ex.Message });
             }
-        });
+        }).WithTags("Simulators").WithSummary("シミュレータ起動");
 
         // DELETE /api/simulators/{id} — 停止
         group.MapDelete("/simulators/{id}", async (string id) =>
@@ -70,7 +71,7 @@ public static class SimulatorApiEndpoints
             return stopped
                 ? Results.NoContent()
                 : Results.NotFound(new { error = $"シミュレータが見つかりません: {id}" });
-        });
+        }).WithTags("Simulators").WithSummary("停止");
 
         // GET /api/devices/{id}/{type}/{address} — 値読み取り
         group.MapGet("/devices/{id}/{type}/{address:int}", (string id, string type, int address, int size = 1) =>
@@ -79,7 +80,7 @@ public static class SimulatorApiEndpoints
             return snapshot is null
                 ? Results.NotFound(new { error = $"シミュレータが見つかりません: {id}" })
                 : Results.Ok(snapshot);
-        });
+        }).WithTags("Devices").WithSummary("値読み取り");
 
         // PUT /api/devices/{id}/{type}/{address} — 値設定
         group.MapPut("/devices/{id}/{type}/{address:int}", (string id, string type, int address, DeviceWriteRequest body, int size = 1) =>
@@ -96,10 +97,10 @@ public static class SimulatorApiEndpoints
             }
 
             return Results.Ok(manager.Read(id, type, address, size));
-        });
+        }).WithTags("Devices").WithSummary("値設定");
 
         // GET /api/scenarios — 適用中シナリオ一覧
-        group.MapGet("/scenarios", () => Results.Ok(manager.ListScenarios()));
+        group.MapGet("/scenarios", () => Results.Ok(manager.ListScenarios())).WithTags("Scenarios").WithSummary("適用中シナリオ一覧");
 
         // POST /api/scenarios — シナリオ読込・適用
         group.MapPost("/scenarios", (ScenarioApplyRequest body) =>
@@ -131,7 +132,7 @@ public static class SimulatorApiEndpoints
             {
                 return Results.BadRequest(new { error = ex.Message });
             }
-        });
+        }).WithTags("Scenarios").WithSummary("シナリオ読込・適用");
 
         // POST /api/simulators/{id}/snapshot — 全デバイス値をファイルへ保存 (#33)
         group.MapPost("/simulators/{id}/snapshot", async (string id, SnapshotRequest body, CancellationToken cancellationToken) =>
@@ -165,7 +166,7 @@ public static class SimulatorApiEndpoints
             {
                 return Results.BadRequest(new { error = ex.Message });
             }
-        });
+        }).WithTags("Simulators").WithSummary("全デバイス値をファイルへ保存");
 
         if (logSink is not null)
         {
@@ -223,7 +224,7 @@ public static class SimulatorApiEndpoints
     private static void MapCatalog(RouteGroupBuilder group)
     {
         // GET /api/catalog/protocols — プロトコルモジュール一覧
-        group.MapGet("/catalog/protocols", () => Results.Ok(DeviceCatalog.Protocols()));
+        group.MapGet("/catalog/protocols", () => Results.Ok(DeviceCatalog.Protocols())).WithTags("Catalog").WithSummary("プロトコルモジュール一覧");
 
         // GET /api/catalog/series?protocol=... — 指定プロトコルのシリーズ一覧
         group.MapGet("/catalog/series", (string protocol = "mitsubishi") =>
@@ -236,7 +237,7 @@ public static class SimulatorApiEndpoints
             {
                 return Results.BadRequest(new { error = ex.Message });
             }
-        });
+        }).WithTags("Catalog").WithSummary("指定プロトコルのシリーズ一覧");
 
         // GET /api/catalog/devices?protocol=...&series=... — 対応デバイス一覧
         group.MapGet("/catalog/devices", (string protocol = "mitsubishi", string? series = null) =>
@@ -249,14 +250,14 @@ public static class SimulatorApiEndpoints
             {
                 return Results.BadRequest(new { error = ex.Message });
             }
-        });
+        }).WithTags("Catalog").WithSummary("対応デバイス一覧");
     }
 
     /// <summary>稼働統計エンドポイント (#33)。</summary>
     private static void MapRuntimeStats(RouteGroupBuilder group, SimulatorManager manager)
     {
         // GET /api/stats — システム全体の稼働統計
-        group.MapGet("/stats", () => Results.Ok(manager.Stats()));
+        group.MapGet("/stats", () => Results.Ok(manager.Stats())).WithTags("Stats").WithSummary("システム全体の稼働統計");
     }
 
     /// <summary>
@@ -272,7 +273,7 @@ public static class SimulatorApiEndpoints
             return list is null
                 ? Results.NotFound(new { error = $"シミュレータが見つかりません: {simulatorId}" })
                 : Results.Ok(list);
-        });
+        }).WithTags("Dynamics").WithSummary("登録済みルール一覧（simulatorId 省略で全体）");
 
         // PUT /api/dynamics/{simulatorId} — ルールをまとめて置換
         group.MapPut("/dynamics/{simulatorId}", (string simulatorId, List<DynamicValueRule> body) =>
@@ -293,7 +294,7 @@ public static class SimulatorApiEndpoints
             {
                 return Results.BadRequest(new { error = ex.Message });
             }
-        });
+        }).WithTags("Dynamics").WithSummary("ルールをまとめて置換");
 
         // PATCH /api/dynamics/{simulatorId}/{ruleId} — 有効 / 無効の切り替え
         group.MapPatch("/dynamics/{simulatorId}/{ruleId}", (string simulatorId, string ruleId, DynamicEnabledRequest body) =>
@@ -306,13 +307,14 @@ public static class SimulatorApiEndpoints
             var list = manager.ListDynamics(simulatorId)!;
             var updated = list.FirstOrDefault(d => string.Equals(d.Id, ruleId, StringComparison.OrdinalIgnoreCase));
             return updated is null ? Results.NoContent() : Results.Ok(updated);
-        });
+        }).WithTags("Dynamics").WithSummary("有効 / 無効の切り替え");
 
         // DELETE /api/dynamics/{simulatorId}/{ruleId} — 1 件削除
         group.MapDelete("/dynamics/{simulatorId}/{ruleId}", (string simulatorId, string ruleId) =>
             manager.RemoveDynamic(simulatorId, ruleId)
                 ? Results.NoContent()
-                : Results.NotFound(new { error = $"ルールが見つかりません: {simulatorId}/{ruleId}" }));
+                : Results.NotFound(new { error = $"ルールが見つかりません: {simulatorId}/{ruleId}" }))
+            .WithTags("Dynamics").WithSummary("1 件削除");
 
         // DELETE /api/dynamics/{simulatorId} — 全削除
         group.MapDelete("/dynamics/{simulatorId}", (string simulatorId) =>
@@ -321,7 +323,7 @@ public static class SimulatorApiEndpoints
             return cleared is null
                 ? Results.NotFound(new { error = $"シミュレータが見つかりません: {simulatorId}" })
                 : Results.Ok(new { simulatorId, cleared });
-        });
+        }).WithTags("Dynamics").WithSummary("全削除");
     }
 
     /// <summary>ログ一覧エンドポイント (#33)。</summary>
@@ -345,10 +347,10 @@ public static class SimulatorApiEndpoints
             }
 
             return Results.Ok(sink.Query(minLevel, source, text, after, take ?? 500));
-        });
+        }).WithTags("Logs").WithSummary("保持中ログの絞り込み取得");
 
         // GET /api/logs/count — 保持件数と容量
-        group.MapGet("/logs/count", () => Results.Ok(new { count = sink.Count, capacity = sink.Capacity }));
+        group.MapGet("/logs/count", () => Results.Ok(new { count = sink.Count, capacity = sink.Capacity })).WithTags("Logs").WithSummary("保持件数と容量");
 
         // DELETE /api/logs — バッファを空にし、削除件数を返す
         group.MapDelete("/logs", () =>
@@ -356,7 +358,7 @@ public static class SimulatorApiEndpoints
             var cleared = sink.Count;
             sink.Clear();
             return Results.Ok(new { cleared });
-        });
+        }).WithTags("Logs").WithSummary("バッファを空にし、削除件数を返す");
     }
 
     /// <summary>
@@ -366,7 +368,7 @@ public static class SimulatorApiEndpoints
     private static void MapSettings(RouteGroupBuilder group, AppSettingsStore store, OpcUaPublishingService? opcua)
     {
         // GET /api/settings — 現在の設定
-        group.MapGet("/settings", () => Results.Ok(store.Get()));
+        group.MapGet("/settings", () => Results.Ok(store.Get())).WithTags("Settings").WithSummary("現在の設定");
 
         // PUT /api/settings — 設定を置換
         group.MapPut("/settings", async (UiSettings body, CancellationToken cancellationToken) =>
@@ -385,7 +387,7 @@ public static class SimulatorApiEndpoints
             {
                 return Results.BadRequest(new { error = ex.Message });
             }
-        });
+        }).WithTags("Settings").WithSummary("設定を置換");
 
         // POST /api/settings/reset — 既定値へ戻す
         group.MapPost("/settings/reset", async (CancellationToken cancellationToken) =>
@@ -397,14 +399,14 @@ public static class SimulatorApiEndpoints
             }
 
             return Results.Ok(saved);
-        });
+        }).WithTags("Settings").WithSummary("既定値へ戻す");
     }
 
     /// <summary>OPC UA 公開エンドポイント (#47)。</summary>
     private static void MapOpcUa(RouteGroupBuilder group, OpcUaPublishingService opcua)
     {
         // GET /api/opcua — 公開状態（エンドポイント URL と公開中のシミュレータ）
-        group.MapGet("/opcua", () => Results.Ok(opcua.Status));
+        group.MapGet("/opcua", () => Results.Ok(opcua.Status)).WithTags("OpcUa").WithSummary("公開状態（エンドポイント URL と公開中のシミュレータ）");
 
         // PUT /api/opcua — 公開設定を適用（有効化 / ポート変更 / 公開アドレス数変更）
         group.MapPut("/opcua", async (OpcUaSettings body, CancellationToken cancellationToken) =>
@@ -417,6 +419,6 @@ public static class SimulatorApiEndpoints
             {
                 return Results.BadRequest(new { error = ex.Message });
             }
-        });
+        }).WithTags("OpcUa").WithSummary("公開設定を適用（有効化 / ポート変更 / 公開アドレス数変更）");
     }
 }

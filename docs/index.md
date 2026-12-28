@@ -59,6 +59,7 @@ dotnet run --project src/UnifiedDeviceSimulator.Web
 | `--settings <path>` | UI 設定の保存先（既定 `~/.unified-device-simulator/settings.json`） |
 | `--log-level <lvl>` | `Trace` / `Debug` / `Information` / `Warning` / `Error` |
 | `--no-cli-bridge` | `POST /api/cli` を無効化 |
+| `--no-openapi` | OpenAPI 文書（`GET /openapi/v1.json`）の公開を停止 |
 | `--path-root <dir>` | スナップショット / シナリオの書き込みを許可するルート（既定は起動時のカレントディレクトリ） |
 | `--allow-any-path` | パス制限を撤廃（**非推奨**） |
 | `--open` | 起動完了後に既定のブラウザで UI を開く |
@@ -67,32 +68,25 @@ dotnet run --project src/UnifiedDeviceSimulator.Web
 
 `/api` 配下の JSON API です。SPA はこの API のみを使用します。
 
-| メソッド / パス | 内容 |
+エンドポイントの一覧・パラメータ・スキーマは、Web ホスト自身が公開する **OpenAPI 文書**が一次情報です
+（Development 限定ではなく常に公開されます）。手書きの一覧表は実装と乖離するため廃止しました。
+
+```bash
+curl http://localhost:5080/openapi/v1.json
+```
+
+| タグ | 内容 |
 | --- | --- |
-| `GET /api/catalog/protocols` | 対応プロトコル一覧 |
-| `GET /api/catalog/series?protocol=<p>` | 機種一覧（カタログ非対応のプロトコルは空配列） |
-| `GET /api/catalog/devices?protocol=<p>&series=<s>` | デバイス種別一覧 |
-| `GET /api/simulators` | 起動中のシミュレータ一覧 |
-| `POST /api/simulators` | シミュレータ起動（成功で `201 Created`） |
-| `DELETE /api/simulators/{id}` | シミュレータ停止（存在しない ID は `404`） |
-| `GET /api/devices/{id}/{type}/{address}?size=<n>` | デバイス読み取り |
-| `PUT /api/devices/{id}/{type}/{address}?size=<n>` | デバイス書き込み（`word` / `bit` / `bytes`） |
-| `GET /api/scenarios` | 適用中シナリオ一覧 |
-| `POST /api/scenarios` | シナリオファイルの読み込み / 適用 |
-| `GET /api/dynamics?simulatorId=<id>` | 値の自動変化ルール一覧（`simulatorId` 指定時は 1 件、不明 ID は `404`） |
-| `PUT /api/dynamics/{simulatorId}` | ルールの置換（本文は `DynamicValueRule` の配列） |
-| `PATCH /api/dynamics/{simulatorId}/{ruleId}` | ルールの有効 / 無効切替（`{"enabled": <bool>}`） |
-| `DELETE /api/dynamics/{simulatorId}/{ruleId}` | ルール 1 件の解除 |
-| `DELETE /api/dynamics/{simulatorId}` | ルールの全解除 |
-| `POST /api/simulators/{id}/snapshot` | デバイス値のスナップショット保存 |
-| `GET /api/stats` | スループットなどの統計 |
-| `GET /api/logs?level=&source=&text=&after=&take=` | ログ検索（`take` は**最新 N 件**、時系列順） |
-| `GET /api/logs/count` | ログ保持数とリング容量 |
-| `DELETE /api/logs` | ログ全消去（`{ cleared }` を返す） |
-| `GET /api/settings` / `PUT /api/settings` | UI 設定の取得 / 保存 |
-| `POST /api/settings/reset` | UI 設定を既定値へ戻す |
-| `GET /api/cli/commands` | CLI ブリッジで許可されたコマンド一覧 |
-| `POST /api/cli` | CLI 互換コマンドの実行（`--no-cli-bridge` で無効化） |
+| `Simulators` | シミュレータの起動 / 停止 / 一覧、スナップショット保存 |
+| `Devices` | デバイス値の読み取り / 書き込み |
+| `Scenarios` | シナリオファイルの読み込み / 適用 |
+| `Catalog` | プロトコル / 機種 / デバイス種別のカタログ |
+| `Dynamics` | 値の自動変化ルールの登録 / 切替 / 解除 |
+| `Stats` | スループットなどの稼働統計 |
+| `Logs` | ログ検索（`take` は**最新 N 件**、時系列順）・保持数・全消去 |
+| `Settings` | UI 設定の取得 / 保存 / リセット |
+| `OpcUa` | OPC UA 公開の状態と設定 |
+| `Cli` | CLI 互換コマンドの実行（`--no-cli-bridge` で無効化） |
 
 ファイルパスを受け取る API（スナップショット / シナリオ）は、`--path-root` の配下に限定されます。
 範囲外のパスは **403**、空のパスは **400** を返します。

@@ -77,6 +77,10 @@ internal static class Program
             .AllowAnyMethod()
             .AllowCredentials()));
 
+        // OpenAPI 文書 (#64)。産業ネットワーク内の自己運用ツールなので本番でも公開し、
+        // GUI の HTTP ランナーが同じオリジンのこの文書を読む。api.exposeOpenApi=false で停止できる。
+        builder.Services.AddOpenApi();
+
         var app = builder.Build();
 
         var manager = app.Services.GetRequiredService<SimulatorManager>();
@@ -87,6 +91,12 @@ internal static class Program
         logSink.EntryWritten += entry => broadcaster.BroadcastLog(entry);
 
         app.UseCors();
+
+        // OpenAPI 文書: /openapi/v1.json (#64)。GUI の HTTP ランナーも同じオリジンから読む。
+        if (options.ExposeOpenApi)
+        {
+            app.MapOpenApi();
+        }
 
         // SPA 配信: wwwroot を明示的なプロバイダで提供する。
         // コンテンツルート（実行場所）と wwwroot の位置がズレても確実に配信するため。
@@ -139,6 +149,11 @@ internal static class Program
         System.Console.WriteLine($"Unified Device Simulator Web Host");
         System.Console.WriteLine($"  UI     : http://{options.Bind}:{options.Port}/");
         System.Console.WriteLine($"  REST   : http://{options.Bind}:{options.Port}/api");
+        if (options.ExposeOpenApi)
+        {
+            System.Console.WriteLine($"  OpenAPI: http://{options.Bind}:{options.Port}/openapi/v1.json");
+        }
+
         System.Console.WriteLine($"  SignalR: ws://{options.Bind}:{options.Port}/hubs/live");
         System.Console.WriteLine($"  OPC UA : {DescribeOpcUa(opcuaStatus)}");
         System.Console.WriteLine($"  CLI API: {(options.EnableCliBridge ? "有効" : "無効 (--no-cli-bridge)")}");
@@ -327,6 +342,7 @@ internal static class Program
               --settings <path>   UI 設定の保存先 (既定: ~/.unified-device-simulator/settings.json)
               --log-level <lvl>   Trace|Debug|Information|Warning|Error|Critical|None
               --no-cli-bridge     /api/cli を無効化する
+              --no-openapi        OpenAPI 文書 (/openapi/v1.json) の公開を停止する
               --path-root <dir>   スナップショット / シナリオで許可する基準ディレクトリ (既定: カレントディレクトリ)
               --allow-any-path    上記の制限を撤廃する (信頼できる環境のみ)
               --open              起動完了後に既定のブラウザで UI を開く

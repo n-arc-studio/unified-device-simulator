@@ -12,6 +12,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.16" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\UnifiedDeviceSimulator.Core\UnifiedDeviceSimulator.Core.csproj" />
     <ProjectReference Include="..\UnifiedDeviceSimulator.Hosting\UnifiedDeviceSimulator.Hosting.csproj" />
     <!-- CLI プロキシがコンソール版のクライアントコマンド実装をインプロセスで再利用する (#33) -->

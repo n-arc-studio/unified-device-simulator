@@ -47,7 +47,8 @@ cd frontend && npm run dev                          # 2 つ目のターミナル
 ```
 
 `--open` を付けると起動完了後に既定のブラウザが自動的に開きます。
-その他のオプション（`--port` / `--bind` / `--config` / `--settings` / `--log-level` / `--no-cli-bridge` / `--path-root` / `--allow-any-path`）と REST API 一覧は [docs/index.md](./docs/index.md) を参照してください。
+その他のオプション（`--port` / `--bind` / `--config` / `--settings` / `--log-level` / `--no-cli-bridge` / `--no-openapi` / `--path-root` / `--allow-any-path`）と REST API 仕様は [docs/index.md](./docs/index.md) を参照してください。
+REST API のエンドポイント一覧は Web ホスト自身が OpenAPI 文書（`GET /openapi/v1.json`）として公開します。
 
 > v* タグからビルドされる Windows インストーラ（MSI）には Web GUI とコンソール版の両方が同梱され、
 > スタートメニューから「Unified Device Simulator」（ブラウザ自動で起動）と
@@ -249,20 +250,15 @@ await client.DisconnectAsync();
 
 ## REST API
 
-| メソッド | パス | 説明 |
-| --- | --- | --- |
-| GET | `/api/simulators` | 起動中のシミュレータ一覧 |
-| POST | `/api/simulators` | シミュレータ起動 |
-| DELETE | `/api/simulators/{id}` | シミュレータ停止 |
-| GET | `/api/devices/{id}/{type}/{address}` | デバイス値読み取り |
-| PUT | `/api/devices/{id}/{type}/{address}` | デバイス値設定 |
-| GET | `/api/scenarios` | 適用中シナリオ一覧 |
-| POST | `/api/scenarios` | シナリオ読込・適用 |
-| GET | `/api/dynamics?simulatorId=<id>` | 値の自動変化ルール一覧（ID 指定時は 1 件） |
-| PUT | `/api/dynamics/{simulatorId}` | ルールの置換（配列をそのまま POST） |
-| PATCH | `/api/dynamics/{simulatorId}/{ruleId}` | ルールの有効 / 無効切替（`{"enabled": true}`） |
-| DELETE | `/api/dynamics/{simulatorId}/{ruleId}` | ルール 1 件を解除 |
-| DELETE | `/api/dynamics/{simulatorId}` | ルールを全解除 |
+`/api` 配下の JSON API です。エンドポイント一覧は Web ホスト自身が **OpenAPI 文書**として公開するため、
+この README には書き写しません（手書きの表は実装と乖離するため廃止しました）。
+
+```bash
+curl http://localhost:5080/openapi/v1.json
+```
+
+Postman / Insomnia / OpenAPI Generator はこの URL を直接読み込ませられます。
+文書の公開を停止するには `--no-openapi` を指定します。詳細は [docs/index.md](./docs/index.md) を参照してください。
 
 ## プロジェクト構造
 

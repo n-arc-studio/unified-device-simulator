@@ -28,6 +28,9 @@ public sealed class WebHostOptions
     /// <summary>CLI ブリッジ（<c>POST /api/cli</c>）を有効にするかどうか。</summary>
     public bool EnableCliBridge { get; set; } = true;
 
+    /// <summary>OpenAPI 文書（<c>GET /openapi/v1.json</c>）を公開するかどうか (#64)。</summary>
+    public bool ExposeOpenApi { get; set; } = true;
+
     /// <summary>
     /// スナップショット / シナリオでクライアントに許可する基準ディレクトリ (#33)。
     /// <c>--allow-any-path</c> で null（無制限）にできる。
@@ -93,6 +96,10 @@ public sealed class WebHostOptions
                     break;
                 case "--no-cli-bridge":
                     o.EnableCliBridge = false;
+                    break;
+
+                case "--no-openapi":
+                    o.ExposeOpenApi = false;
                     break;
                 case "--path-root":
                     o.AllowedPathRoot = RequireValue(args, i, "--path-root");

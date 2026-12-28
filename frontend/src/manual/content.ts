@@ -316,27 +316,30 @@ export const manualSections: ManualSection[] = [
           'UnifiedDeviceSimulator.Console status --protocol omron --port 9600',
         ].join('\n'),
       },
+      { kind: 'h3', text: L('REST API', 'REST API') },
       {
         kind: 'p',
-        text: L('REST API を有効にすると、外部ツールからシミュレータを制御できます。', 'Enabling the REST API lets external tools control the simulators.'),
+        text: L(
+          'REST API を有効にすると、外部ツールからシミュレータを制御できます。エンドポイントの一覧は Web ホスト自身が OpenAPI 文書として公開するため、このマニュアルには書き写しません（手書きの表は実装と乖離するため廃止しました）。',
+          'Enabling the REST API lets external tools control the simulators. The Web host publishes the endpoint list itself as an OpenAPI document, so this manual no longer transcribes it (the hand-maintained table drifted from the implementation and was removed).',
+        ),
       },
       {
-        kind: 'table',
-        head: [L('Method', 'Method'), L('Path', 'Path'), L('説明', 'Description')],
-        rows: [
-          ['GET', '/api/simulators', L('起動中のシミュレータ一覧', 'List running simulators')],
-          ['POST', '/api/simulators', L('シミュレータ起動', 'Start a simulator')],
-          ['DELETE', '/api/simulators/{id}', L('シミュレータ停止', 'Stop a simulator')],
-          ['GET', '/api/devices/{id}/{type}/{address}', L('デバイス値読み取り', 'Read a device value')],
-          ['PUT', '/api/devices/{id}/{type}/{address}', L('デバイス値設定', 'Set a device value')],
-          ['GET', '/api/scenarios', L('適用中シナリオ一覧', 'List applied scenarios')],
-          ['POST', '/api/scenarios', L('シナリオ読込・適用', 'Load and apply a scenario')],
-          ['GET', '/api/dynamics?simulatorId={id}', L('値の自動変化ルール一覧', 'List value-dynamics rules')],
-          ['PUT', '/api/dynamics/{simulatorId}', L('ルールの一括置換', 'Replace all rules')],
-          ['PATCH', '/api/dynamics/{simulatorId}/{ruleId}', L('ルールの有効 / 無効切替', 'Enable or disable one rule')],
-          ['DELETE', '/api/dynamics/{simulatorId}/{ruleId}', L('ルール 1 件の解除', 'Remove one rule')],
-          ['DELETE', '/api/dynamics/{simulatorId}', L('ルールの全解除', 'Remove all rules')],
-        ],
+        kind: 'code',
+        text: [
+          '# API 仕様（OpenAPI 3）を取得',
+          'curl http://localhost:5080/openapi/v1.json',
+          '',
+          '# Postman / Insomnia / OpenAPI Generator に読み込ませる',
+          'openapi-generator-cli generate -i http://localhost:5080/openapi/v1.json -g python -o ./uds-client',
+        ].join('\n'),
+      },
+      {
+        kind: 'p',
+        text: L(
+          '文書は Development 限定ではなく常に公開されます。公開したくない場合は Web ホストを --no-openapi で起動してください。',
+          'The document is published in every environment, not only Development. Start the Web host with --no-openapi if you would rather not expose it.',
+        ),
       },
       { kind: 'h3', text: L('ヘッドレス設定 simulator.json', 'Headless configuration: simulator.json') },
       {

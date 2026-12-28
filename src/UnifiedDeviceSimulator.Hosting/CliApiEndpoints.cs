@@ -51,10 +51,11 @@ public static class CliApiEndpoints
         ArgumentNullException.ThrowIfNull(app);
         ArgumentNullException.ThrowIfNull(runner);
 
-        var group = app.MapGroup("/api").WithTags("Cli");
+        // タグはエンドポイントごとに付与する (#64)。グループ共通のタグを付けると二重に列挙される。
+        var group = app.MapGroup("/api");
 
         // GET /api/cli/commands — GUI のコマンドピッカー用
-        group.MapGet("/cli/commands", () => Results.Ok(AllowedCommands));
+        group.MapGet("/cli/commands", () => Results.Ok(AllowedCommands)).WithTags("Cli").WithSummary("GUI のコマンドピッカー用");
 
         // POST /api/cli — コマンド実行（stdout / stderr / exitCode を返す）
         group.MapPost("/cli", async (CliRunRequest request, CancellationToken cancellationToken) =>
@@ -97,7 +98,7 @@ public static class CliApiEndpoints
                 stdout.ToString(),
                 stderr.ToString(),
                 Environment.TickCount64 - startedAt));
-        });
+        }).WithTags("Cli").WithSummary("コマンド実行（stdout / stderr / exitCode を返す）");
 
         return app;
     }
