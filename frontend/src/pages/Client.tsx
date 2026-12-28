@@ -35,6 +35,8 @@ export default function Client() {
   const [devProtocol, setDevProtocol] = useState('mitsubishi')
   const [devSeries, setDevSeries] = useState('')
   const [devices, setDevices] = useState<DeviceInfoDto[]>([])
+  const [devQuery, setDevQuery] = useState('')
+  const [devKindFilter, setDevKindFilter] = useState<'all' | 'bit' | 'word'>('all')
 
   // 接続先が停止・削除されたら自動的に切断扱いになる
   const serverId = running.some((s) => (s.serverId ?? '') === attached) ? attached : ''
@@ -81,6 +83,25 @@ export default function Client() {
     }
   }, [devProtocol])
 
+  /** 検索語と bit / word トグルを両方満たす種別。一覧の描画と件数表示で共有する。 */
+  const visibleDevices = useMemo(() => {
+    const q = devQuery.trim().toLowerCase()
+    return devices.filter((d) => {
+      if (devKindFilter === 'bit' && d.isWord) return false
+      if (devKindFilter === 'word' && !d.isWord) return false
+      if (q === '') return true
+      const code = d.code.toString(16).toUpperCase().padStart(2, '0').toLowerCase()
+      return (
+        d.type.toLowerCase().includes(q) ||
+        d.name.toLowerCase().includes(q) ||
+        code.includes(q) ||
+        `0x${code}`.includes(q)
+      )
+    })
+  }, [devices, devQuery, devKindFilter])
+
+  const filtering = devQuery.trim() !== '' || devKindFilter !== 'all'
+
   const doRead = useCallback(async () => {
     if (!serverId) return
     try {
@@ -126,7 +147,17 @@ export default function Client() {
         <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
           <label className="text-xs text-slate-400">
             {t('client.simulator')}
-            <select className="field mt-1 w-full" value={target} onChange={(e) => setTarget(e.target.value)}>
+            <select
+              className="field mt-1 w-full"
+              value={target}
+              onChange={(e) => {
+                const next = e.target.value
+                setTarget(next)
+                // 接続先を選ぶと、対応デバイス一覧のプロトコルも同じ値に寄せる（手動変更は許容）。
+                const picked = running.find((s) => (s.serverId ?? '') === next)
+                if (picked) setDevProtocol(picked.protocol)
+              }}
+            >
               <option value="">-</option>
               {running.map((s) => (
                 <option key={s.serverId ?? s.id} value={s.serverId ?? ''}>
@@ -242,8 +273,17 @@ export default function Client() {
 
       <CliRunner sim={cliSim} />
 
-      <Card title={t('client.devicesTitle', { n: devices.length })}>
-        <div className="mb-3 flex gap-2">
+      <Card
+        title={t('client.devicesTitle', { n: devices.length })}
+        actions={
+          filtering ? (
+            <span className="font-mono text-[11px] text-slate-400">
+              {t('client.devCountFiltered', { m: visibleDevices.length, n: devices.length })}
+            </span>
+          ) : undefined
+        }
+      >
+        <div className="mb-3 flex flex-wrap items-center gap-2">
           <select
             className="field w-40"
             value={devProtocol}
@@ -256,11 +296,31 @@ export default function Client() {
               </option>
             ))}
           </select>
+          <input
+            className="field min-w-[12rem] flex-1"
+            value={devQuery}
+            onChange={(e) => setDevQuery(e.target.value)}
+            placeholder={t('client.devSearch')}
+            aria-label={t('client.devSearch')}
+          />
+          <div className="flex gap-1" role="group" aria-label={t('client.devCol.kind')}>
+            {(['all', 'bit', 'word'] as const).map((k) => (
+              <button
+                key={k}
+                type="button"
+                aria-pressed={devKindFilter === k}
+                className={`btn ${devKindFilter === k ? 'btn-primary' : 'btn-ghost'}`}
+                onClick={() => setDevKindFilter(k)}
+              >
+                {k === 'all' ? t('client.devKindAll') : k === 'bit' ? t('client.devKindBit') : t('client.devKindWord')}
+              </button>
+            ))}
+          </div>
           {devSeries && (
             <input className="field w-56 font-mono" value={devSeries} readOnly aria-label={t('common.series')} />
           )}
         </div>
-        <div className="scroll-thin max-h-72 overflow-auto">
+        <div className="scroll-thin h-[60vh] min-h-[400px] overflow-auto">
           <table className="tbl">
             <thead className="sticky top-0 bg-ink-850">
               <tr>
@@ -271,7 +331,7 @@ export default function Client() {
               </tr>
             </thead>
             <tbody>
-              {devices.map((d) => (
+              {visibleDevices.map((d) => (
                 <tr key={`${d.type}-${d.code}`}>
                   <td className="font-mono font-semibold text-accent-400">{d.type}</td>
                   <td className="font-mono text-xs">
@@ -289,6 +349,20 @@ export default function Client() {
                 <tr>
                   <td colSpan={4} className="py-10 text-center text-slate-500">
                     {t('common.empty')}
+                  </td>
+                </tr>
+              )}
+              {devices.length > 0 && visibleDevices.length === 0 && (
+                <tr>
+                  <td colSpan={4} className="py-10 text-center text-slate-500">
+                    {t('client.devNoMatch')}
+                  </td>
+                </tr>
+              )}
+              {visibleDevices.length > 0 && (
+                <tr>
+                  <td colSpan={4} className="py-3 text-center font-mono text-[11px] text-slate-500">
+                    {t('client.devEnd', { n: visibleDevices.length })}
                   </td>
                 </tr>
               )}

@@ -230,7 +230,7 @@ export const manualSections: ManualSection[] = [
       },
       {
         kind: 'p',
-        text: L('Supported Devices は、選択中のシリーズが扱うデバイス種別とプロトコルコードの一覧です。コンソールの list-devices コマンドと同じ情報を見られます。', 'Supported Devices lists the device types handled by the selected series and their protocol codes — the same information as the console list-devices command.'),
+        text: L('Supported Devices は、選択中のシリーズが扱うデバイス種別とプロトコルコードの一覧です。コンソールの list-devices コマンドと同じ情報を見られます。一覧は画面の高さに応じて大きく表示され、種別・名称・コードでの検索と bit / word の絞り込みができます。コードは 0xA8 のような 16 進表記でも、A8 のように先頭の 0x を省いても一致します。絞り込むと件数が「一致 M / 全 N 件」に変わり、一覧の末尾に総件数が出ます。', 'Supported Devices lists the device types handled by the selected series and their protocol codes — the same information as the console list-devices command. The list grows with your window height and can be searched by type, name or code, and filtered by bit or word. A code matches whether you type it as 0xA8 or just A8. While filtering, the count switches to "M of N matched" and the list ends with the total.'),
       },
       {
         kind: 'p',
