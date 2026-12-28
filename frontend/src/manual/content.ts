@@ -447,6 +447,37 @@ export const manualSections: ManualSection[] = [
   },
 
   {
+    id: 'http',
+    icon: '⌁',
+    title: L('HTTP ランナー', 'HTTP Runner'),
+    blocks: [
+      {
+        kind: 'p',
+        text: L(
+          'HTTP タブは、起動中の Web ホスト自身の REST API をブラウザから叩くコンソールです。エンドポイントの一覧はサーバーが公開する OpenAPI 文書（GET /openapi/v1.json）から作られるため、API 側へエンドポイントを追加すればここにも自動で現れます。マニュアルや README に手書きの API 表を置かないのはこのためです。',
+          'The HTTP tab is a console for calling the running Web host\u2019s own REST API from the browser. The endpoint list is built from the OpenAPI document the server publishes (GET /openapi/v1.json), so adding an endpoint to the API makes it appear here too. That is why neither this manual nor the README carries a hand-written API table.',
+        ),
+      },
+      {
+        kind: 'ol',
+        items: [
+          L('メソッドを選び、続けてエンドポイントを選びます。', 'Pick a method, then the endpoint.'),
+          L('パス / クエリパラメータを入力します。必須パラメータが空の間は送信できません。', 'Fill in the path and query parameters. Sending is blocked while a required parameter is empty.'),
+          L('ボディを取るエンドポイントでは、スキーマから生成した JSON テンプレートが表示されるので、それを編集して送信します。', 'For endpoints that take a body, a JSON template generated from the schema is shown — edit it and send.'),
+          L('ステータスコード / 所要時間 / 応答サイズ / 応答本文が表示されます。2xx は緑、4xx は橙、5xx は赤です。', 'You get the status code, elapsed time, response size and body. 2xx is green, 4xx amber, 5xx red.'),
+        ],
+      },
+      {
+        kind: 'note',
+        text: L(
+          '実行は実行履歴にも積まれ、後からレスポンス本文を開けます。一覧が古い場合は「一覧を再読込」で OpenAPI 文書を取得し直します。Web ホストを --no-openapi で起動すると文書が公開されないため、このタブはエラー表示になります。',
+          'Every run is also recorded in the execution history, where you can reopen the response body later. Use "Reload list" to re-fetch the OpenAPI document when the list looks stale. Start the Web host with --no-openapi and the document is not published, so this tab shows an error instead of an empty list.',
+        ),
+      },
+    ],
+  },
+
+  {
     id: 'config',
     icon: '❯',
     title: L('設定ファイル', 'Config File'),
