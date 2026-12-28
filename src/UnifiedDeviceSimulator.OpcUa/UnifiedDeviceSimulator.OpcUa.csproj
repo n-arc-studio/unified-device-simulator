@@ -5,7 +5,9 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
 
-    <!-- 共通メタデータは Directory.Build.props (#31)。 -->
+    <!-- OPC UA は公開レイヤ（サーバー運用）であり、NuGet では配布しない (#31)。
+         共通メタデータは Directory.Build.props (#31)。 -->
+    <IsPackable>false</IsPackable>
     <PackageId>UnifiedDeviceSimulator.OpcUa</PackageId>
     <Description>OPC UA server that exposes Unified Device Simulator devices as an address space (#47)</Description>
     <PackageTags>PLC;OPC-UA;Server;Industrial</PackageTags>
