@@ -1,9 +1,14 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Card } from '../components/ui'
 import { useToast } from '../toast-context'
 import { useI18n, locales } from '../i18n/locale-context'
 import { useAppState } from '../app-context'
+import { useDeviceTypeCounts } from '../use-device-types'
+import { ApiError } from '../api/client'
 import type { UiSettingsDto } from '../api/types'
+
+/** `opcua.range` の入力プリセット。既定値は 100。 */
+const RANGE_PRESETS = [10, 100, 1000]
 
 function message(e: unknown): string {
   return e instanceof Error ? e.message : String(e)
@@ -45,10 +50,37 @@ export default function Settings() {
  * 設定は UiSettings の一部として「設定を保存」から適用されるが、
  * 実際に公開されているエンドポイントと公開対象はサーバーからの読み取り値を表示する。
  */
-function OpcUaCard({ form, patch }: { form: UiSettingsDto; patch: (p: Partial<UiSettingsDto>) => void }) {
-  const { opcua } = useAppState()
-  const { t } = useI18n()
+function OpcUaCard({
+  form,
+  patch,
+  rangeError,
+}: {
+  form: UiSettingsDto
+  patch: (p: Partial<UiSettingsDto>) => void
+  rangeError: string | null
+}) {
+  const { opcua, sims } = useAppState()
+  const { t, intl } = useI18n()
   const ua = form.opcua ?? { enabled: false, port: 4840, range: 100, pkiRoot: null }
+
+  // 公開ノード数の概算 = 起動中シミュレータ数 × デバイス種別数 × range。
+  const running = useMemo(() => sims.filter((s) => s.running), [sims])
+  const simProtocols = useMemo(() => running.map((s) => s.protocol), [running])
+  const typeCounts = useDeviceTypeCounts(simProtocols)
+  const estimate = useMemo(() => {
+    if (!typeCounts || running.length === 0 || ua.range < 1) return null
+    const totalTypes = running.reduce((sum, s) => sum + (typeCounts[s.protocol.toLowerCase()] ?? 0), 0)
+    if (totalTypes === 0) return null
+    const avg = Math.round(totalTypes / running.length)
+    const nodes = totalTypes * Math.max(ua.range, 0)
+    const nf = new Intl.NumberFormat(intl)
+    return t('settings.opcua.rangeEstimate', {
+      sims: running.length,
+      avg: nf.format(avg),
+      range: nf.format(ua.range),
+      nodes: nf.format(nodes),
+    })
+  }, [typeCounts, running, ua.range, t, intl])
 
   const badge = !ua.enabled
     ? { cls: 'bg-ink-700 text-slate-500', label: t('settings.opcua.disabled') }
@@ -80,14 +112,46 @@ function OpcUaCard({ form, patch }: { form: UiSettingsDto; patch: (p: Partial<Ui
               onChange={(e) => patch({ opcua: { ...ua, port: Number(e.target.value) || 0 } })}
             />
           </label>
-          <label className="flex items-center justify-between">
-            <span className="text-slate-300">{t('settings.opcua.range')}</span>
-            <input
-              className="field w-24 font-mono"
-              value={ua.range}
-              onChange={(e) => patch({ opcua: { ...ua, range: Number(e.target.value) || 0 } })}
-            />
-          </label>
+          <div>
+            <label className="flex items-center justify-between">
+              <span className="text-slate-300">{t('settings.opcua.range')}</span>
+              <input
+                className="field w-24 font-mono"
+                type="number"
+                min={1}
+                step={1}
+                aria-invalid={rangeError !== null}
+                aria-describedby={rangeError ? 'opcua-range-err' : undefined}
+                value={ua.range}
+                onChange={(e) => patch({ opcua: { ...ua, range: Number(e.target.value) || 0 } })}
+              />
+            </label>
+            <div className="mt-2 flex items-center gap-1" role="group" aria-label={t('settings.opcua.rangePreset')}>
+              {RANGE_PRESETS.map((preset) => (
+                <button
+                  key={preset}
+                  type="button"
+                  aria-pressed={ua.range === preset}
+                  className={`btn btn-ghost ${ua.range === preset ? 'ring-1 ring-accent-500' : ''}`}
+                  onClick={() => patch({ opcua: { ...ua, range: preset } })}
+                >
+                  {new Intl.NumberFormat(intl).format(preset)}
+                </button>
+              ))}
+            </div>
+            {rangeError && (
+              <p id="opcua-range-err" className="mt-1 text-[11px] text-err">
+                {rangeError}
+              </p>
+            )}
+            <p className="mt-2 text-[11px] leading-relaxed text-slate-500">{t('settings.opcua.rangeHint')}</p>
+            {estimate && (
+              <p className="mt-1 font-mono text-[11px] leading-relaxed text-slate-400">
+                {estimate}
+                <span className="mt-1 block text-slate-500">{t('settings.opcua.rangeActual')}</span>
+              </p>
+            )}
+          </div>
           <p className="text-[11px] leading-relaxed text-slate-500">{t('settings.opcua.hint')}</p>
         </div>
 
@@ -130,7 +194,7 @@ function OpcUaCard({ form, patch }: { form: UiSettingsDto; patch: (p: Partial<Ui
  * （実効性のない項目を編集させないため）。
  */
 function SettingsForm({ settings }: { settings: UiSettingsDto }) {
-  const { protocols, saveSettings, resetSettings } = useAppState()
+  const { saveSettings, resetSettings } = useAppState()
   const toast = useToast()
   const { t } = useI18n()
   const [form, setForm] = useState<UiSettingsDto>(settings)
@@ -138,13 +202,26 @@ function SettingsForm({ settings }: { settings: UiSettingsDto }) {
 
   const patch = (p: Partial<UiSettingsDto>) => setForm((prev) => ({ ...prev, ...p }))
 
+  // サーバーは Range < 1 を例外で弾くので、送信前にここで止める。
+  const rangeError = (form.opcua?.range ?? 0) < 1 ? t('settings.opcua.rangeMin') : null
+
   const onSave = async () => {
+    if (rangeError) {
+      toast.push(rangeError, 'error')
+      return
+    }
     setBusy(true)
     try {
-      await saveSettings(form)
+      // 保存のたびに新しい revision が返るので、フォームへ引き継ぐ。
+      // これをしないと自分の 1 回目の保存と衝突して 2 回目以降が必ず 409 になる (#70)。
+      setForm(await saveSettings(form))
       toast.push(t('settings.toast.saved'), 'success')
     } catch (e) {
-      toast.push(t('settings.toast.saveFailed', { msg: message(e) }), 'error')
+      // 409 は「他ブラウザが先に保存した」という意味。再読込を促す文言に変える。
+      toast.push(
+        e instanceof ApiError && e.status === 409 ? t('settings.toast.conflict') : t('settings.toast.saveFailed', { msg: message(e) }),
+        'error',
+      )
     } finally {
       setBusy(false)
     }
@@ -165,52 +242,13 @@ function SettingsForm({ settings }: { settings: UiSettingsDto }) {
 
   return (
     <>
-      <Card title={t('settings.modules')}>
-        <p className="mb-3 text-xs text-slate-500">{t('settings.modulesDesc')}</p>
-        <table className="tbl">
-          <thead>
-            <tr>
-              <th>{t('settings.col.module')}</th>
-              <th>{t('settings.col.vendor')}</th>
-              <th>{t('settings.col.series')}</th>
-              <th>{t('settings.col.transport')}</th>
-              <th>{t('settings.col.port')}</th>
-              <th>{t('settings.availability')}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {protocols.map((p) => (
-              <tr key={p.id}>
-                <td className="font-medium text-slate-200">{p.displayName}</td>
-                <td className="text-slate-500">{p.vendor}</td>
-                <td className="text-xs">{p.series.slice(0, 3).join(', ') || '-'}</td>
-                <td className="font-mono text-xs">{p.transports.join(', ')}</td>
-                <td className="font-mono text-xs">{p.defaultPort}</td>
-                <td>
-                  <span className={`badge ${p.simulatorAvailable ? 'bg-ok/15 text-ok' : 'bg-ink-700 text-slate-500'}`}>
-                    {p.simulatorAvailable ? t('settings.available') : t('settings.planned')}
-                  </span>
-                </td>
-              </tr>
-            ))}
-            {protocols.length === 0 && (
-              <tr>
-                <td colSpan={6} className="py-10 text-center text-slate-500">
-                  {t('common.loading')}
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-      </Card>
-
-      <OpcUaCard form={form} patch={patch} />
+      <OpcUaCard form={form} patch={patch} rangeError={rangeError} />
 
       <div className="flex justify-end gap-2">
         <button className="btn btn-ghost" onClick={() => void onReset()} disabled={busy}>
           {t('common.reset')}
         </button>
-        <button className="btn btn-primary" onClick={() => void onSave()} disabled={busy}>
+        <button className="btn btn-primary" onClick={() => void onSave()} disabled={busy || rangeError !== null}>
           {busy && <span className="spinner" aria-hidden="true" />}
           {t('settings.save')}
         </button>

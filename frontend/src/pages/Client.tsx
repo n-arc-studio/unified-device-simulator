@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Card } from '../components/ui'
+import { CliRunner } from '../components/CliRunner'
+import { ExecutionHistory } from '../components/ExecutionHistory'
 import { useToast } from '../toast-context'
 import { useI18n } from '../i18n/locale-context'
 import { useAppState } from '../app-context'
 import { api } from '../api/client'
-import { formatWord, readFormats, type ReadFormat } from '../format'
+import { formatBytes, readFormats, type ReadFormat } from '../format'
 import type { DeviceInfoDto } from '../api/types'
 
 function message(e: unknown): string {
@@ -16,7 +18,7 @@ function message(e: unknown): string {
  * 対応デバイス種別の参照を行う。継続監視はダッシュボードのデバイスモニタに一本化している。
  */
 export default function Client() {
-  const { sims, protocols, addWatch } = useAppState()
+  const { sims, protocols, addWatch, pushExecution } = useAppState()
   const toast = useToast()
   const { t } = useI18n()
 
@@ -24,7 +26,7 @@ export default function Client() {
 
   const [target, setTarget] = useState('')
   const [attached, setAttached] = useState('')
-  const [format, setFormat] = useState<ReadFormat>('short')
+  const [format, setFormat] = useState<ReadFormat>('ushort')
   const [kind, setKind] = useState('D')
   const [number, setNumber] = useState('100')
   const [words, setWords] = useState('1')
@@ -34,12 +36,20 @@ export default function Client() {
   const [devProtocol, setDevProtocol] = useState('mitsubishi')
   const [devSeries, setDevSeries] = useState('')
   const [devices, setDevices] = useState<DeviceInfoDto[]>([])
+  const [devQuery, setDevQuery] = useState('')
+  const [devKindFilter, setDevKindFilter] = useState<'all' | 'bit' | 'word'>('all')
 
   // 接続先が停止・削除されたら自動的に切断扱いになる
   const serverId = running.some((s) => (s.serverId ?? '') === attached) ? attached : ''
   const connected = serverId !== ''
 
   const addr = useMemo(() => `${kind.toUpperCase()}${number}`, [kind, number])
+
+  /** CLI ランナーへ自動入力する対象。接続中が最優先、無ければ「接続」カードの選択を使う。 */
+  const cliSim = useMemo(
+    () => running.find((s) => (s.serverId ?? '') === (serverId !== '' ? serverId : target)) ?? null,
+    [running, serverId, target],
+  )
 
   // --- デバイス種別カタログ ---------------------------------------------
   useEffect(() => {
@@ -74,38 +84,121 @@ export default function Client() {
     }
   }, [devProtocol])
 
+  /** 検索語と bit / word トグルを両方満たす種別。一覧の描画と件数表示で共有する。 */
+  const visibleDevices = useMemo(() => {
+    const q = devQuery.trim().toLowerCase()
+    return devices.filter((d) => {
+      if (devKindFilter === 'bit' && d.isWord) return false
+      if (devKindFilter === 'word' && !d.isWord) return false
+      if (q === '') return true
+      const code = d.code.toString(16).toUpperCase().padStart(2, '0').toLowerCase()
+      return (
+        d.type.toLowerCase().includes(q) ||
+        d.name.toLowerCase().includes(q) ||
+        code.includes(q) ||
+        `0x${code}`.includes(q)
+      )
+    })
+  }, [devices, devQuery, devKindFilter])
+
+  const filtering = devQuery.trim() !== '' || devKindFilter !== 'all'
+
   const doRead = useCallback(async () => {
     if (!serverId) return
+    const startedAt = performance.now()
+    const size = Number(words) || 1
     try {
-      const snap = await api.readDevice(serverId, kind.toUpperCase(), Number(number) || 0, Number(words) || 1)
+      const snap = await api.readDevice(serverId, kind.toUpperCase(), Number(number) || 0, size)
       if (snap.bytes.length === 0) {
         setReadResult(null)
         toast.push(t('client.toast.readEmpty', { addr }), 'warn')
+        pushExecution({
+          kind: 'read',
+          label: addr,
+          exitCode: 1,
+          statusText: t('client.toast.readEmpty', { addr }),
+          ok: false,
+          elapsedMs: Math.round(performance.now() - startedAt),
+          output: '',
+          errorText: t('client.toast.readEmpty', { addr }),
+          detail: `${serverId} · size=${size}`,
+        })
         return
       }
-      setReadResult(formatWord(snap.word, snap.bytes, format))
+      const value = formatBytes(snap.bytes, format, size)
+      setReadResult(value)
       toast.push(t('client.toast.read', { addr }), 'info')
+      pushExecution({
+        kind: 'read',
+        label: addr,
+        exitCode: 0,
+        statusText: value,
+        ok: true,
+        elapsedMs: Math.round(performance.now() - startedAt),
+        output: value,
+        errorText: '',
+        detail: `${serverId} · size=${size} · format=${format}`,
+      })
     } catch (e) {
-      toast.push(t('client.toast.readFailed', { msg: message(e) }), 'error')
+      const msg = message(e)
+      toast.push(t('client.toast.readFailed', { msg }), 'error')
+      pushExecution({
+        kind: 'read',
+        label: addr,
+        exitCode: 1,
+        statusText: msg,
+        ok: false,
+        elapsedMs: Math.round(performance.now() - startedAt),
+        output: '',
+        errorText: msg,
+        detail: `${serverId} · size=${size} · format=${format}`,
+      })
     }
-  }, [addr, format, kind, number, serverId, t, toast, words])
+  }, [addr, format, kind, number, pushExecution, serverId, t, toast, words])
 
   const doWrite = useCallback(async () => {
     if (!serverId) return
+    const startedAt = performance.now()
+    const size = Number(words) || 1
     try {
       const v = Number(writeVal)
       const body = Number.isFinite(v) ? { word: Math.trunc(v) & 0xffff } : { bytes: [0] }
-      const snap = await api.writeDevice(serverId, kind.toUpperCase(), Number(number) || 0, body, Number(words) || 1)
-      setReadResult(formatWord(snap.word, snap.bytes, format))
+      const snap = await api.writeDevice(serverId, kind.toUpperCase(), Number(number) || 0, body, size)
+      const value = formatBytes(snap.bytes, format, size)
+      setReadResult(value)
       toast.push(t('client.toast.written', { addr, value: writeVal }), 'success')
+      pushExecution({
+        kind: 'write',
+        label: `${addr} ← ${writeVal}`,
+        exitCode: 0,
+        statusText: 'OK',
+        ok: true,
+        elapsedMs: Math.round(performance.now() - startedAt),
+        output: value,
+        errorText: '',
+        detail: `${serverId} · size=${size} · body=${JSON.stringify(body)}`,
+      })
     } catch (e) {
-      toast.push(t('client.toast.writeFailed', { msg: message(e) }), 'error')
+      const msg = message(e)
+      toast.push(t('client.toast.writeFailed', { msg }), 'error')
+      pushExecution({
+        kind: 'write',
+        label: `${addr} ← ${writeVal}`,
+        exitCode: 1,
+        statusText: msg,
+        ok: false,
+        elapsedMs: Math.round(performance.now() - startedAt),
+        output: '',
+        errorText: msg,
+        detail: `${serverId} · size=${size}`,
+      })
     }
-  }, [addr, format, kind, number, serverId, t, toast, writeVal, words])
+  }, [addr, format, kind, number, pushExecution, serverId, t, toast, writeVal, words])
 
-  /** 監視対象はダッシュボードのデバイスモニタと共通の一覧を使う。 */
+  /** 監視対象はダッシュボードのデバイスモニタと共通の一覧を使う。選択中の書式・語数をそのまま引き渡す (#74)。 */
   const addToMonitor = () => {
-    if (!addWatch(addr)) {
+    const size = Number(words) || 1
+    if (!addWatch(addr, format, size)) {
       toast.push(t('client.toast.monExists', { addr }), 'warn')
       return
     }
@@ -119,7 +212,17 @@ export default function Client() {
         <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
           <label className="text-xs text-slate-400">
             {t('client.simulator')}
-            <select className="field mt-1 w-full" value={target} onChange={(e) => setTarget(e.target.value)}>
+            <select
+              className="field mt-1 w-full"
+              value={target}
+              onChange={(e) => {
+                const next = e.target.value
+                setTarget(next)
+                // 接続先を選ぶと、対応デバイス一覧のプロトコルも同じ値に寄せる（手動変更は許容）。
+                const picked = running.find((s) => (s.serverId ?? '') === next)
+                if (picked) setDevProtocol(picked.protocol)
+              }}
+            >
               <option value="">-</option>
               {running.map((s) => (
                 <option key={s.serverId ?? s.id} value={s.serverId ?? ''}>
@@ -233,8 +336,21 @@ export default function Client() {
         </div>
       </Card>
 
-      <Card title={t('client.devicesTitle', { n: devices.length })}>
-        <div className="mb-3 flex gap-2">
+      <ExecutionHistory defaultFilter="all" />
+
+      <CliRunner sim={cliSim} />
+
+      <Card
+        title={t('client.devicesTitle', { n: devices.length })}
+        actions={
+          filtering ? (
+            <span className="font-mono text-[11px] text-slate-400">
+              {t('client.devCountFiltered', { m: visibleDevices.length, n: devices.length })}
+            </span>
+          ) : undefined
+        }
+      >
+        <div className="mb-3 flex flex-wrap items-center gap-2">
           <select
             className="field w-40"
             value={devProtocol}
@@ -247,11 +363,31 @@ export default function Client() {
               </option>
             ))}
           </select>
+          <input
+            className="field min-w-[12rem] flex-1"
+            value={devQuery}
+            onChange={(e) => setDevQuery(e.target.value)}
+            placeholder={t('client.devSearch')}
+            aria-label={t('client.devSearch')}
+          />
+          <div className="flex gap-1" role="group" aria-label={t('client.devCol.kind')}>
+            {(['all', 'bit', 'word'] as const).map((k) => (
+              <button
+                key={k}
+                type="button"
+                aria-pressed={devKindFilter === k}
+                className={`btn ${devKindFilter === k ? 'btn-primary' : 'btn-ghost'}`}
+                onClick={() => setDevKindFilter(k)}
+              >
+                {k === 'all' ? t('client.devKindAll') : k === 'bit' ? t('client.devKindBit') : t('client.devKindWord')}
+              </button>
+            ))}
+          </div>
           {devSeries && (
             <input className="field w-56 font-mono" value={devSeries} readOnly aria-label={t('common.series')} />
           )}
         </div>
-        <div className="scroll-thin max-h-72 overflow-auto">
+        <div className="scroll-thin h-[60vh] min-h-[400px] overflow-auto">
           <table className="tbl">
             <thead className="sticky top-0 bg-ink-850">
               <tr>
@@ -262,7 +398,7 @@ export default function Client() {
               </tr>
             </thead>
             <tbody>
-              {devices.map((d) => (
+              {visibleDevices.map((d) => (
                 <tr key={`${d.type}-${d.code}`}>
                   <td className="font-mono font-semibold text-accent-400">{d.type}</td>
                   <td className="font-mono text-xs">
@@ -280,6 +416,20 @@ export default function Client() {
                 <tr>
                   <td colSpan={4} className="py-10 text-center text-slate-500">
                     {t('common.empty')}
+                  </td>
+                </tr>
+              )}
+              {devices.length > 0 && visibleDevices.length === 0 && (
+                <tr>
+                  <td colSpan={4} className="py-10 text-center text-slate-500">
+                    {t('client.devNoMatch')}
+                  </td>
+                </tr>
+              )}
+              {visibleDevices.length > 0 && (
+                <tr>
+                  <td colSpan={4} className="py-3 text-center font-mono text-[11px] text-slate-500">
+                    {t('client.devEnd', { n: visibleDevices.length })}
                   </td>
                 </tr>
               )}

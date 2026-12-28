@@ -1,0 +1,70 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    NuGet 配布用の単一パッケージ (#31)。
+    シミュレータ（Simulators）・接続クライアント（Protocols.*）・共通抽象（Core）の
+    DLL を 1 つの nupkg に同梱する。ソースコードは持たず、ビルド成果物を
+    lib/net10.0 へ集めるだけの pack 専用プロジェクト。
+    個別プロジェクトは IsPackable=false にして、nuget.org 上にも1つしか出さない。
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+
+    <!-- 自前の空アセンブリは入れず、同梱対象のみを lib へ配置する。 -->
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <!-- 同梱 DLL の pdb は配布しない（空の snupkg を作らないため）。 -->
+    <IncludeSymbols>false</IncludeSymbols>
+
+    <PackageId>UnifiedDeviceSimulator</PackageId>
+    <Description>Multi-protocol industrial device simulator and client library - Mitsubishi MC / Omron FINS / Keyence SLMP / Modbus TCP. Ships the simulator classes and the protocol clients in a single package.</Description>
+    <PackageTags>PLC;Simulator;Mitsubishi;Omron;Keyence;Modbus;MC;FINS;SLMP;Industrial;Automation</PackageTags>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);AddBundledAssemblies</TargetsForTfmSpecificContentInPackage>
+  </PropertyGroup>
+
+  <!--
+    ProjectReference はビルド順序の確保と DLL 収集のためだけ。
+    PrivateAssets=all で nuspec への依存出力を抑止する (#31)。
+    参照先は IsPackable=false で未公開のため、依存として出ると利用側が解決できない。
+    外部 NuGet 依存は下の PackageReference で明示的に宣言する。
+  -->
+  <ItemGroup>
+    <ProjectReference Include="..\UnifiedDeviceSimulator.Core\UnifiedDeviceSimulator.Core.csproj" PrivateAssets="all" />
+    <ProjectReference Include="..\UnifiedDeviceSimulator.Simulators\UnifiedDeviceSimulator.Simulators.csproj" PrivateAssets="all" />
+    <ProjectReference Include="..\UnifiedDeviceSimulator.Protocols.Mitsubishi\UnifiedDeviceSimulator.Protocols.Mitsubishi.csproj" PrivateAssets="all" />
+    <ProjectReference Include="..\UnifiedDeviceSimulator.Protocols.Omron\UnifiedDeviceSimulator.Protocols.Omron.csproj" PrivateAssets="all" />
+    <ProjectReference Include="..\UnifiedDeviceSimulator.Protocols.Keyence\UnifiedDeviceSimulator.Protocols.Keyence.csproj" PrivateAssets="all" />
+    <ProjectReference Include="..\UnifiedDeviceSimulator.Protocols.Modbus\UnifiedDeviceSimulator.Protocols.Modbus.csproj" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Core が依存する外部パッケージ。PrivateAssets=all で伝搬が消えるため、
+         利用側に届くようここで宣言する (#31)。 -->
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.16" />
+  </ItemGroup>
+
+  <!-- 同梱するアセンブリ。ProjectReference により OutputPath へ揃うため名前で列挙する。 -->
+  <ItemGroup>
+    <_BundledAssembly Include="UnifiedDeviceSimulator.Core" />
+    <_BundledAssembly Include="UnifiedDeviceSimulator.Simulators" />
+    <_BundledAssembly Include="UnifiedDeviceSimulator.Protocols.Mitsubishi" />
+    <_BundledAssembly Include="UnifiedDeviceSimulator.Protocols.Omron" />
+    <_BundledAssembly Include="UnifiedDeviceSimulator.Protocols.Keyence" />
+    <_BundledAssembly Include="UnifiedDeviceSimulator.Protocols.Modbus" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- nuget.org の「Readme」タブに表示する説明文（英語版は nuget/README.en.md）。 -->
+    <None Include="..\..\nuget\README.md" Pack="true" PackagePath="README.md" />
+  </ItemGroup>
+
+  <Target Name="AddBundledAssemblies">
+    <ItemGroup>
+      <TfmSpecificPackageFile Include="$(OutputPath)%(_BundledAssembly.Identity).dll"
+                              PackagePath="lib\$(TargetFramework)" />
+    </ItemGroup>
+  </Target>
+
+</Project>

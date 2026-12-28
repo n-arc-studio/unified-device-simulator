@@ -1,4 +1,6 @@
 import type {
+  AuditEntryDto,
+  AuthUserDto,
   CliCommandsDto,
   CliRunRequestDto,
   CliRunResultDto,
@@ -14,8 +16,10 @@ import type {
   RuntimeStatsDto,
   SeriesDto,
   SimulatorDto,
+  SimulatorProfileDto,
   StartSimulatorRequest,
   UiSettingsDto,
+  UserDto,
 } from './types'
 
 /** API 到達不能などのエラー。UI 側でメッセージ表示に使う。 */
@@ -57,6 +61,11 @@ export class ApiClient {
       })
     } catch (e) {
       throw new ApiError(e instanceof Error ? e.message : String(e))
+    }
+
+    if (res.status === 401) {
+      // セッション切れ (#72)。AuthProvider が購読してログイン画面へ戻す。
+      window.dispatchEvent(new Event('uds-unauthorized'))
     }
 
     if (!res.ok) {
@@ -113,6 +122,55 @@ export class ApiClient {
 
   stopSimulator(id: string): Promise<void> {
     return this.request<void>(`/simulators/${encodeURIComponent(id)}`, { method: 'DELETE' })
+  }
+
+  // --- シミュレータ構成 (#71) --------------------------------------------
+
+  /** 保存済みの構成一覧（表示順） */
+  getProfiles(): Promise<SimulatorProfileDto[]> {
+    return this.request<SimulatorProfileDto[]>('/profiles')
+  }
+
+  /** 構成一覧ごと置換する。`PUT /api/dynamics/{id}` と同じ置換セマンティクス。 */
+  saveProfiles(body: SimulatorProfileDto[]): Promise<SimulatorProfileDto[]> {
+    return this.request<SimulatorProfileDto[]>('/profiles', { method: 'PUT', body: JSON.stringify(body) })
+  }
+
+  /** 構成一覧を既定値へ戻す。 */
+  resetProfiles(): Promise<SimulatorProfileDto[]> {
+    return this.request<SimulatorProfileDto[]>('/profiles/reset', { method: 'POST' })
+  }
+
+  // --- 構成に保存した値の自動変化ルール (#76) -----------------------------
+  // 起動中インスタンス向けの `/api/dynamics/*` と違い、シミュレータが停止していても使える。
+
+  /** 構成に保存されたルール一覧。構成が見つからなければ 404。 */
+  getProfileDynamics(profileId: string): Promise<DynamicRuleDto[]> {
+    return this.request<DynamicRuleDto[]>(`/profiles/${encodeURIComponent(profileId)}/dynamics`)
+  }
+
+  /** 構成のルールを一覧ごと置換する。空配列で全削除と同じ。 */
+  replaceProfileDynamics(profileId: string, rules: DynamicRuleDto[]): Promise<DynamicRuleDto[]> {
+    return this.request<DynamicRuleDto[]>(`/profiles/${encodeURIComponent(profileId)}/dynamics`, {
+      method: 'PUT',
+      body: JSON.stringify(rules),
+    })
+  }
+
+  /** 保存済みルールの有効 / 無効を切り替える。 */
+  setProfileDynamicEnabled(profileId: string, ruleId: string, enabled: boolean): Promise<void> {
+    return this.request<void>(
+      `/profiles/${encodeURIComponent(profileId)}/dynamics/${encodeURIComponent(ruleId)}`,
+      { method: 'PATCH', body: JSON.stringify({ enabled }) },
+    )
+  }
+
+  /** 保存済みルールを 1 件削除する。 */
+  removeProfileDynamic(profileId: string, ruleId: string): Promise<void> {
+    return this.request<void>(
+      `/profiles/${encodeURIComponent(profileId)}/dynamics/${encodeURIComponent(ruleId)}`,
+      { method: 'DELETE' },
+    )
   }
 
   // --- デバイス値 -------------------------------------------------------
@@ -221,6 +279,58 @@ export class ApiClient {
 
   runCli(body: CliRunRequestDto): Promise<CliRunResultDto> {
     return this.request<CliRunResultDto>('/cli', { method: 'POST', body: JSON.stringify(body) })
+  }
+
+  // --- 認証 / ユーザー管理 / 監査 (#72) ---------------------------------
+
+  /** 現在のユーザー。未認証は 401 → ApiError。 */
+  me(): Promise<AuthUserDto> {
+    return this.request<AuthUserDto>('/auth/me')
+  }
+
+  login(userName: string, password: string): Promise<AuthUserDto> {
+    return this.request<AuthUserDto>('/auth/login', { method: 'POST', body: JSON.stringify({ userName, password }) })
+  }
+
+  logout(): Promise<void> {
+    return this.request<void>('/auth/logout', { method: 'POST' })
+  }
+
+  changePassword(currentPassword: string, newPassword: string): Promise<void> {
+    return this.request<void>('/auth/password', {
+      method: 'PUT',
+      body: JSON.stringify({ currentPassword, newPassword }),
+    })
+  }
+
+  /** ユーザー一覧（admin）。viewer/operator は 403。 */
+  users(): Promise<UserDto[]> {
+    return this.request<UserDto[]>('/users')
+  }
+
+  createUser(body: { userName: string; password: string; roles: string[] }): Promise<UserDto> {
+    return this.request<UserDto>('/users', { method: 'POST', body: JSON.stringify(body) })
+  }
+
+  replaceUserRoles(id: string, roles: string[]): Promise<UserDto> {
+    return this.request<UserDto>(`/users/${encodeURIComponent(id)}/roles`, { method: 'PUT', body: JSON.stringify({ roles }) })
+  }
+
+  resetUserPassword(id: string, password: string): Promise<void> {
+    return this.request<void>(`/users/${encodeURIComponent(id)}/password`, { method: 'PUT', body: JSON.stringify({ password }) })
+  }
+
+  deleteUser(id: string): Promise<void> {
+    return this.request<void>(`/users/${encodeURIComponent(id)}`, { method: 'DELETE' })
+  }
+
+  /** 監査ログ（新しい順）。 */
+  audit(query: { take?: number; user?: string; action?: string } = {}): Promise<AuditEntryDto[]> {
+    const q = new URLSearchParams()
+    q.set('take', String(query.take ?? 300))
+    if (query.user) q.set('user', query.user)
+    if (query.action) q.set('action', query.action)
+    return this.request<AuditEntryDto[]>(`/audit?${q.toString()}`)
   }
 }
 

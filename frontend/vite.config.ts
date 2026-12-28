@@ -10,6 +10,8 @@ export default defineConfig({
     // 将来の .NET バックエンド（REST/WebSocket）へのプロキシ
     proxy: {
       '/api': { target: 'http://localhost:5080', changeOrigin: true },
+      // HTTP ランナーがエンドポイント一覧を読む OpenAPI 文書 (#65)
+      '/openapi': { target: 'http://localhost:5080', changeOrigin: true },
       '/hubs': { target: 'ws://localhost:5080', ws: true },
       '/ws': { target: 'ws://localhost:5080', ws: true },
     },

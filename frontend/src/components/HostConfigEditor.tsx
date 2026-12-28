@@ -1,13 +1,42 @@
-import { Fragment, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
+import type { ReactNode } from 'react'
 import { Card } from './ui'
 import { useToast } from '../toast-context'
 import { useI18n } from '../i18n/locale-context'
 import { useAppState } from '../app-context'
 import { api } from '../api/client'
 import { dynamicModes } from '../api/types'
-import type { DynamicMode, DynamicRuleDto } from '../api/types'
+import type { DynamicMode, DynamicRuleDto, ProtocolDto } from '../api/types'
 import type { TKey } from '../i18n/dict'
 import { DynamicsEditor } from './DynamicsEditor'
+import { pickDefaultDeviceType } from './dynamics-model'
+import { useDeviceTypes } from '../use-device-types'
+
+/**
+ * 設定行 1 件分のダイナミクス編集。
+ * 行のプロトコルに応じた実在デバイス種別をカタログから取り、種別ピッカーの選択肢にする。
+ */
+function HostDynamicsEditor({
+  protocol,
+  series,
+  rules,
+  onChange,
+}: {
+  protocol: string
+  series: string | null
+  rules: DynamicRuleDto[]
+  onChange: (next: DynamicRuleDto[]) => void
+}) {
+  const deviceTypes = useDeviceTypes(protocol, series)
+  return (
+    <DynamicsEditor
+      rules={rules}
+      onChange={onChange}
+      defaultType={pickDefaultDeviceType(protocol, deviceTypes)}
+      deviceTypes={deviceTypes}
+    />
+  )
+}
 
 /**
  * simulator.json の設定モデル。
@@ -76,20 +105,6 @@ function serialize(m: HostConfigModel): string {
     null,
     2,
   )}\n`
-}
-
-/** プロトコルごとに無難な初期デバイス種別（新規ルールの初期値用）。 */
-function defaultDeviceType(protocol: string): string {
-  switch (protocol.toLowerCase()) {
-    case 'omron':
-      return 'W'
-    case 'keyence':
-      return 'M'
-    case 'modbus':
-      return '4X'
-    default:
-      return 'D'
-  }
 }
 
 /** `simulators[].dynamics` をフォームが扱える形へ落とす。type/address を欠く要素は捨てる。 */
@@ -267,6 +282,206 @@ const schemaRows: SchemaRow[] = [
 ]
 
 /**
+ * 検証エラーを入力欄へ紐づけるための ID 群 (#63)。
+ * `aria-invalid` と `aria-describedby` を付け、同じ ID を下部のジャンプリンクから参照する。
+ */
+function fieldProps(path: string, error: string | undefined) {
+  const id = `hcf-${path}`
+  return {
+    id,
+    'aria-invalid': error ? true : undefined,
+    'aria-describedby': error ? `${id}-err` : undefined,
+  }
+}
+
+/** 入力欄の直下に赤 1 行。エラーが無ければ何も描画しない。 */
+function FieldError({ path, error }: { path: string; error?: string }) {
+  if (!error) return null
+  return (
+    <p id={`hcf-${path}-err`} className="mt-1 text-[11px] leading-snug text-err">
+      {error}
+    </p>
+  )
+}
+
+/** 補助テキスト。プレースホルダの意味を説明するために使う (#63)。 */
+function FieldHint({ text }: { text: string }) {
+  return <p className="mt-1 text-[11px] leading-snug text-slate-500">{text}</p>
+}
+
+/** 設定ブロック。見出しの下に関連フィールドをまとめる (#63)。 */
+function Section({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="rounded-md border border-line bg-ink-900/40 p-3">
+      <h3 className="mb-3 text-sm font-semibold text-slate-200">{title}</h3>
+      {children}
+    </section>
+  )
+}
+
+/** 入力欄にエラー時の枠線を足す。 */
+function invalid(error: string | undefined): string {
+  return error ? ' border-err/60' : ''
+}
+
+/**
+ * シミュレータ 1 件分のカード (#63)。
+ * ヘッダに要約、本文にフィールド、折りたたみで「値の自動変化」を出す。
+ */
+function SimulatorCard({
+  index,
+  sim,
+  open,
+  error,
+  protocols,
+  seriesOptions,
+  udpSupported,
+  onToggleOpen,
+  onPatch,
+  onDuplicate,
+  onRemove,
+}: {
+  index: number
+  sim: SimEntry
+  open: boolean
+  error: (path: string) => string | undefined
+  protocols: ProtocolDto[]
+  seriesOptions: string[]
+  udpSupported: boolean
+  onToggleOpen: () => void
+  onPatch: (p: Partial<SimEntry>) => void
+  onDuplicate: () => void
+  onRemove: () => void
+}) {
+  const { t } = useI18n()
+  const label = t('cli.headless.simLabel', { n: index + 1 })
+  const path = (field: string) => `sim${index}.${field}`
+  const proto = protocols.find((p) => p.id === sim.protocol)
+  const summary = [
+    proto?.displayName ?? sim.protocol,
+    sim.series,
+    `TCP ${sim.tcp ?? t('cli.headless.tcpAuto')}`,
+    sim.udp ? `UDP ${sim.udp}` : null,
+  ]
+    .filter((x): x is string => x !== null && x !== '')
+    .join(' · ')
+
+  return (
+    <section className="rounded-md border border-line bg-ink-900" aria-label={label}>
+      <header className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2">
+        <span className="text-sm font-semibold text-slate-200">{label}</span>
+        <span className="min-w-0 flex-1 truncate font-mono text-xs text-slate-500">{summary}</span>
+        <button className="btn btn-ghost" onClick={onDuplicate} title={t('cli.headless.duplicate')}>
+          {t('cli.headless.duplicate')}
+        </button>
+        <button className="btn btn-ghost" onClick={onRemove} title={t('common.delete')} aria-label={t('common.delete')}>
+          ✕
+        </button>
+      </header>
+
+      <div className="grid grid-cols-1 gap-3 p-3 sm:grid-cols-2 xl:grid-cols-3">
+        <label className="block text-xs text-slate-400">
+          {t('common.protocol')}
+          <select
+            {...fieldProps(path('protocol'), error(path('protocol')))}
+            className={`field mt-1 w-full${invalid(error(path('protocol')))}`}
+            value={sim.protocol}
+            onChange={(e) => onPatch({ protocol: e.target.value, series: null })}
+          >
+            {protocols.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.displayName}
+              </option>
+            ))}
+          </select>
+          <FieldError path={path('protocol')} error={error(path('protocol'))} />
+        </label>
+
+        <label className="block text-xs text-slate-400">
+          {t('common.series')}
+          <select
+            {...fieldProps(path('series'), error(path('series')))}
+            className={`field mt-1 w-full${invalid(error(path('series')))}`}
+            value={sim.series ?? ''}
+            onChange={(e) => onPatch({ series: e.target.value === '' ? null : e.target.value })}
+          >
+            <option value="">-</option>
+            {seriesOptions.map((name) => (
+              <option key={name} value={name}>
+                {name}
+              </option>
+            ))}
+          </select>
+          <FieldError path={path('series')} error={error(path('series'))} />
+        </label>
+
+        <label className="block text-xs text-slate-400">
+          {t('cli.headless.col.tcp')}
+          <input
+            {...fieldProps(path('tcp'), error(path('tcp')))}
+            className={`field mt-1 w-full font-mono${invalid(error(path('tcp')))}`}
+            inputMode="numeric"
+            value={sim.tcp ?? ''}
+            onChange={(e) => onPatch({ tcp: toPort(e.target.value) })}
+          />
+          <FieldHint text={t('cli.headless.tcpAutoHint')} />
+          <FieldError path={path('tcp')} error={error(path('tcp'))} />
+        </label>
+
+        <label className="block text-xs text-slate-400">
+          {t('cli.headless.col.udp')}
+          <input
+            {...fieldProps(path('udp'), error(path('udp')))}
+            className={`field mt-1 w-full font-mono${invalid(error(path('udp')))}`}
+            inputMode="numeric"
+            value={sim.udp ?? ''}
+            disabled={!udpSupported}
+            onChange={(e) => onPatch({ udp: toPort(e.target.value) })}
+          />
+          <FieldHint text={udpSupported ? t('cli.headless.udpOptional') : t('cli.headless.udpUnsupported')} />
+          <FieldError path={path('udp')} error={error(path('udp'))} />
+        </label>
+
+        <label className="block text-xs text-slate-400 sm:col-span-2 xl:col-span-1">
+          {t('dash.new.scenario')}
+          <input
+            className="field mt-1 w-full font-mono"
+            placeholder="examples/scenario-timer.json"
+            value={sim.scenario ?? ''}
+            onChange={(e) => onPatch({ scenario: e.target.value === '' ? null : e.target.value })}
+            aria-label={t('dash.new.scenario')}
+          />
+        </label>
+      </div>
+
+      <div className="border-t border-line px-3 py-2">
+        <button
+          className="flex w-full items-center gap-2 text-left text-xs font-medium text-slate-300"
+          onClick={onToggleOpen}
+          aria-expanded={open}
+        >
+          <span aria-hidden="true" className="text-slate-500">
+            {open ? '▾' : '▸'}
+          </span>
+          {t('dyn.title')}
+          <span className="font-mono text-slate-500">({sim.dynamics.length})</span>
+        </button>
+        {open && (
+          <div className="mt-3">
+            <HostDynamicsEditor
+              protocol={sim.protocol}
+              series={sim.series}
+              rules={sim.dynamics}
+              onChange={(rules) => onPatch({ dynamics: rules })}
+            />
+          </div>
+        )}
+      </div>
+    </section>
+  )
+}
+
+/**
  * ヘッドレス設定 simulator.json のエディタ。
  * フォームと JSON を双方向に同期し、起動コマンドと設定項目の一覧を添えて「書き方」を説明する。
  */
@@ -275,9 +490,9 @@ export function HostConfigEditor() {
   const toast = useToast()
   const { t } = useI18n()
 
-  const [mode, setMode] = useState<'form' | 'json'>('form')
+  const [mode, setMode] = useState<'form' | 'json' | 'both'>('form')
   const [model, setModel] = useState<HostConfigModel>(defaultModel)
-  const [dynRow, setDynRow] = useState<number | null>(null)
+  const [dynOpen, setDynOpen] = useState<number[]>([])
   const [raw, setRaw] = useState(() => serialize(defaultModel))
   const [jsonError, setJsonError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -311,44 +526,54 @@ export function HostConfigEditor() {
     })
 
   const removeSim = (index: number) => {
-    setDynRow(null)
+    setDynOpen([])
     updateModel({ ...model, simulators: model.simulators.filter((_, i) => i !== index) })
   }
 
+  /** 同じ設定を 1 行増やす。0 台からの手入力を避けたいので複製は常にできる (#63)。 */
+  const duplicateSim = (index: number) =>
+    updateModel({
+      ...model,
+      simulators: [...model.simulators.slice(0, index + 1), { ...model.simulators[index] }, ...model.simulators.slice(index + 1)],
+    })
+
+  const toggleDyn = (index: number) =>
+    setDynOpen((prev) => (prev.includes(index) ? prev.filter((x) => x !== index) : [...prev, index]))
+
   // --- 検証 --------------------------------------------------------------
+  // フィールドパス -> メッセージ。該当入力欄の直下に出す (#63)。
   const issues = useMemo(() => {
-    const errors: string[] = []
+    const fieldErrors: Record<string, string> = {}
     const warnings: string[] = []
 
     if (jsonError) {
-      errors.push(t('cli.headless.err.json', { msg: jsonError }))
-      return { errors, warnings }
+      fieldErrors.json = t('cli.headless.err.json', { msg: jsonError })
+      return { fieldErrors, warnings }
     }
 
     let parsed: unknown
     try {
       parsed = JSON.parse(raw)
     } catch (e) {
-      errors.push(t('cli.headless.err.json', { msg: msg(e) }))
-      return { errors, warnings }
+      fieldErrors.json = t('cli.headless.err.json', { msg: msg(e) })
+      return { fieldErrors, warnings }
     }
 
     const unknown = unknownKeys(parsed)
     if (unknown.length > 0) warnings.push(t('cli.headless.warn.unknown', { keys: unknown.join(', ') }))
 
-    if (model.simulators.length === 0) errors.push(t('cli.headless.err.empty'))
+    if (model.simulators.length === 0) fieldErrors.simulators = t('cli.headless.err.empty')
 
     const ports = new Map<number, number>()
     model.simulators.forEach((s, i) => {
-      const label = t('cli.headless.simLabel', { n: i + 1 })
       const proto = protocols.find((p) => p.id === s.protocol)
       if (!proto) {
-        errors.push(`${label}: ${t('cli.headless.err.protocol', { v: s.protocol })}`)
+        fieldErrors[`sim${i}.protocol`] = t('cli.headless.err.protocol', { v: s.protocol })
       } else if (!proto.simulatorAvailable) {
-        errors.push(`${label}: ${t('cli.headless.err.unavailable', { v: proto.displayName })}`)
+        fieldErrors[`sim${i}.protocol`] = t('cli.headless.err.unavailable', { v: proto.displayName })
       }
       if (s.series && proto && proto.series.length > 0 && !proto.series.includes(s.series)) {
-        errors.push(`${label}: ${t('cli.headless.err.series', { v: s.series })}`)
+        fieldErrors[`sim${i}.series`] = t('cli.headless.err.series', { v: s.series })
       }
       for (const [field, value] of [
         ['tcp', s.tcp],
@@ -356,7 +581,7 @@ export function HostConfigEditor() {
       ] as const) {
         if (value === null) continue
         if (!Number.isInteger(value) || value < 1 || value > 65535) {
-          errors.push(`${label}: ${t('cli.headless.err.port', { v: `${field}=${value}` })}`)
+          fieldErrors[`sim${i}.${field}`] = t('cli.headless.err.port', { v: `${field}=${value}` })
         } else if (field === 'tcp') {
           ports.set(value, (ports.get(value) ?? 0) + 1)
         }
@@ -367,20 +592,23 @@ export function HostConfigEditor() {
     }
 
     if (model.api.enabled && (model.api.port < 1 || model.api.port > 65535)) {
-      errors.push(t('cli.headless.err.port', { v: `api.port=${model.api.port}` }))
+      fieldErrors['api.port'] = t('cli.headless.err.port', { v: `api.port=${model.api.port}` })
     }
     if (!logLevels.includes(model.logging.level)) {
-      errors.push(t('cli.headless.err.level', { v: model.logging.level }))
+      fieldErrors['logging.level'] = t('cli.headless.err.level', { v: model.logging.level })
     }
     if (model.opcua.port < 0 || model.opcua.port > 65535) {
-      errors.push(t('cli.headless.err.port', { v: `opcua.port=${model.opcua.port}` }))
+      fieldErrors['opcua.port'] = t('cli.headless.err.port', { v: `opcua.port=${model.opcua.port}` })
     }
     if (model.opcua.range < 1) {
-      errors.push(t('cli.headless.err.range'))
+      fieldErrors['opcua.range'] = t('cli.headless.err.range')
     }
 
-    return { errors, warnings }
+    return { fieldErrors, warnings }
   }, [jsonError, model, protocols, raw, t])
+
+  const errorList = useMemo(() => Object.entries(issues.fieldErrors), [issues.fieldErrors])
+  const err = (path: string): string | undefined => issues.fieldErrors[path]
 
   // --- アクション --------------------------------------------------------
   const copy = async () => {
@@ -423,7 +651,7 @@ export function HostConfigEditor() {
   }
 
   const launch = async () => {
-    if (issues.errors.length > 0) return
+    if (errorList.length > 0) return
     setBusy(true)
     let n = 0
     let failed: string | null = null
@@ -474,6 +702,13 @@ export function HostConfigEditor() {
             >
               {t('cli.headless.modeJson')}
             </button>
+            <button
+              className={`btn ${mode === 'both' ? 'btn-primary' : 'btn-ghost'}`}
+              onClick={() => setMode('both')}
+              aria-pressed={mode === 'both'}
+            >
+              {t('cli.headless.modeBoth')}
+            </button>
           </div>
         }
       >
@@ -485,7 +720,8 @@ export function HostConfigEditor() {
           </code>
         </div>
 
-        {mode === 'form' ? (
+        <div className={mode === 'both' ? 'grid items-start gap-4 xl:grid-cols-2' : undefined}>
+        {mode !== 'json' && (
           <div className="space-y-4">
             <div>
               <div className="mb-2 flex items-center justify-between">
@@ -497,167 +733,34 @@ export function HostConfigEditor() {
                   {t('cli.headless.addSim')}
                 </button>
               </div>
-              <div className="scroll-thin overflow-x-auto">
-                <table className="tbl">
-                  <thead>
-                    <tr>
-                      <th>{t('common.protocol')}</th>
-                      <th>{t('common.series')}</th>
-                      <th className="w-24">{t('cli.headless.col.tcp')}</th>
-                      <th className="w-24">{t('cli.headless.col.udp')}</th>
-                      <th>{t('dash.new.scenario')}</th>
-                      <th className="w-32">{t('dyn.title')}</th>
-                      <th className="text-right">{t('common.actions')}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {model.simulators.map((s, i) => (
-                      <Fragment key={i}>
-                        <tr>
-                        <td>
-                          <select
-                            className="field w-full"
-                            value={s.protocol}
-                            onChange={(e) => patchSim(i, { protocol: e.target.value, series: null })}
-                            aria-label={t('common.protocol')}
-                          >
-                            {(available.length > 0 ? available : protocols).map((p) => (
-                              <option key={p.id} value={p.id}>
-                                {p.displayName}
-                              </option>
-                            ))}
-                          </select>
-                        </td>
-                        <td>
-                          <select
-                            className="field w-full"
-                            value={s.series ?? ''}
-                            onChange={(e) => patchSim(i, { series: e.target.value === '' ? null : e.target.value })}
-                            aria-label={t('common.series')}
-                          >
-                            <option value="">-</option>
-                            {seriesOf(s.protocol).map((name) => (
-                              <option key={name} value={name}>
-                                {name}
-                              </option>
-                            ))}
-                          </select>
-                        </td>
-                        <td>
-                          <input
-                            className="field w-full font-mono"
-                            inputMode="numeric"
-                            value={s.tcp ?? ''}
-                            placeholder="auto"
-                            onChange={(e) => patchSim(i, { tcp: toPort(e.target.value) })}
-                            aria-label={t('cli.headless.col.tcp')}
-                          />
-                        </td>
-                        <td>
-                          <input
-                            className="field w-full font-mono"
-                            inputMode="numeric"
-                            value={s.udp ?? ''}
-                            placeholder={supportsUdp(s.protocol) ? '—' : 'n/a'}
-                            disabled={!supportsUdp(s.protocol)}
-                            onChange={(e) => patchSim(i, { udp: toPort(e.target.value) })}
-                            aria-label={t('cli.headless.col.udp')}
-                          />
-                        </td>
-                        <td>
-                          <input
-                            className="field w-full font-mono"
-                            placeholder="examples/scenario-timer.json"
-                            value={s.scenario ?? ''}
-                            onChange={(e) => patchSim(i, { scenario: e.target.value === '' ? null : e.target.value })}
-                            aria-label={t('dash.new.scenario')}
-                          />
-                        </td>
-                        <td>
-                          <button
-                            className={`btn w-full ${s.dynamics.length > 0 ? 'btn-primary' : 'btn-ghost'}`}
-                            onClick={() => setDynRow(dynRow === i ? null : i)}
-                            aria-expanded={dynRow === i}
-                            title={t('dyn.host.edit')}
-                          >
-                            {s.dynamics.length > 0 ? t('dyn.host.count', { n: s.dynamics.length }) : t('dyn.add')}
-                          </button>
-                        </td>
-                        <td className="text-right">
-                          <button
-                            className="btn btn-ghost"
-                            onClick={() => removeSim(i)}
-                            title={t('common.delete')}
-                            aria-label={t('common.delete')}
-                          >
-                            ✕
-                          </button>
-                        </td>
-                        </tr>
-                        {dynRow === i && (
-                          <tr>
-                            <td colSpan={7} className="p-3">
-                              <DynamicsEditor
-                                rules={s.dynamics}
-                                onChange={(rules) => patchSim(i, { dynamics: rules })}
-                                defaultType={defaultDeviceType(s.protocol)}
-                              />
-                            </td>
-                          </tr>
-                        )}
-                      </Fragment>
-                    ))}
-                    {model.simulators.length === 0 && (
-                      <tr>
-                        <td colSpan={7} className="py-6 text-center text-slate-500">
-                          {t('cli.headless.simEmpty')}
-                        </td>
-                      </tr>
-                    )}
-                  </tbody>
-                </table>
-              </div>
+              {model.simulators.length === 0 ? (
+                <p className="rounded-md border border-dashed border-ink-600 px-3 py-6 text-center text-xs text-slate-500">
+                  {t('cli.headless.simEmpty')}
+                </p>
+              ) : (
+                <div className="space-y-3">
+                  {model.simulators.map((s, i) => (
+                    <SimulatorCard
+                      key={i}
+                      index={i}
+                      sim={s}
+                      open={dynOpen.includes(i)}
+                      error={err}
+                      protocols={available.length > 0 ? available : protocols}
+                      seriesOptions={seriesOf(s.protocol)}
+                      udpSupported={supportsUdp(s.protocol)}
+                      onToggleOpen={() => toggleDyn(i)}
+                      onPatch={(p) => patchSim(i, p)}
+                      onDuplicate={() => duplicateSim(i)}
+                      onRemove={() => removeSim(i)}
+                    />
+                  ))}
+                </div>
+              )}
             </div>
 
-            <div className="grid gap-4 md:grid-cols-3">
-              <div className="space-y-3">
-                <div className="text-sm font-semibold text-slate-200">{t('cli.headless.api')}</div>
-                <label className="flex items-center justify-between text-sm">
-                  <span className="text-slate-300">{t('cli.headless.api.enabled')}</span>
-                  <input
-                    type="checkbox"
-                    checked={model.api.enabled}
-                    onChange={(e) => updateModel({ ...model, api: { ...model.api, enabled: e.target.checked } })}
-                    className="accent-cyan-500"
-                  />
-                </label>
-                <label className="block text-xs text-slate-400">
-                  {t('cli.headless.api.port')}
-                  <input
-                    className="field mt-1 w-full font-mono"
-                    inputMode="numeric"
-                    value={model.api.port}
-                    onChange={(e) =>
-                      updateModel({ ...model, api: { ...model.api, port: Number(e.target.value) || 0 } })
-                    }
-                  />
-                </label>
-              </div>
-
-              <div className="space-y-3">
-                <div className="text-sm font-semibold text-slate-200">{t('cli.headless.logging')}</div>
-                <label className="block text-xs text-slate-400">
-                  {t('cli.headless.logging.level')}
-                  <select
-                    className="field mt-1 w-full"
-                    value={model.logging.level}
-                    onChange={(e) => updateModel({ ...model, logging: { level: e.target.value } })}
-                  >
-                    {logLevels.map((l) => (
-                      <option key={l}>{l}</option>
-                    ))}
-                  </select>
-                </label>
+            <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+              <Section title={t('cli.headless.section.common')}>
                 <label className="block text-xs text-slate-400">
                   {t('cli.headless.globalScenario')}
                   <input
@@ -667,79 +770,136 @@ export function HostConfigEditor() {
                     onChange={(e) => updateModel({ ...model, scenario: e.target.value === '' ? null : e.target.value })}
                   />
                 </label>
-              </div>
+              </Section>
 
-              <div className="space-y-3">
-                <div className="text-sm font-semibold text-slate-200">{t('cli.headless.opcua')}</div>
-                <label className="flex items-center justify-between text-sm">
-                  <span className="text-slate-300">{t('cli.headless.opcua.enabled')}</span>
-                  <input
-                    type="checkbox"
-                    checked={model.opcua.enabled}
-                    onChange={(e) => updateModel({ ...model, opcua: { ...model.opcua, enabled: e.target.checked } })}
-                    className="accent-cyan-500"
-                  />
-                </label>
+              <Section title={t('cli.headless.api')}>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <label className="flex items-center justify-between gap-3 rounded-md border border-line bg-ink-950 px-3 py-2 text-sm">
+                    <span className="text-slate-300">{t('cli.headless.api.enabled')}</span>
+                    <input
+                      type="checkbox"
+                      checked={model.api.enabled}
+                      onChange={(e) => updateModel({ ...model, api: { ...model.api, enabled: e.target.checked } })}
+                      className="accent-cyan-500"
+                    />
+                  </label>
+                  <label className="block text-xs text-slate-400">
+                    {t('cli.headless.api.port')}
+                    <input
+                      {...fieldProps('api.port', err('api.port'))}
+                      className={`field mt-1 w-full font-mono${invalid(err('api.port'))}`}
+                      inputMode="numeric"
+                      value={model.api.port}
+                      onChange={(e) =>
+                        updateModel({ ...model, api: { ...model.api, port: Number(e.target.value) || 0 } })
+                      }
+                    />
+                    <FieldError path="api.port" error={err('api.port')} />
+                  </label>
+                </div>
+              </Section>
+
+              <Section title={t('cli.headless.logging')}>
                 <label className="block text-xs text-slate-400">
-                  {t('cli.headless.opcua.port')}
-                  <input
-                    className="field mt-1 w-full font-mono"
-                    inputMode="numeric"
-                    value={model.opcua.port}
-                    onChange={(e) =>
-                      updateModel({ ...model, opcua: { ...model.opcua, port: Number(e.target.value) || 0 } })
-                    }
-                  />
+                  {t('cli.headless.logging.level')}
+                  <select
+                    {...fieldProps('logging.level', err('logging.level'))}
+                    className={`field mt-1 w-full${invalid(err('logging.level'))}`}
+                    value={model.logging.level}
+                    onChange={(e) => updateModel({ ...model, logging: { level: e.target.value } })}
+                  >
+                    {logLevels.map((l) => (
+                      <option key={l}>{l}</option>
+                    ))}
+                  </select>
+                  <FieldError path="logging.level" error={err('logging.level')} />
                 </label>
-                <label className="block text-xs text-slate-400">
-                  {t('cli.headless.opcua.range')}
-                  <input
-                    className="field mt-1 w-full font-mono"
-                    inputMode="numeric"
-                    value={model.opcua.range}
-                    onChange={(e) =>
-                      updateModel({ ...model, opcua: { ...model.opcua, range: Number(e.target.value) || 0 } })
-                    }
-                  />
-                </label>
-                <label className="block text-xs text-slate-400">
-                  {t('cli.headless.opcua.pkiRoot')}
-                  <input
-                    className="field mt-1 w-full font-mono"
-                    placeholder="/app/pki"
-                    value={model.opcua.pkiRoot ?? ''}
-                    onChange={(e) =>
-                      updateModel({ ...model, opcua: { ...model.opcua, pkiRoot: e.target.value === '' ? null : e.target.value } })
-                    }
-                  />
-                </label>
-              </div>
+              </Section>
+
+              <Section title={t('cli.headless.opcua')}>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <label className="flex items-center justify-between gap-3 rounded-md border border-line bg-ink-950 px-3 py-2 text-sm">
+                    <span className="text-slate-300">{t('cli.headless.opcua.enabled')}</span>
+                    <input
+                      type="checkbox"
+                      checked={model.opcua.enabled}
+                      onChange={(e) => updateModel({ ...model, opcua: { ...model.opcua, enabled: e.target.checked } })}
+                      className="accent-cyan-500"
+                    />
+                  </label>
+                  <label className="block text-xs text-slate-400">
+                    {t('cli.headless.opcua.port')}
+                    <input
+                      {...fieldProps('opcua.port', err('opcua.port'))}
+                      className={`field mt-1 w-full font-mono${invalid(err('opcua.port'))}`}
+                      inputMode="numeric"
+                      value={model.opcua.port}
+                      onChange={(e) =>
+                        updateModel({ ...model, opcua: { ...model.opcua, port: Number(e.target.value) || 0 } })
+                      }
+                    />
+                    <FieldError path="opcua.port" error={err('opcua.port')} />
+                  </label>
+                  <label className="block text-xs text-slate-400">
+                    {t('cli.headless.opcua.range')}
+                    <input
+                      {...fieldProps('opcua.range', err('opcua.range'))}
+                      className={`field mt-1 w-full font-mono${invalid(err('opcua.range'))}`}
+                      inputMode="numeric"
+                      value={model.opcua.range}
+                      onChange={(e) =>
+                        updateModel({ ...model, opcua: { ...model.opcua, range: Number(e.target.value) || 0 } })
+                      }
+                    />
+                    <FieldError path="opcua.range" error={err('opcua.range')} />
+                  </label>
+                  <label className="block text-xs text-slate-400">
+                    {t('cli.headless.opcua.pkiRoot')}
+                    <input
+                      className="field mt-1 w-full font-mono"
+                      placeholder="/app/pki"
+                      value={model.opcua.pkiRoot ?? ''}
+                      onChange={(e) =>
+                        updateModel({ ...model, opcua: { ...model.opcua, pkiRoot: e.target.value === '' ? null : e.target.value } })
+                      }
+                    />
+                  </label>
+                </div>
+              </Section>
             </div>
           </div>
-        ) : (
-          <label className="block">
-            <span className="mb-1 block text-[11px] uppercase tracking-widest text-slate-500">
-              {t('cli.headless.json')}
-            </span>
-            <textarea
-              className="field scroll-thin h-80 w-full font-mono text-[11px] leading-relaxed"
-              spellCheck={false}
-              value={raw}
-              onChange={(e) => onRawChange(e.target.value)}
-              aria-label={t('cli.headless.json')}
-            />
-          </label>
         )}
 
+          {mode !== 'form' && (
+            <label className="block">
+              <span className="mb-1 block text-[11px] uppercase tracking-widest text-slate-500">
+                {t('cli.headless.json')}
+              </span>
+              <textarea
+                className="field scroll-thin h-80 w-full font-mono text-[11px] leading-relaxed xl:h-[32rem]"
+                spellCheck={false}
+                value={raw}
+                onChange={(e) => onRawChange(e.target.value)}
+                aria-label={t('cli.headless.json')}
+              />
+            </label>
+          )}
+        </div>
+
         <div className="mt-3 space-y-1 text-[11px]" role="status" aria-live="polite">
-          {issues.errors.length === 0 ? (
+          {errorList.length === 0 ? (
             <p className="text-ok">{t('cli.headless.valid')}</p>
           ) : (
-            issues.errors.map((e) => (
-              <p key={e} className="text-err">
-                ✕ {e}
-              </p>
-            ))
+            <>
+              <p className="font-medium text-err">{t('cli.headless.errorSummary', { n: errorList.length })}</p>
+              {errorList.map(([path, message]) => (
+                <p key={path} className="text-err">
+                  <a className="underline decoration-dotted hover:opacity-80" href={`#hcf-${path}`}>
+                    ✕ {message}
+                  </a>
+                </p>
+              ))}
+            </>
           )}
           {issues.warnings.map((w) => (
             <p key={w} className="text-warn">
@@ -761,8 +921,8 @@ export function HostConfigEditor() {
           <button
             className="btn btn-primary"
             onClick={() => void launch()}
-            disabled={busy || issues.errors.length > 0}
-            title={issues.errors.length > 0 ? t('cli.headless.fixFirst') : undefined}
+            disabled={busy || errorList.length > 0}
+            title={errorList.length > 0 ? t('cli.headless.fixFirst') : undefined}
           >
             {busy && <span className="spinner" aria-hidden="true" />}
             {t('cli.headless.launch')}

@@ -1,7 +1,11 @@
 ﻿using System.Diagnostics;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Logging;
+using UnifiedDeviceSimulator.Data;
 using UnifiedDeviceSimulator.Hosting;
+using UnifiedDeviceSimulator.Hosting.Security;
 using UnifiedDeviceSimulator.Web;
 using CliClient = UnifiedDeviceSimulator.Console.CliClient;
 
@@ -58,13 +62,52 @@ internal static class Program
 
         // --- サービス ---
         builder.Services.AddSingleton(logSink);
-        builder.Services.AddSingleton(options.SettingsStore);
-        builder.Services.AddSingleton(sp => new SimulatorManager(sp.GetRequiredService<ILoggerFactory>()));
+        // 永続化を SQLite 1 ファイルへ集約 (#70)。設定・シミュレータ構成・ユーザー情報が同じ DB に載る。
+        builder.Services.AddSimulatorData(options.DatabasePath);
+        // 認証基盤 (#70 で格納、#72 で認可を適用)。
+        // Cookie 認証を使う (#72)。SPA は同一オリジンで配信されるため JWT より管理が軽く、
+        // SameSite=Lax により他サイトからの fetch にクッキーが添付されないので CSRF の主な防御になる。
+        builder.Services
+            .AddIdentityCore<ApplicationUser>(o =>
+            {
+                o.Password.RequiredLength = 8;
+                o.Password.RequireNonAlphanumeric = false;
+                o.User.AllowedUserNameCharacters =
+                    "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-";
+            })
+            .AddRoles<IdentityRole>()
+            .AddSignInManager()
+            .AddEntityFrameworkStores<SimulatorDbContext>();
+
+        builder.Services.AddAuthentication(IdentityConstants.ApplicationScheme).AddIdentityCookies();
+        builder.Services.ConfigureApplicationCookie(o =>
+        {
+            // SPA が 401 を受け取ったら自前でログイン画面を出す。リダイレクトは JSON に置き換える。
+            o.LoginPath = "/";
+            o.AccessDeniedPath = "/";
+            o.ExpireTimeSpan = TimeSpan.FromHours(8);
+            o.SlidingExpiration = true;
+            o.Cookie.Name = "uds.auth";
+            o.Cookie.HttpOnly = true;
+            // Lax: 同一サイトの fetch とトップレベル遷移のみ添付。跨ぎの POST には添付されない = CSRF 防御。
+            o.Cookie.SameSite = SameSiteMode.Lax;
+            o.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
+            o.Events.OnRedirectToLogin = context => WriteAuthJsonAsync(context.HttpContext, StatusCodes.Status401Unauthorized, "認証が必要です。");
+            o.Events.OnRedirectToAccessDenied = context => WriteAuthJsonAsync(context.HttpContext, StatusCodes.Status403Forbidden, "この操作を行う権限がありません。");
+        });
+
+        // /api・/hubs が要求するポリシーを登録する (#72)。
+        builder.Services.AddSimulatorAuthorization();
+        builder.Services.AddSingleton(sp => new SimulatorManager(
+            sp.GetRequiredService<ILoggerFactory>(),
+            // 構成に保存した値の自動変化ルールを起動時に注入し、実行中の変更を書き戻す (#76)。
+            sp.GetRequiredService<IProfileStore>()));
         // OPC UA はシミュレータではなく公開レイヤ。起動中のシミュレータを常時アドレス空間へ写す (#47)。
+        // 設定は DB 由来 (#70)。マイグレーション直後に読むため、解決は初回取得時まで遅延させる。
         builder.Services.AddSingleton(sp => new OpcUaPublishingService(
             sp.GetRequiredService<SimulatorManager>(),
             sp.GetRequiredService<ILoggerFactory>(),
-            options.ResolveOpcUaSettings(options.SettingsStore.Get().OpcUa)));
+            options.ResolveOpcUaSettings(sp.GetRequiredService<IAppSettingsStore>().Get().OpcUa)));
         builder.Services.AddSignalR().AddJsonProtocol(o =>
         {
             o.PayloadSerializerOptions.PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase;
@@ -77,7 +120,49 @@ internal static class Program
             .AllowAnyMethod()
             .AllowCredentials()));
 
+        // OpenAPI 文書 (#64)。産業ネットワーク内の自己運用ツールなので本番でも公開し、
+        // GUI の HTTP ランナーが同じオリジンのこの文書を読む。api.exposeOpenApi=false で停止できる。
+        builder.Services.AddOpenApi();
+
         var app = builder.Build();
+
+        if (options.LegacySettingsSpecified)
+        {
+            app.Logger.LogWarning(
+                "--settings は廃止されました (#70)。指定値は旧設定の移行元としてのみ使用し、以降の保存は {Db} へ行います。",
+                options.DatabasePath);
+        }
+
+        // --- データベース起動処理 (#70) ---
+        // マイグレーション適用と旧 settings.json の取り込み。失敗しても GUI / REST API は継続する
+        // （現行 JSON ストアの「起動を失敗させない」方針を踏襲し、状態は /api/health に露出する）。
+        var dbHealth = await DatabaseBootstrapper.PrepareAsync(
+            app.Services,
+            options.ResolvedLegacySettingsPath,
+            app.Logger,
+            CancellationToken.None);
+
+        if (options.MigrateOnly)
+        {
+            System.Console.WriteLine($"データベース: {options.DatabasePath}");
+            System.Console.WriteLine($"  適用済みマイグレーション: {(dbHealth.Applied.Count > 0 ? string.Join(", ", dbHealth.Applied) : "なし")}");
+            System.Console.WriteLine($"  未適用: {(dbHealth.Pending.Count > 0 ? string.Join(", ", dbHealth.Pending) : "なし")}");
+            if (dbHealth.Error is not null)
+            {
+                System.Console.Error.WriteLine($"  エラー: {dbHealth.Error}");
+            }
+
+            return dbHealth.Ok ? 0 : 1;
+        }
+
+        // 管理者の作成 (#72)。既定パスワードを置かない方針のため、作成できない場合は起動を中止する。
+        var adminError = await AdminUserBootstrapper.EnsureAdminAsync(app.Services, app.Logger, CancellationToken.None);
+        if (adminError is not null)
+        {
+            app.Logger.LogError("{AdminError}", adminError);
+            System.Console.Error.WriteLine(adminError);
+            return 1;
+        }
 
         var manager = app.Services.GetRequiredService<SimulatorManager>();
         var broadcaster = app.Services.GetRequiredService<LiveBroadcaster>();
@@ -87,6 +172,16 @@ internal static class Program
         logSink.EntryWritten += entry => broadcaster.BroadcastLog(entry);
 
         app.UseCors();
+
+        // 認証 → 認可の順 (#72)。SignalR の /hubs/live もこの認可を通る。
+        app.UseAuthentication();
+        app.UseAuthorization();
+
+        // OpenAPI 文書: /openapi/v1.json (#64)。GUI の HTTP ランナーも同じオリジンから読む。
+        if (options.ExposeOpenApi)
+        {
+            app.MapOpenApi();
+        }
 
         // SPA 配信: wwwroot を明示的なプロバイダで提供する。
         // コンテンツルート（実行場所）と wwwroot の位置がズレても確実に配信するため。
@@ -102,14 +197,35 @@ internal static class Program
             app.UseStaticFiles();
         }
 
-        app.MapSimulatorApi(manager, logSink, options.SettingsStore, options.AllowedPathRoot, opcua);
+        app.MapSimulatorApi(
+            manager,
+            logSink,
+            app.Services.GetRequiredService<IAppSettingsStore>(),
+            options.AllowedPathRoot,
+            opcua,
+            app.Services.GetRequiredService<IProfileStore>(),
+            app.Services.GetRequiredService<IAuditLog>());
+
+        // 認証・ユーザー管理・監査ログ (#72)。
+        // /api/auth は未認証で到達する必要があるため MapSimulatorApi のグループとは別に登録し、
+        // /api/users は admin 専用、/api/audit は閲覧ポリシーで守る。
+        var audit = app.Services.GetRequiredService<IAuditLog>();
+        app.MapAuthApi(audit);
+        app.MapUserApi(audit);
+        app.MapAuditApi(audit);
+
+        // ヘルスチェック (#70)。DB 疎通とマイグレーション適用状態を返し、Docker の healthcheck に使う。
+        app.MapHealthApi(app.Services.GetRequiredService<IDbContextFactory<SimulatorDbContext>>(), dbHealth, options.DatabasePath);
 
         if (options.EnableCliBridge)
         {
-            app.MapCliApi((command, cliArgs, stdout, stderr, _) => CliClient.RunAsync(command, cliArgs, stdout, stderr));
+            app.MapCliApi(
+                (command, cliArgs, stdout, stderr, _) => CliClient.RunAsync(command, cliArgs, stdout, stderr),
+                app.Services.GetRequiredService<IAuditLog>());
         }
 
-        app.MapHub<LiveHub>("/hubs/live");
+        // SignalR も閲覧ポリシーを要求する (#72)。匿名購読でログと全デバイス値が流れる状態を塞ぐ。
+        app.MapHub<LiveHub>("/hubs/live").RequireAuthorization(SimulatorPolicies.View);
 
         MapSpaFallback(app, spaWebRoot);
 
@@ -139,7 +255,13 @@ internal static class Program
         System.Console.WriteLine($"Unified Device Simulator Web Host");
         System.Console.WriteLine($"  UI     : http://{options.Bind}:{options.Port}/");
         System.Console.WriteLine($"  REST   : http://{options.Bind}:{options.Port}/api");
+        if (options.ExposeOpenApi)
+        {
+            System.Console.WriteLine($"  OpenAPI: http://{options.Bind}:{options.Port}/openapi/v1.json");
+        }
+
         System.Console.WriteLine($"  SignalR: ws://{options.Bind}:{options.Port}/hubs/live");
+        System.Console.WriteLine($"  DB     : {options.DatabasePath}{(dbHealth.Ok ? string.Empty : "  (準備に失敗 - /api/health 参照)")}");
         System.Console.WriteLine($"  OPC UA : {DescribeOpcUa(opcuaStatus)}");
         System.Console.WriteLine($"  CLI API: {(options.EnableCliBridge ? "有効" : "無効 (--no-cli-bridge)")}");
         System.Console.WriteLine("Ctrl+C で停止します...");
@@ -252,6 +374,19 @@ internal static class Program
         || path.StartsWithSegments("/hubs", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
+    /// 認証・認可の失敗を JSON で返す (#72)。SPA はリダイレクトではなくステータスコードで分岐する。
+    /// </summary>
+    /// <param name="context">リクエストコンテキスト</param>
+    /// <param name="statusCode">返すステータスコード</param>
+    /// <param name="message">エラーメッセージ</param>
+    /// <returns>完了を表すタスク</returns>
+    private static Task WriteAuthJsonAsync(HttpContext context, int statusCode, string message)
+    {
+        context.Response.StatusCode = statusCode;
+        return context.Response.WriteAsJsonAsync(new { error = message });
+    }
+
+    /// <summary>
     /// 未定義の API パスに対して JSON の 404 を返す。
     /// </summary>
     /// <param name="context">リクエストコンテキスト</param>
@@ -324,9 +459,12 @@ internal static class Program
               --port <n>          待ち受けポート (既定: 5080)
               --bind <addr>       待ち受けアドレス (既定: localhost。外部公開時は 0.0.0.0)
               --config <path>     起動時に読み込む JSON 設定
-              --settings <path>   UI 設定の保存先 (既定: ~/.unified-device-simulator/settings.json)
+              --db <path>         SQLite データベースの保存先 (既定: ~/.unified-device-simulator/device-simulator.db)
+              --migrate-only      マイグレーションを適用して終了する (Docker 初期化用)
+              --settings <path>   [廃止] 旧 settings.json。初回起動時の移行元としてのみ使用 (#70)
               --log-level <lvl>   Trace|Debug|Information|Warning|Error|Critical|None
               --no-cli-bridge     /api/cli を無効化する
+              --no-openapi        OpenAPI 文書 (/openapi/v1.json) の公開を停止する
               --path-root <dir>   スナップショット / シナリオで許可する基準ディレクトリ (既定: カレントディレクトリ)
               --allow-any-path    上記の制限を撤廃する (信頼できる環境のみ)
               --open              起動完了後に既定のブラウザで UI を開く

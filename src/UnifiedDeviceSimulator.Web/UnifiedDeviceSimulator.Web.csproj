@@ -12,8 +12,19 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.16" />
+    <!-- マイグレーション生成用のツールパック。PrivateAssets=all で参照プロジェクトへ流れないので、
+         exe 側にのみ置き、ライブラリ配布物に混入させない (#70)。 -->
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.16">
+      <PrivateAssets>all</PrivateAssets>
+    </PackageReference>
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\UnifiedDeviceSimulator.Core\UnifiedDeviceSimulator.Core.csproj" />
     <ProjectReference Include="..\UnifiedDeviceSimulator.Hosting\UnifiedDeviceSimulator.Hosting.csproj" />
+    <!-- 永続化を SQLite + EF Core に集約 (#70)。EF 依存は Data と Web に閉じる。 -->
+    <ProjectReference Include="..\UnifiedDeviceSimulator.Data\UnifiedDeviceSimulator.Data.csproj" />
     <!-- CLI プロキシがコンソール版のクライアントコマンド実装をインプロセスで再利用する (#33) -->
     <ProjectReference Include="..\UnifiedDeviceSimulator.Console\UnifiedDeviceSimulator.Console.csproj" />
   </ItemGroup>

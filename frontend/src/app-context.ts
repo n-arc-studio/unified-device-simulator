@@ -1,7 +1,12 @@
 import { createContext, useContext } from 'react'
 import type { LogEntryDto, OpcUaStatusDto, ProtocolDto, RuntimeStatsDto, StartSimulatorRequest, UiSettingsDto } from './api/types'
+import type { ByteOrderName, ReadFormat } from './format'
 
-/** ローカルに保持するシミュレータ設定（プロファイル）。サーバー未起動でも一覧に残す。 */
+/**
+ * サーバー側に保存するシミュレータ設定（プロファイル）(#71)。
+ * 従来はブラウザの `localStorage`（`pls.profiles`）にしか無く、
+ * ブラウザ変更や別マシンからのアクセスで失われていた。
+ */
 export interface SimProfile {
   /** クライアント発行の安定 ID */
   id: string
@@ -9,12 +14,30 @@ export interface SimProfile {
   series: string | null
   tcp: number | null
   udp: number | null
-  /** 起動中に紐づくサーバー側 ID。停止中は null */
-  serverId: string | null
+}
+
+/**
+ * デバイスモニタの監視エントリ 1 件 (#74)。
+ * 書式・語数・語順はアドレス単位で持つ。従来は監視リスト全体に一律だったため、
+ * `int` と `float` を同時に見られなかった。
+ */
+export interface WatchEntry {
+  /** `D100` のような正規化済みアドレス */
+  addr: string
+  format: ReadFormat
+  /** 読み出す語数。`int` / `uint` / `float` は 2 が既定だが手動上書きできる */
+  size: number
+  /** 32bit 値の語順。シミュレータ内部はリトルエンディアン保存 */
+  byteOrder: ByteOrderName
 }
 
 /** ダッシュボードの表に渡す 1 行 = プロファイル + 実行状態 */
 export interface SimulatorRow extends SimProfile {
+  /**
+   * 起動中に紐づくサーバー側 ID。停止中や未紐付けは null。
+   * 設定ではなく実行状態なので、`(protocol, series, tcp, udp)` から毎回導出する (#71)。
+   */
+  serverId: string | null
   running: boolean
   connections: number
   uptimeSec: number
@@ -23,6 +46,35 @@ export interface SimulatorRow extends SimProfile {
   /** プロファイル無しでサーバー側だけに起動しているインスタンス */
   orphan: boolean
 }
+
+/** CLI / HTTP / デバイス読み書き の実行履歴 1 件 (#62, #69)。 */
+export interface ExecutionEntry {
+  /** クライアント発行の一意 ID */
+  id: string
+  /** 実行経路 */
+  kind: ExecutionKind
+  /** 1 行で示す対象（`UnifiedDeviceSimulator.Console read ...` / `GET /api/...` / `D100`） */
+  label: string
+  /** 実行開始時刻（ISO） */
+  startedAt: string
+  /** 終了コード。HTTP は HTTP ステータス、読み書きは成否で 0 / 1、未取得は null */
+  exitCode: number | null
+  /** 成否の短い表示（`exit 0` / `200 OK` / 読み取り値 など） */
+  statusText: string
+  /** 成否 */
+  ok: boolean
+  /** 所要時間（ms） */
+  elapsedMs: number
+  /** 標準出力 / レスポンス本文 / 読み取り結果 */
+  output: string
+  /** 標準エラー / エラー本文 */
+  errorText: string
+  /** 引数・コマンドライン・リクエストボディなど、再実行に使える詳細 (#69)。 */
+  detail?: string
+}
+
+/** 実行履歴に記録する経路 (#69)。 */
+export type ExecutionKind = 'read' | 'write' | 'cli' | 'http'
 
 export interface AppState {
   /** 初期ロード完了 */
@@ -42,6 +94,9 @@ export interface AppState {
   statsHistory: number[]
   logs: LogEntryDto[]
 
+  /** CLI / HTTP 実行の履歴。新しい順。ブラウザには保存しない (#62)。 */
+  executions: ExecutionEntry[]
+
   runningCount: number
   connectionCount: number
 
@@ -52,16 +107,26 @@ export interface AppState {
   addSimulator: (req: StartSimulatorRequest) => Promise<SimulatorRow>
   updateRow: (id: string, req: StartSimulatorRequest) => Promise<void>
   removeRow: (id: string) => Promise<void>
+  /** 構成一覧をサーバー側の既定値へ戻す (#71)。保存済みの構成は失われる。 */
+  resetProfiles: () => Promise<void>
 
-  /** デバイスモニタの監視アドレス。ブラウザに保存し、クライアント画面からも共有する */
-  watch: string[]
-  /** 監視アドレスを追加する。既に監視済みの場合は false を返す。 */
-  addWatch: (addr: string) => boolean
+  /** デバイスモニタの監視エントリ。ブラウザに保存し、クライアント画面からも共有する (#74) */
+  watch: WatchEntry[]
+  /** 監視エントリを追加する。既に監視済みのアドレスの場合は false を返す。書式等を省略すると既定値 (#74)。 */
+  addWatch: (addr: string, format?: ReadFormat, size?: number, byteOrder?: ByteOrderName) => boolean
+  /** 監視エントリの書式・語数・語順をアドレス単位で変更する (#74)。 */
+  updateWatch: (addr: string, patch: Partial<Omit<WatchEntry, 'addr'>>) => void
   removeWatch: (addr: string) => void
 
   refreshLogs: () => Promise<void>
   clearLogs: () => Promise<number>
-  saveSettings: (next: UiSettingsDto) => Promise<void>
+
+  /** 実行履歴へ 1 件積む。ID と開始時刻はここで採番する (#62)。 */
+  pushExecution: (entry: Omit<ExecutionEntry, 'id' | 'startedAt'>) => void
+  /** 実行履歴を空にする (#62)。 */
+  clearExecutions: () => void
+  /** 設定を保存し、サーバーが返した新しい revision を含む設定を返す (#70)。 */
+  saveSettings: (next: UiSettingsDto) => Promise<UiSettingsDto>
   resetSettings: () => Promise<UiSettingsDto>
   refreshOpcUa: () => Promise<void>
   refresh: () => Promise<void>

@@ -1,0 +1,24 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <!-- Web ホスト内部の永続化層（EF Core / Identity）は NuGet で配布しない (#31)。 -->
+    <IsPackable>false</IsPackable>
+    <Description>永続化層。SQLite + EF Core 上の 1 データベースへアプリ設定・シミュレータ構成・ユーザー情報を集約する (#70)。</Description>
+    <PackageTags>sqlite;ef-core;persistence;identity</PackageTags>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" Version="10.0.16" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.16" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Hosting が定義する IAppSettingsStore / IProfileStore を実装するための参照。
+         逆方向（Hosting → Data）は作らない。EF 依存は Data と Web に閉じる (#70)。 -->
+    <ProjectReference Include="..\UnifiedDeviceSimulator.Hosting\UnifiedDeviceSimulator.Hosting.csproj" />
+  </ItemGroup>
+
+</Project>

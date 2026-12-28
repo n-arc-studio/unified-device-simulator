@@ -128,31 +128,5 @@ public class DeviceData
         _ => throw new NotSupportedException($"Type {typeof(T)} is not supported"),
     };
 
-    private static void ApplyByteOrder(byte[] bytes, ByteOrder order)
-    {
-        switch (order)
-        {
-            case ByteOrder.BigEndian:
-                Array.Reverse(bytes);
-                break;
-            case ByteOrder.LittleEndianWordSwap:
-                // 各 16bit 語内でバイト交換
-                for (int i = 0; i + 1 < bytes.Length; i += 2)
-                {
-                    (bytes[i], bytes[i + 1]) = (bytes[i + 1], bytes[i]);
-                }
-                break;
-            case ByteOrder.BigEndianWordSwap:
-                // 16bit 語の順序を入れ替え
-                int wordCount = bytes.Length / 2;
-                var swapped = new byte[bytes.Length];
-                for (int w = 0; w < wordCount; w++)
-                {
-                    swapped[(wordCount - 1 - w) * 2] = bytes[w * 2];
-                    swapped[(wordCount - 1 - w) * 2 + 1] = bytes[w * 2 + 1];
-                }
-                Array.Copy(swapped, bytes, bytes.Length);
-                break;
-        }
-    }
+    private static void ApplyByteOrder(byte[] bytes, ByteOrder order) => ByteOrderConverter.Apply(bytes, order);
 }

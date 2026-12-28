@@ -329,6 +329,77 @@ public abstract class DeviceSimulatorBase : IDeviceSimulator, IDisposable, IAsyn
     }
 
     /// <summary>
+    /// 連続する複数ワードを 1 バイト列として読み出す (#75)。
+    /// 既定実装は <see cref="GetDeviceValue"/> をワードごとに呼び、先頭の語が要求語数分以上の
+    /// データを保持している場合はそれをそのまま使う（1 キーに複数ワードを格納する実装への後方互換）。
+    /// </summary>
+    /// <param name="deviceType">デバイスタイプ（例: "D"）</param>
+    /// <param name="startAddress">先頭アドレス</param>
+    /// <param name="wordCount">読み出すワード数</param>
+    /// <returns>連結したバイト列。いずれかの語が未設定なら null</returns>
+    public virtual byte[]? GetDeviceWords(string deviceType, int startAddress, int wordCount)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(deviceType);
+        if (wordCount <= 1)
+        {
+            return GetDeviceValue(new DeviceAddress(deviceType, startAddress, 1));
+        }
+
+        var first = GetDeviceValue(new DeviceAddress(deviceType, startAddress, 1));
+        if (first is null)
+        {
+            return null;
+        }
+
+        if (first.Length >= wordCount * 2)
+        {
+            var packed = new byte[wordCount * 2];
+            Array.Copy(first, 0, packed, 0, packed.Length);
+            return packed;
+        }
+
+        var buffer = new byte[wordCount * 2];
+        for (var i = 0; i < wordCount; i++)
+        {
+            var word = GetDeviceValue(new DeviceAddress(deviceType, startAddress + i, 1));
+            if (word is null)
+            {
+                return null;
+            }
+
+            for (var b = 0; b < 2; b++)
+            {
+                buffer[i * 2 + b] = b < word.Length ? word[b] : (byte)0;
+            }
+        }
+
+        return buffer;
+    }
+
+    /// <summary>
+    /// バイト列を 1 ワードずつ連続アドレスへ書き込む (#75)。
+    /// 既定実装は <see cref="SetDeviceValue"/> をワードごとに呼ぶため、語ごとに別キーを持つ
+    /// シミュレータでも 32bit 値が正しく届く。
+    /// </summary>
+    /// <param name="deviceType">デバイスタイプ（例: "D"）</param>
+    /// <param name="startAddress">先頭アドレス</param>
+    /// <param name="bytes">書き込むバイト列（語順はメモリ側の既定に合わせる）</param>
+    public virtual void SetDeviceWords(string deviceType, int startAddress, byte[] bytes)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(deviceType);
+        ArgumentNullException.ThrowIfNull(bytes);
+
+        var wordCount = Math.Max(1, (bytes.Length + 1) / 2);
+        for (var i = 0; i < wordCount; i++)
+        {
+            var word = new byte[2];
+            word[0] = bytes[i * 2];
+            word[1] = i * 2 + 1 < bytes.Length ? bytes[i * 2 + 1] : (byte)0;
+            SetDeviceValue(new DeviceAddress(deviceType, startAddress + i, 1), word);
+        }
+    }
+
+    /// <summary>
     /// JSON シナリオファイルを読み込み、デバイス初期値として適用します (#28)。
     /// </summary>
     /// <param name="path">シナリオファイルのパス</param>

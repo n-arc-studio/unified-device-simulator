@@ -23,6 +23,12 @@ internal sealed class RunningSimulator
 
     public IDeviceSimulator Simulator { get; }
 
+    /// <summary>
+    /// 起動元となったダッシュボード構成の ID (#76)。
+    /// 実行中のダイナミクス変更を永続ルールへ書き戻すためのキーで、解決できなかった場合は null。
+    /// </summary>
+    public string? ProfileId { get; set; }
+
     /// <summary>起動時刻 (UTC)。アップタイム算出に使用する (#33)。</summary>
     public DateTime StartedAt { get; }
 
@@ -97,6 +103,10 @@ public sealed record DynamicValueDto(
     [property: JsonPropertyName("max")] double Max,
     [property: JsonPropertyName("wrap")] bool Wrap,
     [property: JsonPropertyName("format")] string? Format,
+    [property: JsonPropertyName("size")] int? Size,
+    [property: JsonPropertyName("byteOrder")] string? ByteOrder,
+    [property: JsonPropertyName("resolvedFormat")] string ResolvedFormat,
+    [property: JsonPropertyName("resolvedSize")] int ResolvedSize,
     [property: JsonPropertyName("values")] double[] Values,
     [property: JsonPropertyName("periodMs")] int PeriodMs,
     [property: JsonPropertyName("initial")] double? Initial,
@@ -121,6 +131,10 @@ public sealed record DynamicValueDto(
             rule.Max,
             rule.Wrap,
             rule.Format,
+            rule.Size,
+            rule.ByteOrder,
+            rule.ResolvedFormat,
+            rule.ResolvedSize,
             rule.Values.ToArray(),
             rule.PeriodMs,
             rule.Initial,

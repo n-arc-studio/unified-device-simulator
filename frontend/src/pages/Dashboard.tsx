@@ -72,6 +72,7 @@ export default function Dashboard() {
     addSimulator,
     updateRow,
     removeRow,
+    resetProfiles,
   } = useAppState()
   const toast = useToast()
   const { t } = useI18n()
@@ -79,6 +80,7 @@ export default function Dashboard() {
   const [showNew, setShowNew] = useState(false)
   const [editTarget, setEditTarget] = useState<SimulatorRow | null>(null)
   const [confirmStopAll, setConfirmStopAll] = useState(false)
+  const [confirmResetProfiles, setConfirmResetProfiles] = useState(false)
 
   const onToggle = async (row: SimulatorRow) => {
     try {
@@ -103,6 +105,16 @@ export default function Dashboard() {
     const n = await stopAll()
     setConfirmStopAll(false)
     toast.push(t('dash.toast.stopAll', { n }), 'warn')
+  }
+
+  const onResetProfiles = async () => {
+    setConfirmResetProfiles(false)
+    try {
+      await resetProfiles()
+      toast.push(t('dash.toast.profilesReset'), 'success')
+    } catch (e) {
+      toast.push(t('profiles.toast.saveFailed', { msg: msg(e) }), 'error')
+    }
   }
 
   const onRemove = async (row: SimulatorRow) => {
@@ -164,6 +176,9 @@ export default function Dashboard() {
           <>
             <button className="btn btn-ghost" onClick={() => setShowNew(true)}>
               {t('dash.btn.new')}
+            </button>
+            <button className="btn btn-ghost" onClick={() => setConfirmResetProfiles(true)}>
+              {t('dash.btn.resetProfiles')}
             </button>
             <button className="btn btn-primary" onClick={() => void onStartAll()}>
               {t('dash.btn.startAll')}
@@ -256,20 +271,22 @@ export default function Dashboard() {
       <DynamicsPanel />
 
       <Card title={t('dash.throughput')}>
-        {statsHistory.length === 0 ? (
-          <p className="py-6 text-center text-sm text-slate-500">{t('common.loading')}</p>
-        ) : (
-          <div className="flex items-end gap-1" role="img" aria-label={t('dash.throughput')}>
-            {statsHistory.map((v, i) => (
+        <div className="flex h-20 items-end gap-1" role="img" aria-label={t('dash.throughput')}>
+          {statsHistory.length === 0 ? (
+            <div className="flex h-full w-full items-center justify-center text-sm text-slate-500">
+              {t('common.loading')}
+            </div>
+          ) : (
+            statsHistory.map((v, i) => (
               <div
                 key={i}
                 className="flex-1 rounded-sm bg-accent-600/60 transition hover:bg-accent-500"
-                style={{ height: Math.max(2, (v / peak) * 72) }}
+                style={{ height: `max(2px, ${((v / peak) * 100).toFixed(2)}%)` }}
                 title={`${v.toFixed(1)} ops/s`}
               />
-            ))}
-          </div>
-        )}
+            ))
+          )}
+        </div>
       </Card>
 
       {showNew && (
@@ -311,6 +328,17 @@ export default function Dashboard() {
           danger
           onCancel={() => setConfirmStopAll(false)}
           onConfirm={() => void onStopAll()}
+        />
+      )}
+
+      {confirmResetProfiles && (
+        <ConfirmDialog
+          title={t('dash.confirm.resetProfilesTitle')}
+          message={t('dash.confirm.resetProfilesMsg')}
+          confirmLabel={t('dash.btn.resetProfiles')}
+          danger
+          onCancel={() => setConfirmResetProfiles(false)}
+          onConfirm={() => void onResetProfiles()}
         />
       )}
     </div>

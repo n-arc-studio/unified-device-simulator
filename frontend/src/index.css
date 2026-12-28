@@ -112,6 +112,13 @@ body {
   box-shadow: 0 0 0 2px rgb(34 211 238 / 0.15);
 }
 
+/* 表の中へ並べる小さな選択欄 (#74) */
+.field-sm {
+  padding: 0.125rem 0.25rem;
+  font-size: 0.6875rem;
+  border-radius: 4px;
+}
+ 
 .tbl {
   width: 100%;
   border-collapse: collapse;

@@ -27,7 +27,7 @@
     </PackageReference>
     <PackageReference Include="FluentAssertions" Version="6.12.0" />
     <PackageReference Include="Moq" Version="4.20.69" />
-    <PackageReference Include="coverlet.collector" Version="6.0.0">
+    <PackageReference Include="coverlet.collector" Version="10.1.1">
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
       <PrivateAssets>all</PrivateAssets>
     </PackageReference>
@@ -52,6 +52,8 @@
     <ProjectReference Include="..\..\src\UnifiedDeviceSimulator.Console\UnifiedDeviceSimulator.Console.csproj" />
     <!-- ヘッドレス運用基盤（設定ファイル + REST API）の統合テスト用参照 (#29)。 -->
     <ProjectReference Include="..\..\src\UnifiedDeviceSimulator.Hosting\UnifiedDeviceSimulator.Hosting.csproj" />
+    <!-- SQLite + EF Core への永続化集約 (#70)。ストア実装とマイグレーションを直接検証するため参照。 -->
+    <ProjectReference Include="..\..\src\UnifiedDeviceSimulator.Data\UnifiedDeviceSimulator.Data.csproj" />
   </ItemGroup>
 
 </Project>

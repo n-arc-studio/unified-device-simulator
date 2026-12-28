@@ -44,6 +44,8 @@ export interface StartSimulatorRequest {
   udp?: number | null
   scenario?: string | null
   dynamics?: DynamicRuleDto[]
+  /** 起動元となるダッシュボード構成の ID。指定すると構成に保存した値の自動変化ルールが起動時に注入される (#76) */
+  profileId?: string | null
 }
 
 /**
@@ -62,6 +64,10 @@ export interface DynamicRuleDto {
   max: number
   wrap: boolean
   format?: string | null
+  /** 確保するワード数。省略時は書式から自動決定（`int` / `float` は 2、それ以外 1）(#75) */
+  size?: number | null
+  /** 32bit 値を複数ワードへ展開する際の語順。既定は `little` (#75) */
+  byteOrder?: string | null
   values: number[]
   periodMs: number
   initial?: number | null
@@ -78,8 +84,22 @@ export type DynamicFormat = 'ushort' | 'short' | 'int' | 'float' | 'bool'
 
 export const dynamicFormats: DynamicFormat[] = ['ushort', 'short', 'int', 'float', 'bool']
 
+/** 32bit 値の語順 (#75) */
+export type DynamicByteOrder = 'little' | 'big' | 'littleWordSwap' | 'bigWordSwap'
+
+export const dynamicByteOrders: DynamicByteOrder[] = ['little', 'big', 'littleWordSwap', 'bigWordSwap']
+
+/** その書式が自然に収まるワード数 (#75)。サーバーの `DynamicValueFormats.NaturalWordCount` に対応。 */
+export function naturalWordCount(format?: string | null): number {
+  return format === 'int' || format === 'float' ? 2 : 1
+}
+
 /** GET /api/dynamics の 1 件（DynamicValueDto）。設定値と実行状態を 1 行に並べた形 (#50)。 */
 export interface DynamicValueDto extends DynamicRuleDto {
+  /** 書式未指定（自動）ときにサーバーが解決した書式 (#75) */
+  resolvedFormat: string
+  /** 実際に確保されるワード数 (#75) */
+  resolvedSize: number
   simulatorId: string
   lastValue: number | null
   lastAppliedAt: string | null
@@ -98,6 +118,22 @@ export interface SimulatorDto {
   connections: number
   readOperations: number
   writeOperations: number
+}
+
+/**
+ * GET/PUT /api/profiles の 1 件（SimulatorProfile）(#71)。
+ * ブラウザの localStorage にあったシミュレータ構成をサーバー側へ移したもの。
+ * 起動中の状態（`serverId` など）は設定ではないため含まない。
+ */
+export interface SimulatorProfileDto {
+  /** クライアント発行の安定 ID */
+  id: string
+  protocol: string
+  series: string | null
+  tcp: number | null
+  udp: number | null
+  /** 一覧内の表示順。PUT では送らず、サーバーが並び順で採番し直す */
+  position: number
 }
 
 /** GET /api/stats */
@@ -133,6 +169,11 @@ export interface UiSettingsDto {
   logLevel: string
   enabledProtocols: string[]
   opcua: OpcUaSettingsDto
+  /**
+   * 楽観同時実行トークン (#70)。GET で受け取り、PUT でそのまま返すと、
+   * 他ブラウザが先に保存していた場合は 409 になる。未指定なら常に上書き。
+   */
+  revision?: string | null
 }
 
 /**
@@ -192,3 +233,30 @@ export interface CliRunResultDto {
 
 /** GET /api/cli/commands */
 export type CliCommandsDto = string[]
+
+/** GET /api/auth/me と POST /api/auth/login の応答 (#72) */
+export interface AuthUserDto {
+  id: string
+  userName: string
+  roles: string[]
+}
+
+/** GET /api/users の 1 行 (#72) */
+export interface UserDto {
+  id: string
+  userName: string
+  roles: string[]
+}
+
+/** GET /api/audit の 1 件 (#72) */
+export interface AuditEntryDto {
+  id: number
+  timestamp: string
+  userId: string | null
+  userName: string | null
+  action: string
+  target: string | null
+  detail: string | null
+  remoteIp: string | null
+  success: boolean
+}
