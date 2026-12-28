@@ -1,7 +1,11 @@
 import { createContext, useContext } from 'react'
 import type { LogEntryDto, OpcUaStatusDto, ProtocolDto, RuntimeStatsDto, StartSimulatorRequest, UiSettingsDto } from './api/types'
 
-/** ローカルに保持するシミュレータ設定（プロファイル）。サーバー未起動でも一覧に残す。 */
+/**
+ * サーバー側に保存するシミュレータ設定（プロファイル）(#71)。
+ * 従来はブラウザの `localStorage`（`pls.profiles`）にしか無く、
+ * ブラウザ変更や別マシンからのアクセスで失われていた。
+ */
 export interface SimProfile {
   /** クライアント発行の安定 ID */
   id: string
@@ -9,12 +13,15 @@ export interface SimProfile {
   series: string | null
   tcp: number | null
   udp: number | null
-  /** 起動中に紐づくサーバー側 ID。停止中は null */
-  serverId: string | null
 }
 
 /** ダッシュボードの表に渡す 1 行 = プロファイル + 実行状態 */
 export interface SimulatorRow extends SimProfile {
+  /**
+   * 起動中に紐づくサーバー側 ID。停止中や未紐付けは null。
+   * 設定ではなく実行状態なので、`(protocol, series, tcp, udp)` から毎回導出する (#71)。
+   */
+  serverId: string | null
   running: boolean
   connections: number
   uptimeSec: number
@@ -84,6 +91,8 @@ export interface AppState {
   addSimulator: (req: StartSimulatorRequest) => Promise<SimulatorRow>
   updateRow: (id: string, req: StartSimulatorRequest) => Promise<void>
   removeRow: (id: string) => Promise<void>
+  /** 構成一覧をサーバー側の既定値へ戻す (#71)。保存済みの構成は失われる。 */
+  resetProfiles: () => Promise<void>
 
   /** デバイスモニタの監視アドレス。ブラウザに保存し、クライアント画面からも共有する */
   watch: string[]

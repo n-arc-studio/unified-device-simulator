@@ -10,8 +10,8 @@ using Xunit;
 namespace UnifiedDeviceSimulator.Tests.Integration;
 
 /// <summary>
-/// シミュレータ構成 API（<c>/api/profiles*</c>）の統合テスト (#70)。
-/// ブラウザの localStorage にあった構成をサーバー側へ移すための下地。実際の UI 移行は #71。
+/// シミュレータ構成 API（<c>/api/profiles*</c>）の統合テスト (#70, #71)。
+/// ブラウザの localStorage にあった構成をサーバー側へ移し、全クライアントが共有する。
 /// </summary>
 public class ProfilesApiTests
 {
@@ -87,7 +87,27 @@ public class ProfilesApiTests
     }
 
     [Fact]
-    public async Task Profiles_Reset_EmptiesTheList()
+    public async Task Profiles_Put_WithTheSameIdsTwice_UpdatesInPlace()
+    {
+        // フロントは構成を 1 件編集するたびに一覧全体を PUT する。既存 ID を再送する経路が
+        // 主キー制約で落ちないことをここで押さえる。
+        await using var db = SqliteTestDatabase.Create();
+        await using var manager = new SimulatorManager(NullLoggerFactory.Instance);
+        await using var host = await RestApiTestHost.CreateAsync(manager, profiles: db.Profiles);
+
+        await host.Client.PutAsJsonAsync("/api/profiles", new[] { Payload("a"), Payload("b", "omron") });
+
+        var second = await host.Client.PutAsJsonAsync("/api/profiles", new[] { Payload("a", tcp: 5001), Payload("b", "omron") });
+        second.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        var json = await ReadJsonAsync(await host.Client.GetAsync("/api/profiles"));
+        Ids(json).Should().Equal("a", "b");
+        json.EnumerateArray().First(e => e.GetProperty("id").GetString() == "a")
+            .GetProperty("tcp").GetInt32().Should().Be(5001);
+    }
+
+    [Fact]
+    public async Task Profiles_Reset_RestoresTheDefaults()
     {
         await using var db = SqliteTestDatabase.Create();
         await using var manager = new SimulatorManager(NullLoggerFactory.Instance);
@@ -97,9 +117,10 @@ public class ProfilesApiTests
 
         var response = await host.Client.PostAsync("/api/profiles/reset", content: null);
         response.StatusCode.Should().Be(HttpStatusCode.OK);
+        Ids(await ReadJsonAsync(response)).Should().Equal("p-mitsubishi", "p-omron");
 
         var json = await ReadJsonAsync(await host.Client.GetAsync("/api/profiles"));
-        json.GetArrayLength().Should().Be(0);
+        Ids(json).Should().Equal("p-mitsubishi", "p-omron");
     }
 
     [Fact]

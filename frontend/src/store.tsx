@@ -2,13 +2,23 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { AppCtx, type AppState, type ExecutionEntry, type SimProfile, type SimulatorRow } from './app-context'
 import { ApiClient, ApiError, DEFAULT_API_BASE } from './api/client'
 import { LiveConnection } from './api/live'
-import type { LogEntryDto, RuntimeStatsDto, SimulatorDto, StartSimulatorRequest, UiSettingsDto } from './api/types'
+import type {
+  LogEntryDto,
+  RuntimeStatsDto,
+  SimulatorDto,
+  SimulatorProfileDto,
+  StartSimulatorRequest,
+  UiSettingsDto,
+} from './api/types'
+import { useI18n } from './i18n/locale-context'
+import { useToast } from './toast-context'
 
-const PROFILES_KEY = 'pls.profiles'
 const WATCH_KEY = 'pls.watch'
 const HISTORY_LEN = 40
 const EXECUTION_LEN = 200
 const OUTPUT_LEN = 10_000
+/** 構成保存の trailing デバウンス。連続編集を 1 回の PUT にまとめる (#71)。 */
+const PROFILE_PERSIST_DELAY_MS = 400
 
 const defaultWatch = ['D100', 'D101', 'M0', 'M1']
 
@@ -31,35 +41,54 @@ function saveWatch(list: string[]): void {
   }
 }
 
-const defaultProfiles: SimProfile[] = [
-  {
-    id: 'p-mitsubishi',
-    protocol: 'mitsubishi',
-    series: 'QJ71E71_Binary_Station1',
-    tcp: 5000,
-    udp: null,
-    serverId: null,
-  },
-  { id: 'p-omron', protocol: 'omron', series: null, tcp: 9600, udp: 9600, serverId: null },
-]
-
-function loadProfiles(): SimProfile[] {
-  try {
-    const raw = localStorage.getItem(PROFILES_KEY)
-    if (!raw) return defaultProfiles
-    const parsed = JSON.parse(raw) as SimProfile[]
-    return Array.isArray(parsed) && parsed.length > 0 ? parsed : defaultProfiles
-  } catch {
-    return defaultProfiles
-  }
+/** サーバーの構成一覧をフロントの型へ落とす。`position` は並び順そのものなので型に持たせない (#71)。 */
+function fromProfileDto(list: SimulatorProfileDto[]): SimProfile[] {
+  return list.map((p) => ({
+    id: p.id,
+    protocol: p.protocol,
+    series: p.series ?? null,
+    tcp: p.tcp ?? null,
+    udp: p.udp ?? null,
+  }))
 }
 
-function saveProfiles(profiles: SimProfile[]): void {
-  try {
-    localStorage.setItem(PROFILES_KEY, JSON.stringify(profiles))
-  } catch {
-    // ストレージエラー（プライベートモード等）は無視
+/** フロントの構成一覧を PUT 用の DTO へ。並び順を `position` に焼き直す。 */
+function toProfileDto(list: readonly SimProfile[]): SimulatorProfileDto[] {
+  return list.map((p, i) => ({
+    id: p.id,
+    protocol: p.protocol,
+    series: p.series ?? null,
+    tcp: p.tcp ?? null,
+    udp: p.udp ?? null,
+    position: i,
+  }))
+}
+
+/**
+ * プロファイルと起動中インスタンスを `(protocol, series, tcp, udp)` 一致で紐付ける (#71)。
+ * 従来は `localStorage` の `serverId` に書き込んでいたが、共有モデルでは他クライアントが
+ * 起動したインスタンスを再現できないため、毎回この導出値で判定する。
+ * first-match-wins + claimed セットで、同一インスタンスを複数プロファイルが奪い合わない。
+ * `tcp` が null（OS 払い出し）のインスタンスは特定できないため紐付けない。
+ */
+function resolveLinks(profiles: readonly SimProfile[], list: readonly SimulatorDto[]): Map<string, SimulatorDto> {
+  const claimed = new Set<string>()
+  const links = new Map<string, SimulatorDto>()
+  for (const p of profiles) {
+    if (p.tcp === null) continue
+    const live = list.find(
+      (s) =>
+        !claimed.has(s.id) &&
+        s.protocol === p.protocol &&
+        (s.series ?? null) === p.series &&
+        s.tcp === p.tcp &&
+        (s.udp ?? null) === p.udp,
+    )
+    if (!live) continue
+    claimed.add(live.id)
+    links.set(p.id, live)
   }
+  return links
 }
 
 const emptyStats: RuntimeStatsDto = {
@@ -84,7 +113,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   const [protocols, setProtocols] = useState<AppState['protocols']>([])
   const [settings, setSettings] = useState<AppState['settings']>(null)
   const [opcua, setOpcua] = useState<AppState['opcua']>(null)
-  const [profiles, setProfiles] = useState<SimProfile[]>(loadProfiles)
+  const [profiles, setProfiles] = useState<SimProfile[]>([])
   const [watch, setWatch] = useState<string[]>(loadWatch)
   const [serverSims, setServerSims] = useState<SimulatorDto[]>([])
   const [stats, setStats] = useState<RuntimeStatsDto>(emptyStats)
@@ -92,18 +121,62 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   const [logs, setLogs] = useState<LogEntryDto[]>([])
   const [executions, setExecutions] = useState<ExecutionEntry[]>([])
 
+  const { t } = useI18n()
+  const toast = useToast()
+
   const apiRef = useRef(new ApiClient(DEFAULT_API_BASE))
   const profilesRef = useRef(profiles)
   const serverSimsRef = useRef(serverSims)
 
+  // --- 構成のサーバー保存 (#71) ------------------------------------------
+  // localStorage は使わない。連続編集を 400ms の trailing デバウンスで 1 本の PUT にまとめ、
+  // PUT 同士はチェーンで直列化して後着が逆順で確定するのを防ぐ。
+  const persistTimer = useRef<number | null>(null)
+  const persistChain = useRef<Promise<unknown>>(Promise.resolve())
+
+  const cancelPersist = useCallback(() => {
+    if (persistTimer.current !== null) {
+      window.clearTimeout(persistTimer.current)
+      persistTimer.current = null
+    }
+  }, [])
+
+  const persistProfiles = useCallback(() => {
+    cancelPersist()
+    persistTimer.current = window.setTimeout(() => {
+      persistTimer.current = null
+      const snapshot = toProfileDto(profilesRef.current)
+      persistChain.current = persistChain.current
+        .then(() => apiRef.current.saveProfiles(snapshot))
+        .then((saved) => {
+          // サーバーが採番し直した並び順を引き継ぐ。
+          const next = fromProfileDto(saved)
+          profilesRef.current = next
+          setProfiles(next)
+          setError(null)
+        })
+        .catch((e: unknown) => {
+          const conflict = e instanceof ApiError && e.status === 409
+          const message = conflict ? t('profiles.toast.conflict') : e instanceof Error ? e.message : String(e)
+          toast.push(conflict ? message : t('profiles.toast.saveFailed', { msg: message }), conflict ? 'warn' : 'error')
+          setError(message)
+        })
+    }, PROFILE_PERSIST_DELAY_MS)
+  }, [cancelPersist, t, toast])
+
+  useEffect(() => cancelPersist, [cancelPersist])
+
   // ref を state より先に同期する。effect 待ちだと、起動直後の連続操作が
   // 「まだ起動していない」判定になり、同じエンドポイントへ多重起動する。
-  const setProfilesSync = useCallback((updater: (prev: SimProfile[]) => SimProfile[]) => {
-    const next = updater(profilesRef.current)
-    profilesRef.current = next
-    saveProfiles(next)
-    setProfiles(next)
-  }, [])
+  const setProfilesSync = useCallback(
+    (updater: (prev: SimProfile[]) => SimProfile[]) => {
+      const next = updater(profilesRef.current)
+      profilesRef.current = next
+      setProfiles(next)
+      persistProfiles()
+    },
+    [persistProfiles],
+  )
 
   const setServerSimsSync = useCallback((updater: (prev: SimulatorDto[]) => SimulatorDto[]) => {
     const next = updater(serverSimsRef.current)
@@ -135,12 +208,10 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     })
   }, [])
 
-  /** サーバー側 ID をプロファイルへ反映する。 */
-  const attachServerId = useCallback(
-    (profileId: string, serverId: string | null) => {
-      setProfilesSync((prev) => prev.map((p) => (p.id === profileId ? { ...p, serverId } : p)))
-    },
-    [setProfilesSync],
+  /** プロファイルと起動中インスタンスの紐付きを導出する。行の組み立てと同じ規則を使う。 */
+  const liveFor = useCallback(
+    (profileId: string) => resolveLinks(profilesRef.current, serverSimsRef.current).get(profileId),
+    [],
   )
 
   // --- 初期ロード -------------------------------------------------------
@@ -150,13 +221,14 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
 
     async function init() {
       try {
-        const [protos, sims, st, logList, cfg, ua] = await Promise.all([
+        const [protos, sims, st, logList, cfg, ua, savedProfiles] = await Promise.all([
           a.protocols(),
           a.listSimulators(),
           a.stats(),
           a.logs({ take: 500 }),
           a.getSettings().catch(() => null),
           a.getOpcUa().catch(() => null),
+          a.getProfiles().catch(() => null),
         ])
         if (cancelled) return
         setProtocols(protos)
@@ -165,6 +237,11 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
         setLogs(logList)
         setSettings(cfg)
         setOpcua(ua)
+        if (savedProfiles) {
+          const loaded = fromProfileDto(savedProfiles)
+          profilesRef.current = loaded
+          setProfiles(loaded)
+        }
         setError(null)
       } catch (e) {
         if (cancelled) return
@@ -195,15 +272,18 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   }, [mergeLogs, pushStats, setServerSimsSync])
 
   // --- 行の組み立て ------------------------------------------------------
+  // `serverId` は設定ではなく実行状態なので、構成から毎回導出する (#71)。
+  const links = useMemo(() => resolveLinks(profiles, serverSims), [profiles, serverSims])
+
   const sims = useMemo<SimulatorRow[]>(() => {
-    const byServerId = new Map(serverSims.map((s) => [s.id, s]))
     const claimed = new Set<string>()
 
     const rows: SimulatorRow[] = profiles.map((p) => {
-      const live = p.serverId ? byServerId.get(p.serverId) : undefined
+      const live = links.get(p.id)
       if (live) claimed.add(live.id)
       return {
         ...p,
+        serverId: live?.id ?? null,
         running: Boolean(live?.running),
         connections: live?.connections ?? 0,
         uptimeSec: live?.uptimeSec ?? 0,
@@ -233,7 +313,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     }
 
     return rows
-  }, [profiles, serverSims])
+  }, [profiles, serverSims, links])
 
   // --- 公開対象の同期 ----------------------------------------------------
   // シミュレータの起動・停止は OPC UA のアドレス空間へ即座に反映される (#47)。
@@ -254,7 +334,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       if (!row) throw new ApiError(`プロファイルが見つかりません: ${id}`)
       if (startingRef.current.has(id)) return
 
-      const live = row.serverId ? serverSimsRef.current.find((s) => s.id === row.serverId) : undefined
+      const live = liveFor(id)
       if (live?.running) return
 
       startingRef.current.add(id)
@@ -272,33 +352,31 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
           tcp: row.tcp,
           udp: row.udp,
         })
-        attachServerId(id, created.id)
+        // 紐付きは `(protocol, series, tcp, udp)` から導出されるので here では記録しない (#71)。
         setServerSimsSync((prev) => [...prev.filter((s) => s.id !== created.id), created])
         setError(null)
       } finally {
         startingRef.current.delete(id)
       }
     },
-    [attachServerId, setServerSimsSync],
+    [liveFor, setServerSimsSync],
   )
 
   const stopRow = useCallback(
     async (id: string) => {
-      const row = profilesRef.current.find((p) => p.id === id)
-      const serverId = row?.serverId ?? id
+      // 紐付きが無い行（他クライアント / CLI 起動分）は行 ID がそのままインスタンス ID。
+      const serverId = liveFor(id)?.id ?? id
       await apiRef.current.stopSimulator(serverId)
-      if (row) attachServerId(id, null)
       setServerSimsSync((prev) => prev.filter((s) => s.id !== serverId))
       setError(null)
     },
-    [attachServerId, setServerSimsSync],
+    [liveFor, setServerSimsSync],
   )
 
   const startAll = useCallback(async () => {
     let n = 0
     for (const p of profilesRef.current) {
-      const live = p.serverId ? serverSimsRef.current.find((s) => s.id === p.serverId) : undefined
-      if (live?.running) continue
+      if (liveFor(p.id)?.running) continue
       try {
         await startRow(p.id)
         n++
@@ -307,7 +385,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       }
     }
     return n
-  }, [startRow])
+  }, [liveFor, startRow])
 
   const stopAll = useCallback(async () => {
     // プロファイルを持たないインスタンス（他クライアント / CLI 起動分）もまとめて停止する。
@@ -322,9 +400,8 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
         setError(e instanceof ApiError ? e.message : String(e))
       }
     }
-    setProfilesSync((prev) => prev.map((p) => (p.serverId ? { ...p, serverId: null } : p)))
     return n
-  }, [setProfilesSync, setServerSimsSync])
+  }, [setServerSimsSync])
 
   const addSimulator = useCallback(
     async (req: StartSimulatorRequest) => {
@@ -335,13 +412,13 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
         series: req.series ?? null,
         tcp: req.tcp ?? null,
         udp: req.udp ?? null,
-        serverId: created.id,
       }
       setProfilesSync((prev) => [...prev, profile])
       setServerSimsSync((prev) => [...prev.filter((s) => s.id !== created.id), created])
       setError(null)
       return {
         ...profile,
+        serverId: created.id,
         running: created.running,
         connections: created.connections,
         uptimeSec: created.uptimeSec,
@@ -358,14 +435,14 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       const profile = profilesRef.current.find((p) => p.id === id)
       // プロファイル行は紐づくインスタンス、外部起動行は行 ID がそのままインスタンス ID。
       // どちらの場合もサーバー側を止めないと行が画面に居座り続ける。
-      const serverId = profile?.serverId ?? id
+      const serverId = liveFor(id)?.id ?? id
       if (serverSimsRef.current.some((s) => s.id === serverId)) {
         await apiRef.current.stopSimulator(serverId).catch(() => undefined)
         setServerSimsSync((prev) => prev.filter((s) => s.id !== serverId))
       }
       if (profile) setProfilesSync((prev) => prev.filter((p) => p.id !== id))
     },
-    [setProfilesSync, setServerSimsSync],
+    [liveFor, setProfilesSync, setServerSimsSync],
   )
 
   const updateRow = useCallback(
@@ -384,9 +461,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       }
 
       try {
-        const live = profile.serverId
-          ? serverSimsRef.current.find((s) => s.id === profile.serverId)
-          : undefined
+        const live = liveFor(id)
 
         // 停止中なら設定の保存だけ。起動中なら新しい設定でインスタンスを作り直す。
         if (!live) {
@@ -395,20 +470,31 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
           return
         }
 
+        // 古いインスタンスを先に外してから構成を変える。逆順だと導出された紐付きが
+        // 停止直後の古いインスタンスを指して、作り直しが重複する。
         await apiRef.current.stopSimulator(live.id).catch(() => undefined)
         setServerSimsSync((prev) => prev.filter((s) => s.id !== live.id))
-        setProfilesSync((prev) => prev.map((p) => (p.id === id ? { ...next, serverId: null } : p)))
+        setProfilesSync((prev) => prev.map((p) => (p.id === id ? next : p)))
 
         const created = await apiRef.current.startSimulator(req)
-        attachServerId(id, created.id)
         setServerSimsSync((prev) => [...prev.filter((s) => s.id !== created.id), created])
         setError(null)
       } finally {
         startingRef.current.delete(id)
       }
     },
-    [attachServerId, setProfilesSync, setServerSimsSync],
+    [liveFor, setProfilesSync, setServerSimsSync],
   )
+
+  /** 構成一覧をサーバー側の既定値へ戻す。デバウンス待ちの PUT は取り消して上書きを防ぐ (#71)。 */
+  const resetProfiles = useCallback(async () => {
+    cancelPersist()
+    const saved = await apiRef.current.resetProfiles()
+    const next = fromProfileDto(saved)
+    profilesRef.current = next
+    setProfiles(next)
+    setError(null)
+  }, [cancelPersist])
 
   // --- デバイスモニタの監視アドレス --------------------------------------
   // クライアント画面の「監視に追加」とダッシュボードのモニタが同じ一覧を使う。
@@ -523,6 +609,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       addSimulator,
       updateRow,
       removeRow,
+      resetProfiles,
       addWatch,
       removeWatch,
       refreshLogs,
@@ -554,6 +641,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       addSimulator,
       updateRow,
       removeRow,
+      resetProfiles,
       addWatch,
       removeWatch,
       refreshLogs,

@@ -42,25 +42,32 @@ public sealed class EfProfileStore : IProfileStore
         Validate(profiles);
 
         using var db = _factory.CreateDbContext();
-        var existing = db.SimulatorProfiles.ToList();
-
-        foreach (var row in existing)
-        {
-            db.SimulatorProfiles.Remove(row);
-        }
+        // 一覧ごと置換といっても、行を全削除して再追加すると同一 ID の DELETE より先に
+        // INSERT が走るため主キー制約で失敗する。既存行は更新し、増減だけを反映する。
+        var remaining = db.SimulatorProfiles.ToDictionary(x => x.Id, StringComparer.Ordinal);
 
         var position = 0;
         foreach (var profile in profiles)
         {
-            db.SimulatorProfiles.Add(new SimulatorProfileEntity
+            if (remaining.TryGetValue(profile.Id, out var row))
             {
-                Id = profile.Id,
-                Protocol = profile.Protocol,
-                Series = profile.Series,
-                Tcp = profile.Tcp,
-                Udp = profile.Udp,
-                Position = position++,
-            });
+                remaining.Remove(profile.Id);
+                row.Protocol = profile.Protocol;
+                row.Series = profile.Series;
+                row.Tcp = profile.Tcp;
+                row.Udp = profile.Udp;
+                row.Position = position++;
+                continue;
+            }
+
+            var entity = ToEntity(profile);
+            entity.Position = position++;
+            db.SimulatorProfiles.Add(entity);
+        }
+
+        foreach (var stale in remaining.Values)
+        {
+            db.SimulatorProfiles.Remove(stale);
         }
 
         try
@@ -83,13 +90,7 @@ public sealed class EfProfileStore : IProfileStore
     }
 
     /// <inheritdoc />
-    public IReadOnlyList<SimulatorProfile> Reset()
-    {
-        using var db = _factory.CreateDbContext();
-        db.SimulatorProfiles.RemoveRange(db.SimulatorProfiles.ToList());
-        db.SaveChanges();
-        return [];
-    }
+    public IReadOnlyList<SimulatorProfile> Reset() => Set(SimulatorProfile.CreateDefaults());
 
     private static void Validate(IReadOnlyList<SimulatorProfile> profiles)
     {
@@ -117,6 +118,16 @@ public sealed class EfProfileStore : IProfileStore
             }
         }
     }
+
+    private static SimulatorProfileEntity ToEntity(SimulatorProfile profile) => new()
+    {
+        Id = profile.Id,
+        Protocol = profile.Protocol,
+        Series = profile.Series,
+        Tcp = profile.Tcp,
+        Udp = profile.Udp,
+        Position = profile.Position,
+    };
 
     private static SimulatorProfile ToDto(SimulatorProfileEntity row) => new()
     {

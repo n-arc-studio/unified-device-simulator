@@ -100,6 +100,22 @@ export interface SimulatorDto {
   writeOperations: number
 }
 
+/**
+ * GET/PUT /api/profiles の 1 件（SimulatorProfile）(#71)。
+ * ブラウザの localStorage にあったシミュレータ構成をサーバー側へ移したもの。
+ * 起動中の状態（`serverId` など）は設定ではないため含まない。
+ */
+export interface SimulatorProfileDto {
+  /** クライアント発行の安定 ID */
+  id: string
+  protocol: string
+  series: string | null
+  tcp: number | null
+  udp: number | null
+  /** 一覧内の表示順。PUT では送らず、サーバーが並び順で採番し直す */
+  position: number
+}
+
 /** GET /api/stats */
 export interface RuntimeStatsDto {
   systemOnline: boolean

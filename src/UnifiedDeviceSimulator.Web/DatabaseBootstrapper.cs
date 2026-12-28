@@ -58,6 +58,7 @@ public static class DatabaseBootstrapper
             }
 
             imported = await SettingsJsonImporter.ImportIfNeededAsync(db, legacySettingsPath, logger).ConfigureAwait(false);
+            await ProfileDefaultsSeeder.SeedIfNeededAsync(db, logger, cancellationToken).ConfigureAwait(false);
             return new DatabaseHealth(true, applied, pending, imported, null);
         }
         catch (Exception ex)

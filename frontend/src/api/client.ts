@@ -14,6 +14,7 @@ import type {
   RuntimeStatsDto,
   SeriesDto,
   SimulatorDto,
+  SimulatorProfileDto,
   StartSimulatorRequest,
   UiSettingsDto,
 } from './types'
@@ -113,6 +114,23 @@ export class ApiClient {
 
   stopSimulator(id: string): Promise<void> {
     return this.request<void>(`/simulators/${encodeURIComponent(id)}`, { method: 'DELETE' })
+  }
+
+  // --- シミュレータ構成 (#71) --------------------------------------------
+
+  /** 保存済みの構成一覧（表示順） */
+  getProfiles(): Promise<SimulatorProfileDto[]> {
+    return this.request<SimulatorProfileDto[]>('/profiles')
+  }
+
+  /** 構成一覧ごと置換する。`PUT /api/dynamics/{id}` と同じ置換セマンティクス。 */
+  saveProfiles(body: SimulatorProfileDto[]): Promise<SimulatorProfileDto[]> {
+    return this.request<SimulatorProfileDto[]>('/profiles', { method: 'PUT', body: JSON.stringify(body) })
+  }
+
+  /** 構成一覧を既定値へ戻す。 */
+  resetProfiles(): Promise<SimulatorProfileDto[]> {
+    return this.request<SimulatorProfileDto[]>('/profiles/reset', { method: 'POST' })
   }
 
   // --- デバイス値 -------------------------------------------------------

@@ -47,6 +47,7 @@ GUI・CLI・HTTP の共通基盤です。
 - [`SimulatorDbContext`](xref:UnifiedDeviceSimulator.Data.SimulatorDbContext) - `IdentityDbContext` を基底とする 1 コンテキスト
 - [`SimulatorDatabase`](xref:UnifiedDeviceSimulator.Data.SimulatorDatabase) - 既定パスと接続文字列、必須 PRAGMA（WAL / foreign_keys / busy_timeout）
 - [`SettingsJsonImporter`](xref:UnifiedDeviceSimulator.Data.SettingsJsonImporter) - 旧 `settings.json` を一度だけ取り込む
+- [`ProfileDefaultsSeeder`](xref:UnifiedDeviceSimulator.Data.ProfileDefaultsSeeder) - 空の DB へ既定のシミュレータ構成を一度だけ投入する (#71)
 
 ### Web ホスト (`UnifiedDeviceSimulator.Web`)
 React SPA・REST API・SignalR を **1 つのポート** で配信するホストです。
@@ -94,8 +95,10 @@ curl http://localhost:5080/openapi/v1.json
 | `Stats` | スループットなどの稼働統計 |
 | `Logs` | ログ検索（`take` は**最新 N 件**、時系列順）・保持数・全消去 |
 | `Settings` | UI 設定の取得 / 保存 / リセット |
+| `Profiles` | ダッシュボードのシミュレータ構成一覧（サーバー側共有）(#71) |
 | `OpcUa` | OPC UA 公開の状態と設定 |
 | `Cli` | CLI 互換コマンドの実行（`--no-cli-bridge` で無効化） |
+| `Health` | データベースの疎通とマイグレーション適用状態 |
 
 ファイルパスを受け取る API（スナップショット / シナリオ）は、`--path-root` の配下に限定されます。
 範囲外のパスは **403**、空のパスは **400** を返します。

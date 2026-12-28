@@ -251,6 +251,22 @@ sqlite3 ~/.unified-device-simulator/device-simulator.db "VACUUM INTO 'backup-$(d
 初回起動時に **一度だけ** データベースへ取り込まれます。取り込み後、元ファイルは削除されず
 `settings.json.migrated` へリネームされて残ります。JSON が破損していても既定値で起動を継続します (#70)。
 
+### GUI のシミュレータ構成
+
+ダッシュボードの行一覧（プロトコル / シリーズ / ポート）は、従来ブラウザの
+`localStorage`（`pls.profiles`）にしか無く、マシン間共有ができませんでした (#71)。
+現在はデータベースの `SimulatorProfiles` テーブルに保存され、`/api/profiles` で読み書きします。
+
+| メソッド | パス | 内容 |
+| --- | --- | --- |
+| GET | `/api/profiles` | 保存済みの構成一覧（表示順） |
+| PUT | `/api/profiles` | 一覧ごと置換 |
+| POST | `/api/profiles/reset` | 既定の 2 件（三菱 5000 / オムロン 9600）へ戻す |
+
+初回起動時に限り既定の 2 件を投入します。その後すべて削除した場合は空のままなので、
+戻したいときは `POST /api/profiles/reset`（GUI の「既定値に戻す」）を使ってください。
+監視アドレス・モニタ表示設定・表示言語は、端末ごとの嗜好であるため引き続きブラウザ側に保存されます。
+
 ## ライブラリとして使う
 
 ### NuGet

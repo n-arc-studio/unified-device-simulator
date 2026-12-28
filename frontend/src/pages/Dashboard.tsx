@@ -72,6 +72,7 @@ export default function Dashboard() {
     addSimulator,
     updateRow,
     removeRow,
+    resetProfiles,
   } = useAppState()
   const toast = useToast()
   const { t } = useI18n()
@@ -79,6 +80,7 @@ export default function Dashboard() {
   const [showNew, setShowNew] = useState(false)
   const [editTarget, setEditTarget] = useState<SimulatorRow | null>(null)
   const [confirmStopAll, setConfirmStopAll] = useState(false)
+  const [confirmResetProfiles, setConfirmResetProfiles] = useState(false)
 
   const onToggle = async (row: SimulatorRow) => {
     try {
@@ -103,6 +105,16 @@ export default function Dashboard() {
     const n = await stopAll()
     setConfirmStopAll(false)
     toast.push(t('dash.toast.stopAll', { n }), 'warn')
+  }
+
+  const onResetProfiles = async () => {
+    setConfirmResetProfiles(false)
+    try {
+      await resetProfiles()
+      toast.push(t('dash.toast.profilesReset'), 'success')
+    } catch (e) {
+      toast.push(t('profiles.toast.saveFailed', { msg: msg(e) }), 'error')
+    }
   }
 
   const onRemove = async (row: SimulatorRow) => {
@@ -164,6 +176,9 @@ export default function Dashboard() {
           <>
             <button className="btn btn-ghost" onClick={() => setShowNew(true)}>
               {t('dash.btn.new')}
+            </button>
+            <button className="btn btn-ghost" onClick={() => setConfirmResetProfiles(true)}>
+              {t('dash.btn.resetProfiles')}
             </button>
             <button className="btn btn-primary" onClick={() => void onStartAll()}>
               {t('dash.btn.startAll')}
@@ -313,6 +328,17 @@ export default function Dashboard() {
           danger
           onCancel={() => setConfirmStopAll(false)}
           onConfirm={() => void onStopAll()}
+        />
+      )}
+
+      {confirmResetProfiles && (
+        <ConfirmDialog
+          title={t('dash.confirm.resetProfilesTitle')}
+          message={t('dash.confirm.resetProfilesMsg')}
+          confirmLabel={t('dash.btn.resetProfiles')}
+          danger
+          onCancel={() => setConfirmResetProfiles(false)}
+          onConfirm={() => void onResetProfiles()}
         />
       )}
     </div>

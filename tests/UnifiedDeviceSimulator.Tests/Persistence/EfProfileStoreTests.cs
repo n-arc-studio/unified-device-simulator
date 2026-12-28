@@ -63,13 +63,48 @@ public class EfProfileStoreTests
     }
 
     [Fact]
-    public void Reset_Clears()
+    public void Set_WithTheSameIdsTwice_UpdatesInPlace()
+    {
+        // 一覧ごと置換を「全削除 + 全追加」で実装すると、同一 ID の DELETE より先に
+        // INSERT が走って主キー制約で失敗する。フロントは毎回一覧全体を PUT するため、
+        // 変更の無い行を再送するこの経路が最も通る。
+        using var db = SqliteTestDatabase.Create();
+        db.Profiles.Set([Profile("a"), Profile("b", "omron")]);
+
+        var saved = db.Profiles.Set([Profile("a", tcp: 5001), Profile("b", "omron")]);
+
+        saved.Select(p => p.Id).Should().Equal("a", "b");
+        saved.Single(p => p.Id == "a").Tcp.Should().Be(5001);
+        db.Profiles.Get().Select(p => p.Id).Should().Equal("a", "b");
+    }
+
+    [Fact]
+    public void Reset_RestoresTheDefaultProfiles()
     {
         using var db = SqliteTestDatabase.Create();
         db.Profiles.Set([Profile("a"), Profile("b")]);
 
-        db.Profiles.Reset().Should().BeEmpty();
-        db.Profiles.Get().Should().BeEmpty();
+        var saved = db.Profiles.Reset();
+
+        saved.Select(p => p.Id).Should().Equal("p-mitsubishi", "p-omron");
+        saved[0].Protocol.Should().Be("mitsubishi");
+        saved[0].Series.Should().Be("QJ71E71_Binary_Station1");
+        saved[0].Tcp.Should().Be(5000);
+        saved[0].Udp.Should().BeNull();
+        saved[1].Protocol.Should().Be("omron");
+        saved[1].Tcp.Should().Be(9600);
+        saved[1].Udp.Should().Be(9600);
+
+        using var reopened = db.Reopen();
+        reopened.Profiles.Get().Select(p => p.Id).Should().Equal("p-mitsubishi", "p-omron");
+    }
+
+    [Fact]
+    public void Reset_OnEmptyStore_StillSeedsDefaults()
+    {
+        using var db = SqliteTestDatabase.Create();
+
+        db.Profiles.Reset().Select(p => p.Id).Should().Equal("p-mitsubishi", "p-omron");
     }
 
     [Fact]

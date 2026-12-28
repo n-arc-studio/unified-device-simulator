@@ -43,6 +43,32 @@ public sealed class SimulatorProfile
         Udp = Udp,
         Position = Position,
     };
+
+    /// <summary>
+    /// 初回起動と <c>POST /api/profiles/reset</c> が使う既定構成 (#71)。
+    /// 従来フロントの <c>defaultProfiles</c> に同じ。
+    /// </summary>
+    public static IReadOnlyList<SimulatorProfile> CreateDefaults() =>
+    [
+        new()
+        {
+            Id = "p-mitsubishi",
+            Protocol = "mitsubishi",
+            Series = "QJ71E71_Binary_Station1",
+            Tcp = 5000,
+            Udp = null,
+            Position = 0,
+        },
+        new()
+        {
+            Id = "p-omron",
+            Protocol = "omron",
+            Series = null,
+            Tcp = 9600,
+            Udp = 9600,
+            Position = 1,
+        },
+    ];
 }
 
 /// <summary>
@@ -64,6 +90,6 @@ public interface IProfileStore
     /// <remarks>他プロセスが先に更新していた場合は永続化層が同時実行例外を投げる。API 層で 409 へマップする。</remarks>
     IReadOnlyList<SimulatorProfile> Set(IReadOnlyList<SimulatorProfile> profiles);
 
-    /// <summary>構成一覧を空へ戻し、永続化する。</summary>
+    /// <summary>構成一覧を <see cref="SimulatorProfile.CreateDefaults"/> へ戻し、永続化する。</summary>
     IReadOnlyList<SimulatorProfile> Reset();
 }

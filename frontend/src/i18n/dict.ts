@@ -106,6 +106,7 @@ export const ja = {
   'dash.btn.startAll': '全開始',
   'dash.btn.stopAll': '全停止',
   'dash.btn.edit': '設定を変更',
+  'dash.btn.resetProfiles': '既定値に戻す',
   'dash.col.name': '名前',
   'dash.col.protocol': 'プロトコル',
   'dash.col.endpoint': 'エンドポイント',
@@ -178,6 +179,9 @@ export const ja = {
   'dash.edit.save': '保存',
   'dash.confirm.stopAllTitle': '全シミュレータ停止',
   'dash.confirm.stopAllMsg': '起動中の全シミュレータを停止します。接続中のクライアントは切断されます。よろしいですか？',
+  'dash.confirm.resetProfilesTitle': 'シミュレータ構成を既定値に戻す',
+  'dash.confirm.resetProfilesMsg':
+    '保存済みのシミュレータ構成をすべて消して既定の 2 件に戻します。この端末だけでなく、構成を共有している全端末に反映されます。起動中のシミュレータは停止しません。よろしいですか？',
   'dash.toast.started': '{name}: 起動しました',
   'dash.toast.stopped': '{name}: 停止しました',
   'dash.toast.startAll': '{n} 台を開始しました',
@@ -191,6 +195,9 @@ export const ja = {
   'dash.toast.rowRemoved': '{name} を削除しました',
   'dash.toast.rowUpdated': '{name} の設定を保存しました',
   'dash.toast.updateFailed': '設定の保存に失敗しました: {msg}',
+  'dash.toast.profilesReset': 'シミュレータ構成を既定値に戻しました',
+  'profiles.toast.conflict': '他の端末がシミュレータ構成を更新しました。ページを開き直してください',
+  'profiles.toast.saveFailed': 'シミュレータ構成の保存に失敗しました: {msg}',
 
   // ---- ログ ----
   'logs.filterToggle': 'クリックでフィルタ切替',
@@ -543,6 +550,7 @@ export const en: Record<TKey, string> = {
   'dash.btn.startAll': 'Start All',
   'dash.btn.stopAll': 'Stop All',
   'dash.btn.edit': 'Edit settings',
+  'dash.btn.resetProfiles': 'Reset profiles',
   'dash.col.name': 'Name',
   'dash.col.protocol': 'Protocol',
   'dash.col.endpoint': 'Endpoint',
@@ -615,6 +623,9 @@ export const en: Record<TKey, string> = {
   'dash.edit.save': 'Save',
   'dash.confirm.stopAllTitle': 'Stop All Simulators',
   'dash.confirm.stopAllMsg': 'This stops every running simulator. Connected clients will be disconnected. Continue?',
+  'dash.confirm.resetProfilesTitle': 'Reset Simulator Profiles',
+  'dash.confirm.resetProfilesMsg':
+    'This deletes every saved simulator profile and restores the two defaults. It applies to all clients sharing this server. Running simulators are not stopped. Continue?',
   'dash.toast.started': '{name}: started',
   'dash.toast.stopped': '{name}: stopped',
   'dash.toast.startAll': 'Started {n} simulator(s)',
@@ -628,6 +639,9 @@ export const en: Record<TKey, string> = {
   'dash.toast.rowRemoved': '{name} removed',
   'dash.toast.rowUpdated': 'Saved settings for {name}',
   'dash.toast.updateFailed': 'Failed to save settings: {msg}',
+  'dash.toast.profilesReset': 'Simulator profiles reset to defaults',
+  'profiles.toast.conflict': 'Another client updated the simulator profiles. Reload the page',
+  'profiles.toast.saveFailed': 'Failed to save simulator profiles: {msg}',
 
   // ---- ログ ----
   'logs.filterToggle': 'Click to toggle filter',

@@ -160,11 +160,12 @@ function Shell() {
 export default function App() {
   return (
     <LocaleProvider>
-      <AppStateProvider>
-        <ToastProvider>
+      {/* AppStateProvider は競合などをトーストで出すため、Toast を外側に置く (#71)。 */}
+      <ToastProvider>
+        <AppStateProvider>
           <Shell />
-        </ToastProvider>
-      </AppStateProvider>
+        </AppStateProvider>
+      </ToastProvider>
     </LocaleProvider>
   )
 }

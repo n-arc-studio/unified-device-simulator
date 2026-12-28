@@ -165,6 +165,13 @@ export const manualSections: ManualSection[] = [
       {
         kind: 'p',
         text: L(
+          '行一覧（シミュレータ構成）はブラウザではなくサーバー側のデータベースに保存されます。どの端末から開いても同じ並びが並び、追加・変更・削除は自動で保存されるため、キャッシュクリアや別マシンからのアクセスで構成を失うことはありません。他の端末や CLI が起動したシミュレータは、プロトコル・シリーズ・ポートが一致する行に「起動中」として付き、どの行にも一致しない物だけが「外部起動」行として並びます。行一覧を初期状態へ戻すには「既定値に戻す」を使います。構成は全端末で共有されているため、リセットも全端末へ反映されます。監視アドレス・更新間隔・フォーマット・表示言語は引き続きブラウザ側に保存されます。',
+          'The row list (the simulator profiles) lives in the server database rather than your browser. Every machine you open the dashboard from sees the same layout, and adds, edits and deletes are saved for you, so clearing your cache or switching machines no longer loses the configuration. A simulator started by another machine or the CLI is attached to the row whose protocol, series and ports match; only the ones that match nothing are listed as "external" rows. "Reset profiles" restores the default list — the configuration is shared, so the reset applies to every client too. The monitor address list, refresh interval, format and UI language stay in your browser.',
+        ),
+      },
+      {
+        kind: 'p',
+        text: L(
           'Device Monitor は継続監視を行う唯一の場所です。アドレスでの絞り込み、監視行の追加と削除、更新間隔、表示フォーマット（short / dec / hex / bin / float）をまとめて操作できます。入力欄にアドレス（例: D200）を入れて Enter を押すか「追加」を押してください。既に監視中のアドレスは警告が出ます。監視アドレス・更新間隔・フォーマットはブラウザに保存され、再起動後も引き継がれます。クライアント画面の「監視に追加」も同じ一覧を使います。',
           'Device Monitor is the only place where continuous monitoring happens. Filter by address, add and remove rows, and set the refresh interval and display format (short / dec / hex / bin / float). Type an address (for example D200) and press Enter or Add; adding an address that is already monitored shows a warning. The address list, interval and format are stored in your browser and survive a restart. The "Add to Monitor" button on the Client screen feeds the same list.',
         ),

@@ -452,7 +452,7 @@ public static class SimulatorApiEndpoints
             }
         }).WithTags("Profiles").WithSummary("シミュレータ構成を一覧ごと置換");
 
-        // POST /api/profiles/reset — 構成一覧を空にする
+        // POST /api/profiles/reset — 構成一覧を既定値へ戻す
         group.MapPost("/profiles/reset", () =>
         {
             try
@@ -463,7 +463,7 @@ public static class SimulatorApiEndpoints
             {
                 return Results.Conflict(new { error = ex.Message });
             }
-        }).WithTags("Profiles").WithSummary("シミュレータ構成を空にする");
+        }).WithTags("Profiles").WithSummary("シミュレータ構成を既定値へ戻す");
     }
 
     /// <summary>OPC UA 公開エンドポイント (#47)。</summary>
