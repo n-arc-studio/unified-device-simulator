@@ -1,4 +1,5 @@
-﻿using Microsoft.EntityFrameworkCore;
+﻿using System.Reflection;
+using Microsoft.EntityFrameworkCore;
 using UnifiedDeviceSimulator.Data;
 using UnifiedDeviceSimulator.Hosting;
 using UnifiedDeviceSimulator.Hosting.Security;
@@ -11,7 +12,8 @@ namespace UnifiedDeviceSimulator.Web;
 /// Docker の <code>healthcheck</code> と、設定保存が効かない原因の切り分けに使う。
 /// </summary>
 /// <remarks>
-/// 匿名で読めるのは <c>status</c> と <c>pathRestriction</c> だけ (#87)。
+/// 匿名で読めるのは <c>status</c>・<c>pathRestriction</c>・<c>version</c> だけ (#87)。
+/// <c>version</c> は Web GUI 右上のバージョン表記が固定値にならないよう追加したもの (#108)。
 /// DB の絶対パス・マイグレーション履歴・例外メッセージは認証を通した
 /// <c>GET /api/health/detail</c> に分離した。
 /// </remarks>
@@ -22,6 +24,28 @@ public static class HealthApiEndpoints
 
     /// <summary>ファイルパス制限が基準ディレクトリ配下へ限定されていることを示す値 (#87)。</summary>
     public const string RestrictedPath = "restricted";
+
+    /// <summary>
+    /// 表示用の製品バージョン。アセンブリの InformationalVersion から
+    /// Source Link 由来の <c>+&lt;commit&gt;</c> を落とした値 (#108)。
+    /// </summary>
+    public static string ProductVersion { get; } = ResolveProductVersion();
+
+    private static string ResolveProductVersion()
+    {
+        var informational = typeof(HealthApiEndpoints).Assembly
+            .GetCustomAttributes<AssemblyInformationalVersionAttribute>()
+            .FirstOrDefault()
+            ?.InformationalVersion;
+
+        if (string.IsNullOrWhiteSpace(informational))
+        {
+            return typeof(HealthApiEndpoints).Assembly.GetName().Version?.ToString() ?? "unknown";
+        }
+
+        var plus = informational.IndexOf('+');
+        return plus < 0 ? informational : informational[..plus];
+    }
 
     /// <summary>
     /// <c>GET /api/health</c> と <c>GET /api/health/detail</c> をマッピングする。
@@ -59,6 +83,7 @@ public static class HealthApiEndpoints
             {
                 status = state.Healthy ? "healthy" : "degraded",
                 pathRestriction,
+                version = ProductVersion,
             };
 
             return state.Healthy
@@ -66,7 +91,7 @@ public static class HealthApiEndpoints
                 : Results.Json(payload, statusCode: StatusCodes.Status503ServiceUnavailable);
         })
             .WithTags("Health")
-            .WithSummary("稼働状態（匿名で読めるのは status と pathRestriction のみ）")
+            .WithSummary("稼働状態（匿名で読めるのは status・pathRestriction・version のみ）")
             .AllowAnonymous();
 
         // 詳細: DB の絶対パス・マイグレーション履歴・例外メッセージを映す (#70)。閲覧権限を要求する (#87)。
@@ -77,6 +102,7 @@ public static class HealthApiEndpoints
             {
                 status = state.Healthy ? "healthy" : "degraded",
                 pathRestriction,
+                version = ProductVersion,
                 pathRoot = pathRoot ?? UnrestrictedPath,
                 database = new
                 {

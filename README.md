@@ -177,7 +177,7 @@ dotnet test --collect:"XPlat Code Coverage"
 | `--no-cli-bridge` | 指定なし（CLI ブリッジ有効） | `POST /api/cli` はホスト上でコマンドを実行する。対外公開時は必ず無効化 |
 
 `--bind` をループバック以外にすると、コンソールとログ画面（`GET /api/logs`）の両方に警告が出ます。
-`GET /api/health` は認証なしで読めますが、返るのは `status` と `pathRestriction`（`restricted` / `unrestricted`）だけです。
+`GET /api/health` は認証なしで読めますが、返るのは `status`・`pathRestriction`（`restricted` / `unrestricted`）・`version`（サーバーのバージョン。Web GUI 右上の表記に使う）だけです。
 DB の絶対パス・マイグレーション履歴・障害理由は `GET /api/health/detail`（ログイン必須）に移しています。
 
 ### HTTPS を終端させる

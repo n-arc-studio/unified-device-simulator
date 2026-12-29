@@ -342,13 +342,19 @@ jobs:
           name: spa-dist
           path: frontend/dist
 
+      # -p:Version はタグから。Directory.Build.props の既定値 (1.0.0) を上書きし、
+      # exe / DLL のファイルバージョンと Web GUI 右上の表記 (#116) をタグに揃える。
+      # shell: bash が必須 — win-x64 の既定シェル (pwsh) では ${VERSION#v} が
+      # 「VERSION#v という名前の変数」と解釈され空になり、MSBuild が空の Version で失敗する。
       - name: Publish Console (self-contained)
+        shell: bash
         run: |
-          dotnet publish src/UnifiedDeviceSimulator.Console/UnifiedDeviceSimulator.Console.csproj -c Release -r ${{ matrix.rid }} --self-contained true -o publish/app
+          dotnet publish src/UnifiedDeviceSimulator.Console/UnifiedDeviceSimulator.Console.csproj -c Release -r ${{ matrix.rid }} --self-contained true -p:Version="${VERSION#v}" -o publish/app
 
       - name: Publish Web host (self-contained, SPA 込み)
+        shell: bash
         run: |
-          dotnet publish src/UnifiedDeviceSimulator.Web/UnifiedDeviceSimulator.Web.csproj -c Release -r ${{ matrix.rid }} --self-contained true -o publish/app
+          dotnet publish src/UnifiedDeviceSimulator.Web/UnifiedDeviceSimulator.Web.csproj -c Release -r ${{ matrix.rid }} --self-contained true -p:Version="${VERSION#v}" -o publish/app
 
       # publish したバイナリが実際に起動するかを全 RID で確認する。
       # --help はホスト固有コードに依存せず、実行ファイル・ランタイム・依存 DLL が
@@ -438,6 +444,9 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+          # DLL のファイルバージョンと Web GUI 右上の表記 (#108) をイメージのタグに揃える。
+          build-args: |
+            VERSION=${{ steps.meta.outputs.version }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
 

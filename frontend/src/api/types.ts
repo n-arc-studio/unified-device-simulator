@@ -151,6 +151,14 @@ export interface SimulatorProfileDto {
   position: number
 }
 
+/** GET /api/health（匿名で読める範囲。#87, #108） */
+export interface HealthDto {
+  status: 'healthy' | 'degraded'
+  pathRestriction: 'restricted' | 'unrestricted'
+  /** サーバーのアセンブリバージョン。Web GUI 右上の表記に使う (#108) */
+  version: string
+}
+
 /** GET /api/stats */
 export interface RuntimeStatsDto {
   systemOnline: boolean

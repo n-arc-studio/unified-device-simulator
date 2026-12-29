@@ -7,6 +7,7 @@ import type {
   DeviceInfoDto,
   DeviceSnapshotDto,
   DeviceWriteBody,
+  HealthDto,
   DynamicRuleDto,
   DynamicValueDto,
   LogEntryDto,
@@ -90,6 +91,13 @@ export class ApiClient {
     } catch {
       return `${res.status} ${res.statusText}`
     }
+  }
+
+  // --- ヘルスチェック ---------------------------------------------------
+
+  /** 稼働状態とサーバーのバージョン (#108)。匿名で読める。 */
+  health(): Promise<HealthDto> {
+    return this.request<HealthDto>('/health')
   }
 
   // --- カタログ ---------------------------------------------------------

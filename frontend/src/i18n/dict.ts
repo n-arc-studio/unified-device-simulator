@@ -9,7 +9,7 @@ export const ja = {
   // ---- アプリ共通 ----
   'app.title': 'Unified Device Simulator',
   'app.subtitle': '産業用デバイスを模擬するマルチプロトコルシミュレータ',
-  'app.version': 'v2.0.0',
+  'app.versionUnknown': 'unknown',
   'app.statusOnline': '● システム稼働中',
   'app.statusIdle': '○ システム停止中',
   'app.runningCount': '{n} 台稼働中',
@@ -538,7 +538,7 @@ export const en: Record<TKey, string> = {
   // ---- アプリ共通 ----
   'app.title': 'Unified Device Simulator',
   'app.subtitle': 'A multi-protocol simulator for industrial devices',
-  'app.version': 'v2.0.0',
+  'app.versionUnknown': 'unknown',
 
   'app.statusOnline': '● SYSTEM ONLINE',
   'app.statusIdle': '○ SYSTEM IDLE',
