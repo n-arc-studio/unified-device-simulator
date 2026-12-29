@@ -21,8 +21,11 @@ public class OpcUaPkiRootTests
         defaultRoot.Should().NotStartWith(Path.GetTempPath(), "一時ディレクトリだとクリーンアップで証明書が消えるため");
 
         // GUID を含まない = プロセス起動ごとに変わらない
+        // （ハイフン本数ではなく GUID 形式そのものを否定する。ユーザー名にハイフンがあっても壊れないようにするため）
         Guid.TryParse(Path.GetFileName(defaultRoot), out _).Should().BeFalse();
-        defaultRoot.Should().NotMatch("*-*-*-*-*", "GUID を含むパスは起動ごとに作り直される");
+        defaultRoot.Should().NotMatchRegex(
+            "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}",
+            "GUID を含むパスは起動ごとに作り直される");
     }
 
     [Fact]
