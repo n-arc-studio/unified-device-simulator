@@ -83,6 +83,7 @@ public sealed class SimulatorManager : IAsyncDisposable
 
         var simulator = SimulatorFactory.Create(config, _loggerFactory);
         var registered = false;
+        var startedId = (string?)null;
         try
         {
             await StartTransportAsync(simulator, config, cancellationToken).ConfigureAwait(false);
@@ -102,6 +103,7 @@ public sealed class SimulatorManager : IAsyncDisposable
             };
             _running[id] = entry;
             registered = true;
+            startedId = id;
 
             if (!string.IsNullOrWhiteSpace(config.Scenario))
             {
@@ -129,11 +131,22 @@ public sealed class SimulatorManager : IAsyncDisposable
                 id, config.Protocol, config.Tcp, config.Udp);
 
             var info = entry.ToInfo();
+            startedId = null;
             RaiseChanged(info, SimulatorChangeKind.Started);
             return info;
         }
         finally
         {
+            // 登録後に失敗した場合（存在しないシナリオなど）、起動済み行を残さない (#101)。
+            // 行が残ると「一覧には出ているのに値が適用されていない」状態が居座り、
+            // 同じポートを再要求するとポート競合で再起動できなくなる。
+            if (startedId is not null)
+            {
+                _running.TryRemove(startedId, out _);
+                _appliedScenarios.TryRemove(startedId, out _);
+                registered = false;
+            }
+
             if (!registered)
             {
                 await ReleaseAsync(simulator).ConfigureAwait(false);

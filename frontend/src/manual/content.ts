@@ -576,6 +576,47 @@ export const manualSections: ManualSection[] = [
           'Leaving the data type on "Auto" shows the type and word count the app inferred from your values. For types wider than 2 words you can choose the word order (big is usual for Modbus).',
         ),
       },
+      { kind: 'h3', text: L('シナリオとの使い分け', 'Scenario or value dynamics') },
+      {
+        kind: 'p',
+        text: L(
+          'デバイス値を起動時にこうしておきたい、という需要は 2 通りの表現があります。時間とともに動くなら「値の自動変化」、ある時点の値を固定したまま起動したいならシナリオです。',
+          'There are two ways to express "I want the device values to look like this". If they move over time, use value dynamics. If you want a fixed state at start-up, use a scenario.',
+        ),
+      },
+      {
+        kind: 'table',
+        head: [L('', ''), L('シナリオ', 'Scenario'), L('値の自動変化', 'Value dynamics')],
+        rows: [
+          [
+            L('何をするか', 'What it is'),
+            L('ある時点のデバイス値のスナップショット', 'A snapshot of device values at one moment'),
+            L('時間とともに値が変わるルール', 'Rules that change values over time'),
+          ],
+          [
+            L('適用されるタイミング', 'When it applies'),
+            L('起動時または「シナリオ読込」の 1 回だけ。その後はクライアントの書き込みで変わる', 'Once, at start-up or on "Load scenario". After that, client writes change the values'),
+            L('有効な限り周期ごとに適用され続けます', 'Applied on every interval while enabled'),
+          ],
+          [
+            L('どこに保存されるか', 'Where it is stored'),
+            L('JSON ファイル（サーバーの外）。GUI には保存されません', 'A JSON file outside the server. Not stored by the GUI'),
+            L('サーバー（シミュレータ構成と一緒に保存、再起動後も残る）', 'On the server, alongside the simulator configuration, and survives a restart'),
+          ],
+          [
+            L('GUI での編集', 'Editing in the GUI'),
+            L('ファイルのパスを指定するだけ。値そのものは「ログ」画面やスナップショットで書き出します', 'You only point at a file. The values themselves come from snapshot files you write out'),
+            L('フォームで完結します', 'Fully editable in a form'),
+          ],
+        ],
+      },
+      {
+        kind: 'note',
+        text: L(
+          'シナリオには dynamics を含められますが、GUI の「値の自動変化」パネルで編集・保存される物が正です。起動後にルールを変えたいときは、パネルを使ってください。',
+          'A scenario may carry dynamics, but the rules shown in the "Value dynamics" panel are the authoritative ones and are the ones the GUI saves. Change rules after start-up from that panel.',
+        ),
+      },
     ],
   },
 
@@ -811,8 +852,9 @@ export const manualSections: ManualSection[] = [
         items: [
           L('「＋ 追加」で、起動したいシミュレータを 1 枚ずつカードとして登録します。カードのヘッダーにプロトコル・シリーズ・ポートの要約が出ます。「複製」で既存の設定を引き継げます。', 'Register one card per simulator with "+ Add". The card header summarises the protocol, series and ports, and "Duplicate" clones an existing entry.'),
           L('各カードでプロトコル・シリーズ・TCP / UDP ポート・シナリオを指定します。TCP ポートを空欄にすると起動時に自動で割り当てられます。UDP を使わないプロトコルでは UDP の欄は押せません。', 'In each card set the protocol, series, TCP / UDP ports and scenario. Leave the TCP port blank to have it assigned at start-up. The UDP field is disabled for protocols that do not use UDP.'),
+          L('シナリオの欄は、サーバーが読み込めるファイル（既定では起動時のカレントディレクトリ配下の *.json）をドロップダウンで選べます。そこに無いパスも入力できますが、その場合は起動時に存在確認されて失敗します。', 'The scenario field offers every file the server can load (by default any *.json under the directory the server was started in) as a dropdown. You can still type a path that is not listed, but then the existence check fails at start-up.'),
           L('カード内の「値の自動変化」を開くと、そのシミュレータだけのルールを編集できます。', 'Open "Value dynamics" inside a card to edit the rules for that simulator only.'),
-          L('「共通設定」で、共通シナリオ・REST API・ログレベル・OPC UA 公開を設定します。', 'Under "Common settings" set the shared scenario, REST API, log level and OPC UA publishing.'),
+          L('「REST API」「ログ」「OPC UA 公開」で共通の設定をまとめます。', 'Group the shared settings under "REST API", "Logging" and "OPC UA publishing".'),
           L('「simulator.json を保存」でファイルとして書き出します。', 'Export it with "Save simulator.json".'),
         ],
       },
@@ -865,6 +907,13 @@ export const manualSections: ManualSection[] = [
         text: L(
           'ただし Web ホストでは、--config の api・logging・opcua ブロックは読みません（シミュレータの一覧と共通シナリオのみ有効）。Web で OPC UA を設定するのは「設定」画面、REST API のポートは --port、ログレベルは --log-level です。api・logging・opcua が効くのはヘッドレス (UnifiedDeviceSimulator.Hosting) 起動だけです。',
           'On the Web host, however, the api, logging and opcua blocks of --config are not read at all (only the simulator list and the shared scenario apply). On the Web host, configure OPC UA on the Settings page, the API port with --port and the log level with --log-level. The api, logging and opcua blocks only apply to headless startup (UnifiedDeviceSimulator.Hosting).',
+        ),
+      },
+      {
+        kind: 'note',
+        text: L(
+          '共通シナリオ（JSON の scenario 直下）はフォームに入力欄がありません。JSON モードでのみ編集でき、効くのも --config で起動した場合だけです。GUI でシナリオを適用したいときは、シミュレータごとのシナリオを使うか、起動後に「シナリオ読込」で適用してください。',
+          'The shared scenario (the top-level "scenario" key in the JSON) has no field in the form. Edit it in JSON mode; it takes effect only when the server is started with --config. To apply a scenario from the GUI, use a per-simulator scenario or load one after start-up with "Load scenario".',
         ),
       },
       {

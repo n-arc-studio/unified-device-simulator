@@ -14,6 +14,7 @@ import type {
   OpcUaStatusDto,
   ProtocolDto,
   RuntimeStatsDto,
+  ScenarioFilesDto,
   SeriesDto,
   SimulatorDto,
   SimulatorProfileDto,
@@ -224,6 +225,16 @@ export class ApiClient {
     return this.request<{ simulatorId: string; cleared: number }>(`/dynamics/${encodeURIComponent(simulatorId)}`, {
       method: 'DELETE',
     })
+  }
+
+  // --- シナリオ ---------------------------------------------------------
+
+  /**
+   * サーバーが読み込めるシナリオ ファイルの一覧 (#101)。
+   * 許可ディレクトリ（既定は起動時のカレントディレクトリ）配下に限定される。
+   */
+  scenarioFiles(): Promise<ScenarioFilesDto> {
+    return this.request<ScenarioFilesDto>('/scenario-files')
   }
 
   // --- 統計 / ログ ------------------------------------------------------
