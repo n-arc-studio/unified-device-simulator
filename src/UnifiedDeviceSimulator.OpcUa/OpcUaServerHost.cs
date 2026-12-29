@@ -25,6 +25,9 @@ public sealed class OpcUaServerHost : IAsyncDisposable
     /// <summary>サーバがリッスンしている OPC UA エンドポイント URL。</summary>
     public string EndpointUrl { get; private set; } = string.Empty;
 
+    /// <summary>実際に使用する証明書ストアのルート (#103)。未指定時は <see cref="DefaultPkiRoot"/>。</summary>
+    public string PkiRoot => _pkiRoot;
+
     /// <summary>
     /// デバイス公開を担うノードマネージャ。起動前は null。
     /// </summary>
@@ -32,7 +35,7 @@ public sealed class OpcUaServerHost : IAsyncDisposable
 
     /// <summary>
     /// <param name="sources">公開するシミュレータの一覧。</param>
-    /// <param name="pkiRoot">証明書ストアのルート。未指定時は一時ディレクトリ。</param>
+    /// <param name="pkiRoot">証明書ストアのルート。未指定時は <see cref="DefaultPkiRoot"/>。</param>
     /// <param name="port">リッスンポート。0 の場合は空きポートを自動選択。</param>
     /// </summary>
     public OpcUaServerHost(
@@ -41,10 +44,21 @@ public sealed class OpcUaServerHost : IAsyncDisposable
         int port = 0)
     {
         _sources = sources;
-        _pkiRoot = pkiRoot ?? Path.Combine(Path.GetTempPath(), "unified-device-simulator-opcua-pki", Guid.NewGuid().ToString("N"));
+        _pkiRoot = string.IsNullOrWhiteSpace(pkiRoot) ? DefaultPkiRoot : pkiRoot;
         var selectedPort = port != 0 ? port : FindFreePort();
         EndpointUrl = $"opc.tcp://localhost:{selectedPort}/unified-device-simulator";
     }
+
+    /// <summary>
+    /// <see cref="pkiRoot"/> 未指定時の既定の証明書ストアの保存先 (#103)。
+    /// 従来は一時ディレクトリ配下に GUID 付きのパスを作っていたため、プロセス起動ごとに
+    /// 自己署名証明書を作り直し、OPC UA クライアント側で再信頼が必要になっていた。
+    /// DB と同じ <c>~/.unified-device-simulator</c> 配下に置き、削除しない限り同じ証明書を再利用する。
+    /// </summary>
+    public static string DefaultPkiRoot { get; } = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+        ".unified-device-simulator",
+        "opcua-pki");
 
     /// <summary>サーバを起動する。</summary>
     public async Task StartAsync(CancellationToken cancellationToken = default)

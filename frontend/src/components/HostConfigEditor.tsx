@@ -713,6 +713,9 @@ export function HostConfigEditor() {
         }
       >
         <p className="mb-2 text-xs text-slate-500">{t('cli.headless.desc')}</p>
+        <p className="mb-4 rounded-md border border-warn/30 bg-warn/10 px-3 py-2 text-xs leading-relaxed text-warn">
+          {t('cli.headless.headlessOnly')}
+        </p>
         <div className="mb-4 rounded-md border border-line bg-ink-900 p-3">
           <div className="mb-1 text-[11px] uppercase tracking-widest text-slate-500">{t('cli.headless.usage')}</div>
           <code className="block break-all font-mono text-xs text-accent-400">
@@ -816,56 +819,6 @@ export function HostConfigEditor() {
                 </label>
               </Section>
 
-              <Section title={t('cli.headless.opcua')}>
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <label className="flex items-center justify-between gap-3 rounded-md border border-line bg-ink-950 px-3 py-2 text-sm">
-                    <span className="text-slate-300">{t('cli.headless.opcua.enabled')}</span>
-                    <input
-                      type="checkbox"
-                      checked={model.opcua.enabled}
-                      onChange={(e) => updateModel({ ...model, opcua: { ...model.opcua, enabled: e.target.checked } })}
-                      className="accent-cyan-500"
-                    />
-                  </label>
-                  <label className="block text-xs text-slate-400">
-                    {t('cli.headless.opcua.port')}
-                    <input
-                      {...fieldProps('opcua.port', err('opcua.port'))}
-                      className={`field mt-1 w-full font-mono${invalid(err('opcua.port'))}`}
-                      inputMode="numeric"
-                      value={model.opcua.port}
-                      onChange={(e) =>
-                        updateModel({ ...model, opcua: { ...model.opcua, port: Number(e.target.value) || 0 } })
-                      }
-                    />
-                    <FieldError path="opcua.port" error={err('opcua.port')} />
-                  </label>
-                  <label className="block text-xs text-slate-400">
-                    {t('cli.headless.opcua.range')}
-                    <input
-                      {...fieldProps('opcua.range', err('opcua.range'))}
-                      className={`field mt-1 w-full font-mono${invalid(err('opcua.range'))}`}
-                      inputMode="numeric"
-                      value={model.opcua.range}
-                      onChange={(e) =>
-                        updateModel({ ...model, opcua: { ...model.opcua, range: Number(e.target.value) || 0 } })
-                      }
-                    />
-                    <FieldError path="opcua.range" error={err('opcua.range')} />
-                  </label>
-                  <label className="block text-xs text-slate-400">
-                    {t('cli.headless.opcua.pkiRoot')}
-                    <input
-                      className="field mt-1 w-full font-mono"
-                      placeholder="/app/pki"
-                      value={model.opcua.pkiRoot ?? ''}
-                      onChange={(e) =>
-                        updateModel({ ...model, opcua: { ...model.opcua, pkiRoot: e.target.value === '' ? null : e.target.value } })
-                      }
-                    />
-                  </label>
-                </div>
-              </Section>
             </div>
           </div>
         )}
