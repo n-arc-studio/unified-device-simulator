@@ -182,7 +182,8 @@ public class MitsubishiMCProtocol : DeviceProtocolBase
         catch (OperationCanceledException)
         {
             // ユーザーによるキャンセル
-            _logger.LogInformation("デバイス読み取りがキャンセルされました: {DeviceType}{Address}", address.DeviceType, address.Address);
+            // キャンセルは異常ではない (#99)。Error でも Information でもない。
+            _logger.LogDebug("デバイス読み取りがキャンセルされました: {DeviceType}{Address}", address.DeviceType, address.Address);
             return DeviceReadResult.CommunicationFailure("要求がキャンセルされました");
         }
         catch (Exception ex)
@@ -272,7 +273,8 @@ public class MitsubishiMCProtocol : DeviceProtocolBase
         catch (OperationCanceledException)
         {
             // ユーザーによるキャンセル
-            _logger.LogInformation("デバイス書き込みがキャンセルされました: {DeviceType}{Address}", address.DeviceType, address.Address);
+            // キャンセルは異常ではない (#99)。Error でも Information でもない。
+            _logger.LogDebug("デバイス書き込みがキャンセルされました: {DeviceType}{Address}", address.DeviceType, address.Address);
             return DeviceWriteResult.CommunicationFailure("要求がキャンセルされました");
         }
         catch (Exception ex)

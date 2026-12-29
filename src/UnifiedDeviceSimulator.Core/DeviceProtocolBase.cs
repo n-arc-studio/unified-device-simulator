@@ -144,7 +144,8 @@ public abstract class DeviceProtocolBase : IDeviceProtocol, IDisposable, IAsyncD
                 _logger.LogWarning("複数読み取り失敗: {DeviceType}{Address}", address.DeviceType, address.Address);
             }
         }
-        _logger.LogInformation("複数読み取り完了: {SuccessCount}/{TotalCount} 件成功", results.Count, addresses.Count());
+        // 1 リクエスト単位の集計なので Debug (#99)。
+        _logger.LogDebug("複数読み取り完了: {SuccessCount}/{TotalCount} 件成功", results.Count, addresses.Count());
         return results;
     }
 
@@ -179,7 +180,8 @@ public abstract class DeviceProtocolBase : IDeviceProtocol, IDisposable, IAsyncD
         }
 
         var isAllSuccess = successCount == totalCount;
-        _logger.LogInformation("複数書き込み完了: {SuccessCount}/{TotalCount} 件成功", successCount, totalCount);
+        // 1 リクエスト単位の集計なので Debug (#99)。
+        _logger.LogDebug("複数書き込み完了: {SuccessCount}/{TotalCount} 件成功", successCount, totalCount);
         return isAllSuccess;
     }
 

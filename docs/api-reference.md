@@ -68,7 +68,7 @@ dotnet run --project src/UnifiedDeviceSimulator.Web
 | `--db <path>` | SQLite データベースの保存先（既定 `~/.unified-device-simulator/device-simulator.db`） |
 | `--migrate-only` | マイグレーションを適用して終了（Docker 初期化用） |
 | `--settings <path>` | **[廃止]** 旧 `settings.json`。初回起動時の移行元としてのみ使用 (#70) |
-| `--log-level <lvl>` | `Trace` / `Debug` / `Information` / `Warning` / `Error` |
+| `--log-level <lvl>` | `Trace` / `Debug` / `Information` / `Warning` / `Error`（既定 `Information`）。レベルの使い分けは [ログレベルの基準](logging.md) を参照 |
 | `--no-cli-bridge` | `POST /api/cli` を無効化 |
 | `--no-openapi` | OpenAPI 文書（`GET /openapi/v1.json`）の公開を停止 |
 | `--path-root <dir>` | スナップショット / シナリオの書き込みを許可するルート（既定は起動時のカレントディレクトリ） |
@@ -289,6 +289,7 @@ await simulator.StopAsync();
 ## 関連リンク
 
 - [プロジェクト概要](../index.md)
+- [ログレベルの基準](logging.md) — レベル別の使い分けと既定値 (#99)
 - [セキュリティ方針](../SECURITY.md) — 報告手順と対応範囲
 - [匿名アクセスの棚卸し: CLI ブリッジ / `--bind` / OPC UA / SignalR](anonymous-access-audit.md) (#73)
 - [GitHubリポジトリ](https://github.com/n-arc-studio/unified-device-simulator)

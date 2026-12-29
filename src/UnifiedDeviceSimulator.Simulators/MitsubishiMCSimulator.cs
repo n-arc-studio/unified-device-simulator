@@ -31,9 +31,10 @@ public class MitsubishiMCSimulator : DeviceSimulatorBase
         try
         {
             _logger.LogDebug("UDPパケット処理を開始します: {RemoteEndPoint}, データサイズ: {Size} bytes", remoteEndPoint, data.Length);
-            _logger.LogDebug("UDPパケット受信: {Data}", BitConverter.ToString(data));
+            // フレームそのもののダンプは Trace (#99)。Debug ではサイズのみを出す。
+            _logger.LogTrace("UDPパケット受信: {Data}", BitConverter.ToString(data));
             var response = ProcessMCRequest(data, data.Length);
-            _logger.LogDebug("UDPレスポンス生成: {Data}", BitConverter.ToString(response));
+            _logger.LogTrace("UDPレスポンス生成: {Data}", BitConverter.ToString(response));
             if (response.Length > 0 && _udpListener != null)
             {
                 await _udpListener.SendAsync(response, remoteEndPoint);
@@ -92,7 +93,8 @@ public class MitsubishiMCSimulator : DeviceSimulatorBase
         try
         {
             _logger.LogDebug("MC要求処理を開始します: データサイズ {Length} bytes", length);
-            _logger.LogDebug("MC要求データ: {Data}", BitConverter.ToString(request, 0, Math.Min(length, request.Length)));
+            // フレームそのもののダンプは Trace (#99)。
+            _logger.LogTrace("MC要求データ: {Data}", BitConverter.ToString(request, 0, Math.Min(length, request.Length)));
 
             // シリーズ設定に応じてバイナリ/ASCII を分岐 (#20)
             var response = _seriesInfo.IsBinaryProtocol
@@ -302,7 +304,7 @@ public class MitsubishiMCSimulator : DeviceSimulatorBase
                     var address = new DeviceAddress(deviceType, deviceAddress + i, 1);
                     var data = GetDeviceValue(address) ?? new byte[] { 0x00, 0x00 }; // デフォルト値
                     responseData.AddRange(data);
-                    _logger.LogDebug("デバイス {DeviceType}{DeviceAddress} のデータを読み取りました: {Data}",
+                    _logger.LogTrace("デバイス {DeviceType}{DeviceAddress} のデータを読み取りました: {Data}",
                         deviceType, deviceAddress + i, BitConverter.ToString(data));
                 }
             }
@@ -387,7 +389,7 @@ public class MitsubishiMCSimulator : DeviceSimulatorBase
                     var address = new DeviceAddress(deviceType, deviceAddress + i, 1);
                     var data = new byte[] { request[dataOffset], request[dataOffset + 1] };
                     SetDeviceValue(address, data);
-                    _logger.LogDebug("デバイス {DeviceType}{DeviceAddress} にデータを書き込みました: {Data}",
+                    _logger.LogTrace("デバイス {DeviceType}{DeviceAddress} にデータを書き込みました: {Data}",
                         deviceType, deviceAddress + i, BitConverter.ToString(data));
                     dataOffset += 2;
                 }

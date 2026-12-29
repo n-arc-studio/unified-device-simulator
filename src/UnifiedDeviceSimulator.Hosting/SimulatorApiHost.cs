@@ -26,13 +26,13 @@ public sealed class SimulatorApiHost : IAsyncDisposable
     /// </summary>
     /// <param name="manager">公開するシミュレータマネージャ</param>
     /// <param name="port">リッスンポート。0 の場合は空きポートを自動選択</param>
-    /// <param name="logLevel">ログレベル（"None" で無音化）</param>
+    /// <param name="logLevel">ログレベル（"None" で無音化）。既定は Web ホストと揃えて Information (#99)</param>
     /// <param name="cancellationToken">キャンセルトークン</param>
     /// <param name="opcua">OPC UA 公開サービス。指定すると <c>/api/opcua</c> を公開する (#47)</param>
     public async Task StartAsync(
         SimulatorManager manager,
         int port = 8080,
-        string logLevel = "Warning",
+        string logLevel = "Information",
         CancellationToken cancellationToken = default,
         OpcUaPublishingService? opcua = null)
     {

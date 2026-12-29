@@ -240,6 +240,8 @@ public class ModbusTCPProtocol : DeviceProtocolBase
         }
         catch (OperationCanceledException)
         {
+            // キャンセルは異常ではない (#99)。
+            _logger.LogDebug("Modbus 読み取りがキャンセルされました: {Address}", address);
             return DeviceReadResult.CommunicationFailure("要求がキャンセルされました");
         }
         catch (Exception ex)
@@ -309,6 +311,8 @@ public class ModbusTCPProtocol : DeviceProtocolBase
         }
         catch (OperationCanceledException)
         {
+            // キャンセルは異常ではない (#99)。
+            _logger.LogDebug("Modbus 書き込みがキャンセルされました: {Address}", address);
             return DeviceWriteResult.CommunicationFailure("要求がキャンセルされました");
         }
         catch (Exception ex)
