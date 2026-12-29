@@ -7,9 +7,9 @@ import { useI18n } from '../i18n/locale-context'
 import { api, ApiError } from '../api/client'
 
 /** コンソールクライアントが受け付けるオプション。 */
-type CliOption = 'protocol' | 'series' | 'address' | 'value' | 'format' | 'host' | 'port' | 'udp' | 'json'
+type CliOption = 'protocol' | 'series' | 'address' | 'value' | 'format' | 'host' | 'port' | 'udp'
 
-const allOptions: CliOption[] = ['protocol', 'series', 'address', 'value', 'format', 'host', 'port', 'udp', 'json']
+const allOptions: CliOption[] = ['protocol', 'series', 'address', 'value', 'format', 'host', 'port', 'udp']
 
 /**
  * コマンドごとに「使えない」オプション。
@@ -46,7 +46,6 @@ export function CliRunner({ sim }: { sim?: SimulatorRow | null }) {
   const [value, setValue] = useState('1234')
   const [format, setFormat] = useState('short')
   const [udp, setUdp] = useState(false)
-  const [json, setJson] = useState(true)
   const [running, setRunning] = useState(false)
 
   const { protocol, host, port } = endpoint
@@ -98,10 +97,9 @@ export function CliRunner({ sim }: { sim?: SimulatorRow | null }) {
     if (show('host')) a.push('--host', host)
     if (show('port')) a.push('--port', port)
     if (show('udp') && udp) a.push('--udp')
-    if (show('json') && json) a.push('--json')
     return a
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [address, cmd, format, host, json, port, protocol, series, udp, value, visible, seriesOptions])
+  }, [address, cmd, format, host, port, protocol, series, udp, value, visible, seriesOptions])
 
   const commandLine = useMemo(
     () => (cmd === '' ? '' : ['UnifiedDeviceSimulator.Console', cmd, ...args].join(' ')),
@@ -111,7 +109,7 @@ export function CliRunner({ sim }: { sim?: SimulatorRow | null }) {
   const run = async () => {
     if (!cmd) return
     setRunning(true)
-    const detail = `POST /api/cli · ${host}:${port} · protocol=${protocol}${udp ? ' · udp' : ''}${json ? ' · json' : ''}`
+    const detail = `POST /api/cli · ${host}:${port} · protocol=${protocol}${udp ? ' · udp' : ''}`
     try {
       const res = await api.runCli({ command: cmd, args })
       pushExecution({
@@ -252,20 +250,12 @@ export function CliRunner({ sim }: { sim?: SimulatorRow | null }) {
           </label>
         )}
 
-        {(show('udp') || show('json')) && (
+        {show('udp') && (
           <div className="flex items-end gap-4 pb-1">
-            {show('udp') && (
-              <label className="flex items-center gap-1.5 text-xs text-slate-400">
-                <input type="checkbox" checked={udp} onChange={(e) => setUdp(e.target.checked)} className="accent-cyan-500" />
-                {t('client.cli.opt.udp')}
-              </label>
-            )}
-            {show('json') && (
-              <label className="flex items-center gap-1.5 text-xs text-slate-400">
-                <input type="checkbox" checked={json} onChange={(e) => setJson(e.target.checked)} className="accent-cyan-500" />
-                {t('client.cli.opt.json')}
-              </label>
-            )}
+            <label className="flex items-center gap-1.5 text-xs text-slate-400">
+              <input type="checkbox" checked={udp} onChange={(e) => setUdp(e.target.checked)} className="accent-cyan-500" />
+              {t('client.cli.opt.udp')}
+            </label>
           </div>
         )}
       </div>
