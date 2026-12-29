@@ -54,6 +54,8 @@
     <ProjectReference Include="..\..\src\UnifiedDeviceSimulator.Hosting\UnifiedDeviceSimulator.Hosting.csproj" />
     <!-- SQLite + EF Core への永続化集約 (#70)。ストア実装とマイグレーションを直接検証するため参照。 -->
     <ProjectReference Include="..\..\src\UnifiedDeviceSimulator.Data\UnifiedDeviceSimulator.Data.csproj" />
+    <!-- /api/health の匿名応答縮小 (#87)。Web ホストのエンドポイント定義をそのまま TestHost へ載せるため参照。 -->
+    <ProjectReference Include="..\..\src\UnifiedDeviceSimulator.Web\UnifiedDeviceSimulator.Web.csproj" />
   </ItemGroup>
 
 </Project>

@@ -166,6 +166,72 @@ dotnet test --collect:"XPlat Code Coverage"
 - [Releases](https://github.com/n-arc-studio/unified-device-simulator/releases)
 - [Security policy](SECURITY.md) — vulnerability reporting procedure and scope of support
 
+## Exposure and HTTPS
+
+A default launch listens on this machine only. Change these settings only when you intend to open it up.
+
+| Option | Default | When exposing it |
+| --- | --- | --- |
+| `--bind <addr>` | `localhost` | `0.0.0.0` and the like make it reachable from the network. A warning is logged at startup |
+| `--path-root <dir>` | **the current working directory** | Snapshots and scenarios are confined to this directory |
+| `--allow-any-path` | not set | Removes the restriction, so any path on the host becomes writable. A warning is logged |
+| `--no-cli-bridge` | not set (bridge enabled) | `POST /api/cli` runs commands on the host. Disable it before exposing the server |
+
+A non-loopback `--bind` writes a warning to the console and to the log screen (`GET /api/logs`).
+`GET /api/health` stays readable without authentication but returns only `status` and `pathRestriction`
+(`restricted` / `unrestricted`). The absolute database path, migration history and failure reasons moved
+to `GET /api/health/detail`, which requires a signed-in user.
+
+### Terminate TLS in front of the server
+
+The session cookie uses `SecurePolicy = SameAsRequest`, so plain HTTP sends it unencrypted.
+The SPA is served from the same origin and needs no antiforgery token, but when you publish to a LAN
+put a reverse proxy that terminates HTTPS in front of the app.
+
+nginx:
+
+```nginx
+server {
+    listen 443 ssl;
+    server_name uds.example.com;
+
+    ssl_certificate     /etc/letsencrypt/live/uds.example.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/uds.example.com/privkey.pem;
+
+    location / {
+        proxy_pass         http://127.0.0.1:5080;
+        proxy_http_version 1.1;
+        # required for SignalR WebSockets
+        proxy_set_header   Upgrade    $http_upgrade;
+        proxy_set_header   Connection "upgrade";
+        proxy_set_header   Host       $host;
+        proxy_set_header   X-Forwarded-For   $proxy_add_x_forwarded_for;
+        proxy_set_header   X-Forwarded-Proto $scheme;
+    }
+}
+```
+
+Caddy (certificates are obtained automatically):
+
+```caddyfile
+uds.example.com {
+    reverse_proxy 127.0.0.1:5080
+}
+```
+
+For IIS, express the same rules in `web.config` with URL Rewrite + ARR.
+In every case keep the app itself on `--bind localhost` and let only the proxy own the external port.
+
+### Checklist before publishing
+
+- [ ] You can explain why `--bind` was changed (leave it at `localhost` if not)
+- [ ] `--no-cli-bridge` was passed
+- [ ] `--path-root` was pinned explicitly (and `--allow-any-path` was not)
+- [ ] HTTPS is terminated in front of the app and plain HTTP only reaches it through the proxy
+- [ ] If OPC UA is published, you verified it is not reachable and writable by anyone on the same network (see `docs/anonymous-access-audit.md`)
+- [ ] The administrator account has a strong password (there is no default one)
+- [ ] `GET /api/health` reports `restricted`
+
 ## Security
 
 The Web GUI, REST API and SignalR require an authenticated user. The OPC UA publishing layer is

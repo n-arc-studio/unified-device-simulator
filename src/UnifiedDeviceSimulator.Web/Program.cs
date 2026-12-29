@@ -214,8 +214,12 @@ internal static class Program
         app.MapUserApi(audit);
         app.MapAuditApi(audit);
 
-        // ヘルスチェック (#70)。DB 疎通とマイグレーション適用状態を返し、Docker の healthcheck に使う。
-        app.MapHealthApi(app.Services.GetRequiredService<IDbContextFactory<SimulatorDbContext>>(), dbHealth, options.DatabasePath);
+        // ヘルスチェック (#70)。匿名では status のみ、詳細は閲覧権限の上に置く (#87)。
+        app.MapHealthApi(
+            app.Services.GetRequiredService<IDbContextFactory<SimulatorDbContext>>(),
+            dbHealth,
+            options.DatabasePath,
+            options.AllowedPathRoot);
 
         if (options.EnableCliBridge)
         {
@@ -265,6 +269,8 @@ internal static class Program
         System.Console.WriteLine($"  OPC UA : {DescribeOpcUa(opcuaStatus)}");
         System.Console.WriteLine($"  CLI API: {(options.EnableCliBridge ? "有効" : "無効 (--no-cli-bridge)")}");
         System.Console.WriteLine("Ctrl+C で停止します...");
+
+        LogStartupSecurityWarnings(app.Logger, options, opcuaStatus);
 
         if (options.OpenBrowser)
         {
@@ -316,6 +322,48 @@ internal static class Program
         { Running: true } => $"{status.EndpointUrl}（公開 {status.Published.Count} 台）",
         { Enabled: false } => "無効（設定で有効化できます）",
         _ => $"起動に失敗しました: {status.Error}",
+    };
+
+    /// <summary>
+    /// 誤った公開設定に気づけるよう、起動設定の注意を警告として残す (#87)。
+    /// <see cref="ILogger"/> 経由なのでコンソールとメモリ内ログシンクの両方に乗り、
+    /// GUI のログ画面と <c>GET /api/logs</c> からも確認できる。
+    /// </summary>
+    /// <param name="logger">ホストのロガー</param>
+    /// <param name="options">起動オプション</param>
+    /// <param name="opcuaStatus">OPC UA 公開の実状態</param>
+    internal static void LogStartupSecurityWarnings(ILogger logger, WebHostOptions options, OpcUaStatusDto opcuaStatus)
+    {
+        if (!LoopbackBind.IsLoopback(options.Bind))
+        {
+            logger.LogWarning(
+                "--bind {Bind} で起動しました。REST API と SignalR は認証で保護されますが、{OpcUa}" +
+                "LAN 外へ公開する場合は docs/anonymous-access-audit.md の手順を確認してください。" +
+                "CLI ブリッジ（POST /api/cli）は {Cli}、ファイルパス制限は {Path} です。",
+                options.Bind,
+                DescribeOpcUaExposure(opcuaStatus),
+                options.EnableCliBridge ? "有効（ホスト上でコマンドが実行できます）" : "無効",
+                options.AllowedPathRoot is null ? "--allow-any-path により撤廃されています" : $"{options.AllowedPathRoot} 配下に限定");
+        }
+
+        if (options.AllowedPathRoot is null)
+        {
+            logger.LogWarning(
+                "--allow-any-path が指定されています。スナップショットとシナリオの読み書きがホストの任意パスへ及びます。" +
+                "信頼できる環境だけで使い、それ以外では --path-root <dir> で基準ディレクトリを指定してください。");
+        }
+    }
+
+    /// <summary>
+    /// 対外バインド時の警告文に添えるため、OPC UA が実際に開いているかを一文にする (#87)。
+    /// </summary>
+    /// <param name="status">OPC UA 公開状態</param>
+    /// <returns>接続可能性を表す一文（末尾に句点を含む）</returns>
+    internal static string DescribeOpcUaExposure(OpcUaStatusDto status) => status switch
+    {
+        { Running: true } => $"OPC UA 公開（{status.EndpointUrl}）は認証なしで同じネットワークの誰でも接続できます。",
+        { Enabled: false } => "OPC UA 公開は無効です。",
+        _ => "OPC UA 公開は起動に失敗しているため開放されていません。",
     };
 
     /// <summary>

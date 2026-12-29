@@ -85,6 +85,14 @@
           "Microsoft.EntityFrameworkCore.Relational": "10.0.16"
         }
       },
+      "Microsoft.AspNetCore.OpenApi": {
+        "type": "Transitive",
+        "resolved": "10.0.16",
+        "contentHash": "NPHf2gF36awdM8oW1bDNGTuHaDCSoI1ir51LTHdbHDq4pk3T4tEtKXc17cFFmvMnZQNZZ6ZHIYKGj9120ILTbA==",
+        "dependencies": {
+          "Microsoft.OpenApi": "[2.13.0, 3.0.0)"
+        }
+      },
       "Microsoft.CodeCoverage": {
         "type": "Transitive",
         "resolved": "17.8.0",
@@ -263,6 +271,11 @@
         "type": "Transitive",
         "resolved": "11.0.1",
         "contentHash": "zaBYNedf9nbR/cezCxCbkvAanHcvonSnqZLnp0NbcxrRF4QrweXNVcJdzYgDdy17GjB8hu3D4sMWb0IOw+lh4Q=="
+      },
+      "Microsoft.OpenApi": {
+        "type": "Transitive",
+        "resolved": "2.13.0",
+        "contentHash": "wavlgBYnn7uU/ZGhFHNl0UlDOlwz+6KRduKkqdCCbfxxANaQ1rmBpETVGdwXanAM6twQOxsvI3CBEGF4OScbeQ=="
       },
       "Microsoft.TestPlatform.ObjectModel": {
         "type": "Transitive",
@@ -505,6 +518,16 @@
           "UnifiedDeviceSimulator.Protocols.Mitsubishi": "[1.0.0, )",
           "UnifiedDeviceSimulator.Protocols.Modbus": "[1.0.0, )",
           "UnifiedDeviceSimulator.Protocols.Omron": "[1.0.0, )"
+        }
+      },
+      "unifieddevicesimulator.web": {
+        "type": "Project",
+        "dependencies": {
+          "Microsoft.AspNetCore.OpenApi": "[10.0.16, )",
+          "UnifiedDeviceSimulator.Console": "[1.0.0, )",
+          "UnifiedDeviceSimulator.Core": "[1.0.0, )",
+          "UnifiedDeviceSimulator.Data": "[1.0.0, )",
+          "UnifiedDeviceSimulator.Hosting": "[1.0.0, )"
         }
       }
     }
