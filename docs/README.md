@@ -18,3 +18,15 @@ docfx serve api-docs
 ```
 
 サイト全体のトップはリポジトリ直下の [index.md](../index.md)、ナビゲーションは [toc.yml](../toc.yml) です。
+
+### カスタムテンプレート
+
+配色などのスタイルは [templates/uds/styles/main.css](templates/uds/styles/main.css) に定義し、
+`docfx.json` の `build.template`（`["default", "docs/templates/uds"]`）で読み込んでいます。
+パスは `docfx.json` からの相対です。
+
+**パスを誤っても `docfx build` は成功します**（警告もエラーも出ず、
+`api-docs/styles/main.css` が 0 バイトで出力されるだけ）。そのため CI の
+`Docs validate` / `Docs (Pages)` ジョブに、生成された `main.css` が空でないことを確認する
+`Verify custom template applied` ステップを置いています。テンプレートを移動した場合は
+`docfx.json` の指定も忘れずに更新してください。
