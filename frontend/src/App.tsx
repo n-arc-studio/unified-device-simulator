@@ -21,15 +21,40 @@ import type { TKey } from './i18n/dict'
 
 type Tab = 'dashboard' | 'logs' | 'client' | 'http' | 'config' | 'manual' | 'users' | 'settings'
 
-const nav: Array<{ id: Tab; labelKey: TKey; icon: string; adminOnly?: boolean }> = [
-  { id: 'dashboard', labelKey: 'nav.dashboard', icon: '◧' },
-  { id: 'logs', labelKey: 'nav.logs', icon: '☰' },
-  { id: 'client', labelKey: 'nav.client', icon: '⇄' },
-  { id: 'http', labelKey: 'nav.http', icon: '⌁' },
-  { id: 'config', labelKey: 'nav.config', icon: '❯' },
-  { id: 'manual', labelKey: 'nav.manual', icon: '?' },
-  { id: 'users', labelKey: 'nav.users', icon: '👤', adminOnly: true },
-  { id: 'settings', labelKey: 'nav.settings', icon: '⚙' },
+type NavItem = { id: Tab; labelKey: TKey; icon: string; adminOnly?: boolean }
+
+/**
+ * サイドバーの並びは「運用 → ツール → 設定 → ヘルプ」(#102)。
+ * 見るだけの運用系を最上位、試すツール、設定系は並べて比較できる位置にまとめ、
+ * リファレンス（マニュアル）は最終手段なので末尾に置く。
+ */
+const navSections: Array<{ titleKey: TKey; items: NavItem[] }> = [
+  {
+    titleKey: 'nav.section.ops',
+    items: [
+      { id: 'dashboard', labelKey: 'nav.dashboard', icon: '◧' },
+      { id: 'logs', labelKey: 'nav.logs', icon: '☰' },
+    ],
+  },
+  {
+    titleKey: 'nav.section.tools',
+    items: [
+      { id: 'client', labelKey: 'nav.client', icon: '⇄' },
+      { id: 'http', labelKey: 'nav.http', icon: '⌁' },
+    ],
+  },
+  {
+    titleKey: 'nav.section.config',
+    items: [
+      { id: 'config', labelKey: 'nav.config', icon: '❯' },
+      { id: 'settings', labelKey: 'nav.settings', icon: '⚙' },
+      { id: 'users', labelKey: 'nav.users', icon: '👤', adminOnly: true },
+    ],
+  },
+  {
+    titleKey: 'nav.section.help',
+    items: [{ id: 'manual', labelKey: 'nav.manual', icon: '?' }],
+  },
 ]
 
 function Shell() {
@@ -45,7 +70,10 @@ function Shell() {
     setNavOpen(false)
   }
 
-  const items = nav.filter((n) => !n.adminOnly || isAdmin)
+  // 管理者向け項目を落とした結果、中身の空になったセクションは見出しごと消す。
+  const sections = navSections
+    .map((s) => ({ ...s, items: s.items.filter((n) => !n.adminOnly || isAdmin) }))
+    .filter((s) => s.items.length > 0)
 
   return (
     <div className="grid-bg flex h-full flex-col">
@@ -134,22 +162,31 @@ function Shell() {
             navOpen ? 'translate-x-0' : '-translate-x-full'
           }`}
         >
-          {items.map((n) => (
-            <button
-              key={n.id}
-              onClick={() => select(n.id)}
-              aria-current={tab === n.id ? 'page' : undefined}
-              className={`flex items-center gap-3 rounded-md px-3 py-2 text-left text-sm font-medium transition ${
-                tab === n.id
-                  ? 'bg-accent-600/15 text-accent-400 shadow-[inset_2px_0_0_#22d3ee]'
-                  : 'text-slate-400 hover:bg-ink-800 hover:text-slate-200'
-              }`}
-            >
-              <span className="w-4 text-center" aria-hidden="true">
-                {n.icon}
-              </span>
-              {t(n.labelKey)}
-            </button>
+          {sections.map((s, i) => (
+            <div key={s.titleKey} className={i > 0 ? 'mt-2 border-t border-line pt-3' : undefined}>
+              <div className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-widest text-slate-500">
+                {t(s.titleKey)}
+              </div>
+              <div className="flex flex-col gap-1">
+                {s.items.map((n) => (
+                  <button
+                    key={n.id}
+                    onClick={() => select(n.id)}
+                    aria-current={tab === n.id ? 'page' : undefined}
+                    className={`flex items-center gap-3 rounded-md px-3 py-2 text-left text-sm font-medium transition ${
+                      tab === n.id
+                        ? 'bg-accent-600/15 text-accent-400 shadow-[inset_2px_0_0_#22d3ee]'
+                        : 'text-slate-400 hover:bg-ink-800 hover:text-slate-200'
+                    }`}
+                  >
+                    <span className="w-4 text-center" aria-hidden="true">
+                      {n.icon}
+                    </span>
+                    {t(n.labelKey)}
+                  </button>
+                ))}
+              </div>
+            </div>
           ))}
 
           <div className="mt-auto rounded-md border border-line bg-ink-850 p-3 text-[11px] leading-relaxed text-slate-500">
