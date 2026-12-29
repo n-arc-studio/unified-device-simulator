@@ -615,7 +615,7 @@ public abstract class DeviceSimulatorBase : IDeviceSimulator, IDisposable, IAsyn
                 }, cancellationToken);
             }
         }
-        catch (ObjectDisposedException)
+        catch (Exception ex) when (IsListenerShutdown(ex))
         {
             // リスナーが停止されたときの正常な終了
             _logger.LogDebug("TCPクライアント受け入れが停止されました");
@@ -651,7 +651,7 @@ public abstract class DeviceSimulatorBase : IDeviceSimulator, IDisposable, IAsyn
                 }, cancellationToken);
             }
         }
-        catch (ObjectDisposedException)
+        catch (Exception ex) when (IsListenerShutdown(ex))
         {
             // リスナーが停止されたときの正常な終了
             _logger.LogDebug("UDPパケット受け入れが停止されました");
@@ -661,6 +661,20 @@ public abstract class DeviceSimulatorBase : IDeviceSimulator, IDisposable, IAsyn
             _logger.LogError(ex, "UDPパケット受け入れ中にエラーが発生しました");
         }
     }
+
+    /// <summary>
+    /// リスナー停止によって受け入れループが抜ける際の例外かどうかを判定する。
+    /// <see cref="TcpListener.Stop"/> / <see cref="UdpClient.Close"/> は .NET 10 では
+    /// <see cref="ObjectDisposedException"/> ではなく <see cref="SocketException"/>
+    /// (OperationAborted / Interrupted) として届くため、両方を受け入れないと
+    /// 正常な停止が Error として記録される (#99)。
+    /// </summary>
+    private static bool IsListenerShutdown(Exception ex) => ex switch
+    {
+        ObjectDisposedException => true,
+        SocketException { SocketErrorCode: SocketError.Interrupted or SocketError.OperationAborted or SocketError.Shutdown } => true,
+        _ => false,
+    };
 
     /// <summary>
     /// エラーコードに基づいてエラー応答を作成します

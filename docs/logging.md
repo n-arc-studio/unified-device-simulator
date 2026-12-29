@@ -57,4 +57,7 @@
 - 出力頻度を見積もる（接続ごと・書き込みごとに該当するなら `Debug` 以下）
 - ペイロード（バイト列）を文字列化しているなら `Trace`
 - 例外を伴うなら `Error`、例外なしで異常なら `Warning`、それ以外で常時出す価値があるか考える
+- リスナーの停止は正常終了。`TcpListener.Stop()` / `UdpClient.Close()` は .NET 10 では
+  `ObjectDisposedException` ではなく `SocketException`（`Interrupted` / `OperationAborted`）として届くため、
+  前者だけを捕まえると正常な停止が `Error` になる (#99)
 - `LoggerMessage` ジェネレータは未使用です。既存コードに合わせる限りは `_logger.LogXxx` で構いません
