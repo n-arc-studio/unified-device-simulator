@@ -165,6 +165,70 @@ dotnet test --collect:"XPlat Code Coverage"
 - [リリース一覧](https://github.com/n-arc-studio/unified-device-simulator/releases)
 - [セキュリティポリシー](SECURITY.md) — 脆弱性の報告手順と対応範囲
 
+## 公開設定と HTTPS
+
+既定の起動はこの端末専用です。意図して外部へ開く場合だけ、次の設定を変えます。
+
+| 起動オプション | 既定 | 外部へ開くとき |
+| --- | --- | --- |
+| `--bind <addr>` | `localhost` | `0.0.0.0` などにすると同一ネットワークから到達可能。起動時に警告ログが出る |
+| `--path-root <dir>` | **起動時のカレントディレクトリ** | スナップショットとシナリオの読み書きをこの配下へ限定する |
+| `--allow-any-path` | 指定なし | 制限を撤廃する。任意の場所へファイルが書けるため警告ログが出る |
+| `--no-cli-bridge` | 指定なし（CLI ブリッジ有効） | `POST /api/cli` はホスト上でコマンドを実行する。対外公開時は必ず無効化 |
+
+`--bind` をループバック以外にすると、コンソールとログ画面（`GET /api/logs`）の両方に警告が出ます。
+`GET /api/health` は認証なしで読めますが、返るのは `status` と `pathRestriction`（`restricted` / `unrestricted`）だけです。
+DB の絶対パス・マイグレーション履歴・障害理由は `GET /api/health/detail`（ログイン必須）に移しています。
+
+### HTTPS を終端させる
+
+Cookie の `SecurePolicy` は `SameAsRequest` なので、HTTP 直接運用では認証 Cookie が平文で流れます。
+SPA は同一オリジン配信のため antiforgery トークンは不要ですが、LAN へ公開する場合は HTTPS を終端させるリバースプロキシを前に置いてください。
+
+nginx:
+
+```nginx
+server {
+    listen 443 ssl;
+    server_name uds.example.com;
+
+    ssl_certificate     /etc/letsencrypt/live/uds.example.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/uds.example.com/privkey.pem;
+
+    location / {
+        proxy_pass         http://127.0.0.1:5080;
+        proxy_http_version 1.1;
+        # SignalR の WebSockets に必須
+        proxy_set_header   Upgrade    $http_upgrade;
+        proxy_set_header   Connection "upgrade";
+        proxy_set_header   Host       $host;
+        proxy_set_header   X-Forwarded-For   $proxy_add_x_forwarded_for;
+        proxy_set_header   X-Forwarded-Proto $scheme;
+    }
+}
+```
+
+Caddy（証明書は自動取得）:
+
+```caddyfile
+uds.example.com {
+    reverse_proxy 127.0.0.1:5080
+}
+```
+
+IIS の場合は URL Rewrite + ARR で同じ設定を `web.config` に書きます。
+いずれも、アプリ自体は `--bind localhost` のままにし、プロキシだけが外部ポートを持つ形を推奨します。
+
+### 公開前のチェックリスト
+
+- [ ] `--bind` を変えた理由を説明できる（変えていないなら `localhost`）
+- [ ] `--no-cli-bridge` を付けた
+- [ ] `--path-root` を意図したディレクトリへ明示的に固定した（`--allow-any-path` は使っていない）
+- [ ] HTTPS を終端させ、`http://` はプロキシ経由のみを通す
+- [ ] OPC UA を公開する場合、同じネットワーク上の誰でも接続できる状態になっていないか確認した（`docs/anonymous-access-audit.md`）
+- [ ] 管理者アカウントに十分な強度のパスワードを設定した（既定のパスワードは無い）
+- [ ] `GET /api/health` が `restricted` を返すことを確認した
+
 ## セキュリティ
 
 Web GUI・REST API・SignalR は認証済みユーザーのみが利用できる。OPC UA 公開レイヤは REST API とは

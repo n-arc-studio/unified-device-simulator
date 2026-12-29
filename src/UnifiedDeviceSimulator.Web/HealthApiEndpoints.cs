@@ -1,5 +1,7 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using UnifiedDeviceSimulator.Data;
+using UnifiedDeviceSimulator.Hosting;
+using UnifiedDeviceSimulator.Hosting.Security;
 
 namespace UnifiedDeviceSimulator.Web;
 
@@ -8,21 +10,34 @@ namespace UnifiedDeviceSimulator.Web;
 /// 起動時の準備結果だけでなく、リクエスト時に実際に DB へ触れて状態を判定する。
 /// Docker の <code>healthcheck</code> と、設定保存が効かない原因の切り分けに使う。
 /// </summary>
+/// <remarks>
+/// 匿名で読めるのは <c>status</c> と <c>pathRestriction</c> だけ (#87)。
+/// DB の絶対パス・マイグレーション履歴・例外メッセージは認証を通した
+/// <c>GET /api/health/detail</c> に分離した。
+/// </remarks>
 public static class HealthApiEndpoints
 {
+    /// <summary>ファイルパス制限が撤廃されていることを示す値 (#87)。</summary>
+    public const string UnrestrictedPath = "unrestricted";
+
+    /// <summary>ファイルパス制限が基準ディレクトリ配下へ限定されていることを示す値 (#87)。</summary>
+    public const string RestrictedPath = "restricted";
+
     /// <summary>
-    /// <c>GET /api/health</c> をマッピングする。
+    /// <c>GET /api/health</c> と <c>GET /api/health/detail</c> をマッピングする。
     /// </summary>
     /// <param name="app">アプリケーション</param>
     /// <param name="factory">データベースコンテキストのファクトリ</param>
     /// <param name="boot">起動時の準備結果</param>
-    /// <param name="databasePath">データベースファイルのパス</param>
+    /// <param name="databasePath">データベースファイルのパス（詳細エンドポイントのみで公開）</param>
+    /// <param name="pathRoot">スナップショット / シナリオの許可ディレクトリ。null で無制限 (#87)</param>
     /// <returns>入力されたアプリケーション（Fluent）</returns>
     public static IApplicationBuilder MapHealthApi(
         this IApplicationBuilder app,
         IDbContextFactory<SimulatorDbContext> factory,
         DatabaseHealth boot,
-        string databasePath)
+        string databasePath,
+        string? pathRoot)
     {
         ArgumentNullException.ThrowIfNull(app);
         ArgumentNullException.ThrowIfNull(factory);
@@ -34,47 +49,81 @@ public static class HealthApiEndpoints
             throw new ArgumentException("WebApplication に対して呼び出してください。", nameof(app));
         }
 
+        var pathRestriction = pathRoot is null ? UnrestrictedPath : RestrictedPath;
+
+        // 匿名: Docker の healthcheck が要求するのは状態だけ。誤設定の検出にも pathRestriction を添える (#87)。
         endpoints.MapGet("/api/health", async (CancellationToken cancellationToken) =>
         {
-            var connected = false;
-            string? error = boot.Error;
-            var pending = boot.Pending;
-
-            try
-            {
-                await using var db = await factory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
-                connected = await db.Database.CanConnectAsync(cancellationToken).ConfigureAwait(false);
-                pending = (await db.Database.GetPendingMigrationsAsync(cancellationToken).ConfigureAwait(false)).ToList();
-                error = null;
-            }
-            catch (Exception ex)
-            {
-                error = ex.Message;
-            }
-
-            var healthy = connected && pending.Count == 0;
+            var state = await ProbeAsync(factory, boot, cancellationToken).ConfigureAwait(false);
             var payload = new
             {
-                status = healthy ? "healthy" : "degraded",
+                status = state.Healthy ? "healthy" : "degraded",
+                pathRestriction,
+            };
+
+            return state.Healthy
+                ? Results.Ok(payload)
+                : Results.Json(payload, statusCode: StatusCodes.Status503ServiceUnavailable);
+        })
+            .WithTags("Health")
+            .WithSummary("稼働状態（匿名で読めるのは status と pathRestriction のみ）")
+            .AllowAnonymous();
+
+        // 詳細: DB の絶対パス・マイグレーション履歴・例外メッセージを映す (#70)。閲覧権限を要求する (#87)。
+        endpoints.MapGet("/api/health/detail", async (CancellationToken cancellationToken) =>
+        {
+            var state = await ProbeAsync(factory, boot, cancellationToken).ConfigureAwait(false);
+            var payload = new
+            {
+                status = state.Healthy ? "healthy" : "degraded",
+                pathRestriction,
+                pathRoot = pathRoot ?? UnrestrictedPath,
                 database = new
                 {
                     path = databasePath,
-                    connected,
+                    connected = state.Connected,
                     provider = "sqlite",
-                    migrated = pending.Count == 0,
+                    migrated = state.Pending.Count == 0,
                     appliedMigrations = boot.Applied,
-                    pendingMigrations = pending,
+                    pendingMigrations = state.Pending,
                     settingsImportedFromJson = boot.Imported,
                 },
-                error,
+                error = state.Error,
             };
 
-            return healthy ? Results.Ok(payload) : Results.Json(payload, statusCode: StatusCodes.Status503ServiceUnavailable);
+            return state.Healthy
+                ? Results.Ok(payload)
+                : Results.Json(payload, statusCode: StatusCodes.Status503ServiceUnavailable);
         })
+            .RequireAuthorization(SimulatorPolicies.View)
             .WithTags("Health")
-            .WithSummary("DB 疎通とマイグレーション適用状態")
-            .AllowAnonymous();
+            .WithSummary("DB 疎通とマイグレーション適用状態");
 
         return app;
+    }
+
+    /// <summary>リクエスト時に実際に DB へ触れて状態を測る。</summary>
+    private static async Task<(bool Healthy, bool Connected, IReadOnlyList<string> Pending, string? Error)> ProbeAsync(
+        IDbContextFactory<SimulatorDbContext> factory,
+        DatabaseHealth boot,
+        CancellationToken cancellationToken)
+    {
+        var connected = false;
+        var error = boot.Error;
+        var pending = boot.Pending;
+
+        try
+        {
+            await using var db = await factory.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
+            connected = await db.Database.CanConnectAsync(cancellationToken).ConfigureAwait(false);
+            pending = (await db.Database.GetPendingMigrationsAsync(cancellationToken).ConfigureAwait(false)).ToList();
+            error = null;
+        }
+        catch (Exception ex)
+        {
+            error = ex.Message;
+        }
+
+        return (connected && pending.Count == 0, connected, pending, error);
     }
 }

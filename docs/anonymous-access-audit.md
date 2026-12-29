@@ -16,12 +16,12 @@ Issue #73 の成果物。Web ホストが公開している 4 経路（REST / Si
 | --- | --- | --- | --- | --- | --- |
 | 1 | **OPC UA 公開** | **全インターフェースにバインド**（`0.0.0.0:4840`）。`MessageSecurityMode.None` + 匿名 ID を既定で提供。`Enabled = true` | **未認証の LAN クライアントが全デバイス値を閲覧・書き換え可能**。#72 のロールモデルを完全に迂回する | バインドを `--bind` に追従（既定 loopback）。`None` をオプトイン化 | **はい**（D3） |
 | 2 | **CLI ブリッジ** `POST /api/cli` | 既定**有効**。ただし `admin` ロール必須、コマンドは 4 種の許可リスト、プロセス起動なし | 限定される。`admin` のパスワードが弱い／漏れた場合にホスト内部への発接続（SSRF）に使える | 既定は維持しつつ、非 loopback バインド時に起動ログで明示警告 | いいえ（推奨で確定可） |
-| 3 | **`--bind`** | 既定 `localhost`。非 loopback 指定時の**警告なし**。CORS は `localhost:5173` のみ | 誤設定に気づけない。ただし CORS は許可リスト制なので CORS 起因の漏えいは無い | 非 loopback 時に `LogWarning` を出力（必須化） | **はい**（D2） |
+| 3 | **`--bind`** | 既定 `localhost`。非 loopback 指定時の**警告なし**。CORS は `localhost:5173` のみ | 誤設定に気づけない。ただし CORS は許可リスト制なので CORS 起因の漏えいは無い | 非 loopback 時に `LogWarning` を出力（必須化） | **はい**（D2）。**対応済み (#87)** |
 | 4 | **SignalR `/hubs/live`** | `RequireAuthorization(View)` 済み（#72） | なし（Issue 本文の懸念は解消済み） | 現状維持 | いいえ |
-| 5 | **`--allow-any-path`** | 指定するとスナップショット / シナリオの書き込み先が**無制限** | 認証済み `operator` 以上が任意パスへファイルを書ける | 既定は有効のまま。指定時に警告 + `/api/health` に露出 | いいえ |
-| 6 | **`GET /api/health`（匿名）** | `AllowAnonymous`。DB の**絶対パス**とマイグレーション名を返す | 情報漏えい（低）。Docker healthcheck が依存 | 匿名は `status` のみに絞る。詳細は `View` 以上 | はい（軽微） |
+| 5 | **`--allow-any-path`** | 指定するとスナップショット / シナリオの書き込み先が**無制限** | 認証済み `operator` 以上が任意パスへファイルを書ける | 既定は有効のまま。指定時に警告 + `/api/health` に露出 | いいえ。**対応済み (#87)** |
+| 6 | **`GET /api/health`（匿名）** | `AllowAnonymous`。DB の**絶対パス**とマイグレーション名を返す | 情報漏えい（低）。Docker healthcheck が依存 | 匿名は `status` のみに絞る。詳細は `View` 以上 | はい（軽微）。**対応済み (#87)** |
 | 7 | **`GET /openapi/v1.json`（匿名）** | 既定で公開。全エンドポイントとスキーマが読める | 攻撃面の下調べを容易にする（低）。意図的な仕様 | 現状維持（`--no-openapi` で停止可） | いいえ |
-| 8 | **Cookie セッション** | `HttpOnly` / `SameSite=Lax` / `SecurePolicy=SameAsRequest` / 8h 滑走。ログイン失敗ロックアウト有効 | HTTP で運用すると Cookie が平文で流れる | HTTPS リバースプロキシの案内を文書化 | いいえ |
+| 8 | **Cookie セッション** | `HttpOnly` / `SameSite=Lax` / `SecurePolicy=SameAsRequest` / 8h 滑走。ログイン失敗ロックアウト有効 | HTTP で運用すると Cookie が平文で流れる | HTTPS リバースプロキシの案内を文書化 | いいえ。**対応済み (#87)** |
 
 **最重要は 1（OPC UA）のみ。** 認証を全経路に適用した #72 の後も、OPC UA だけが
 「認証なしでデバイス値を書ける裏口」として全インターフェースに開いている。
@@ -216,6 +216,12 @@ OPC UA（3.1）が `--bind` を無視して全公開しているため、
 
 **決定が必要か: はい（警告の必須化）。** 出力コストはほぼゼロで、誤公開の主な原因を塞げる。
 
+> **対応状況 (#87):** 実施済み。`--bind` が非 loopback のとき `LogWarning` を出力する
+> （実際のバインドアドレス、CLI ブリッジの状態、`--allow-any-path` の有無を含む）。
+> 判定は `UnifiedDeviceSimulator.Hosting/LoopbackBind.cs` に集約し、コンソールとログシンクの両方に流す。
+> README / README.en.md に「公開設定と HTTPS」節を追加し、`docker-compose.yml` の `4840` は
+> `127.0.0.1:4840:4840` へ変更（LAN 公開手順はコメントに明記）。
+
 ---
 
 ### 3.4 SignalR `/hubs/live` — **解消済み**
@@ -259,6 +265,10 @@ WebSocket ハンドシェイクの Cookie も `SameSite=Lax` で守られる。
 
 **決定が必要か: いいえ。** 警告と可視化で足りる。既定を変える必要はない。
 
+> **対応状況 (#87):** 実施済み。`--allow-any-path` 指定時は起動時に警告を出す。
+> `/api/health` は `pathRestriction: "restricted" | "unrestricted"` を返す。
+> 絶対パスそのものは匿名に出さない（漏えいそのものを消すため、判定結果のみを公開する形にした）。
+
 ---
 
 ### 3.6 匿名で到達できるエンドポイント — **Low**
@@ -281,6 +291,9 @@ DB エラー発生時の例外メッセージが匿名で読める。Docker の 
 **推奨:** 匿名には `{ "status": "healthy" | "degraded" }` のみを返し、
 詳細（パス・マイグレーション・エラー）は `View` 以上の `GET /api/health/detail` へ移す。
 healthcheck は `status` だけ見れば足りる。
+
+> **対応状況 (#87):** 実施済み。匿名は `{ status, pathRestriction }` のみ（不健康時は `503`）。
+> `GET /api/health/detail` が `View` 以上で DB の絶対パス・マイグレーション・エラーを返す。
 
 #### `GET /openapi/v1.json`
 
@@ -357,13 +370,13 @@ Issue 本文が想定した「任意コード実行」にはなっていない�
 | 優先 | タスク | 規模 | 備考 |
 | --- | --- | --- | --- |
 | **P0** | OPC UA のバインドを `--bind` に追従させる。既定 loopback。`--opcua-bind` で明示上書き可 | S | **対応済み (#86)**。`OpcUaHostOptions.BindHost` を追加し、`localhost` は `127.0.0.1` へ正規化。`--bind` を明示指定したときは OPC UA も追従する |
-| **P0** | `--bind` が非 loopback のとき起動時に警告（コンソール + ログシンク）。OPC UA / CLI / `--allow-any-path` の状態を含む | S | D2。OPC UA 側の警告は **#86** で `OpcUaServerHost.SecurityWarnings` として実装（ゲートウェイが警告ログへ出す）。Web 全体の警告は未対応 |
+| **P0** | `--bind` が非 loopback のとき起動時に警告（コンソール + ログシンク）。OPC UA / CLI / `--allow-any-path` の状態を含む | S | D2。**対応済み (#87)**。OPC UA 側の警告は **#86** で `OpcUaServerHost.SecurityWarnings` として実装（ゲートウェイが警告ログへ出す） |
 | **P1** | `OpcUaSettings.WriteAccess`（既定 `false`）を追加。`DeviceNodeManager` の `AccessLevel` / `UserAccessLevel` を反映。GUI・`PUT /api/opcua` から設定可 | M | **対応済み (#86)**。無効時は `OnWriteValue` も `BadNotWritable` を返す |
-| **P1** | `GET /api/health` を匿名は `status` のみに縮小。詳細は `View` 以上へ分離。healthcheck を追従 | S | |
+| **P1** | `GET /api/health` を匿名は `status` のみに縮小。詳細は `View` 以上へ分離。healthcheck を追従 | S | **対応済み (#87)** |
 | **P2** | `MessageSecurityMode.None` をオプトイン化（`--opcua-allow-insecure`）。既定は `Basic256Sha256` のみ | M | **対応済み (#86)**。統合テストは `OpcUaHostOptions.AllowInsecure` で明示的に None を有効化して通した |
-| **P2** | `--allow-any-path` 指定時に警告 + `/api/health` に `pathRestriction` を追加 | S | |
-| **P2** | `docker-compose.yml` の `4840:4840` を `127.0.0.1:4840:4840` に変更、またはコメントで LAN 公開手順を明記 | S | README の注意書きと実ファイルの食い違いを解消 |
-| **P3** | README に HTTPS リバースプロキシ設定例、`dotnet run` 直接起動時の公開チェックリスト | S | 文書のみ |
+| **P2** | `--allow-any-path` 指定時に警告 + `/api/health` に `pathRestriction` を追加 | S | **対応済み (#87)** |
+| **P2** | `docker-compose.yml` の `4840:4840` を `127.0.0.1:4840:4840` に変更、またはコメントで LAN 公開手順を明記 | S | README の注意書きと実ファイルの食い違いを解消。**対応済み (#87)** |
+| **P3** | README に HTTPS リバースプロキシ設定例、`dotnet run` 直接起動時の公開チェックリスト | S | 文書のみ。**対応済み (#87)** |
 | **P3** | OPC UA のユーザートークン（UserName /証明書）導入。対外公開要件 | L | #72 の残課題として分離済み |
 
 ---
@@ -386,7 +399,8 @@ Issue 本文の Alternative Solutions と同じ結論を、実測に基づいて
 | 経路 | 匿名 | `viewer` | `operator` | `admin` |
 | --- | --- | --- | --- | --- |
 | SPA 静的ファイル | 200 | 200 | 200 | 200 |
-| `GET /api/health` | **200**（詳細込み） | 200 | 200 | 200 |
+| `GET /api/health` | **200**（`status` と `pathRestriction` のみ） | 200 | 200 | 200 |
+| `GET /api/health/detail` | 401 | 200 | 200 | 200 |
 | `GET /openapi/v1.json` | **200** | 200 | 200 | 200 |
 | `POST /api/auth/login` / `logout` / `me` | 200 / 204 / 401 | — | — | — |
 | `GET /api/devices/...`（読み取り） | 401 | 200 | 200 | 200 |

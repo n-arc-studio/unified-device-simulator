@@ -34,8 +34,11 @@ services:
       # 未設定なら compose 段階で止める。コンテナを crash loop させるより明確なため。
       UDS_ADMIN_PASSWORD: ${UDS_ADMIN_PASSWORD:?UDS_ADMIN_PASSWORD が未設定です。.env.example をコピーして .env に設定してください (#72)}
     ports:
-      - "5080:5080" # SPA / REST API / SignalR
-      - "4840:4840" # OPC UA（Identity 認証が効かない経路。LAN 外へ公開しないこと）
+      - "5080:5080" # SPA / REST API / SignalR（全経路認証付き。LAN 公開は HTTPS を終端させてから）
+      # OPC UA には Identity 認証が効かないため、ホスト側はループバックに限定する (#87)。
+      # LAN から接続する必要が出たらこの行を "4840:4840" に変えるが、
+      # その場合は docs/anonymous-access-audit.md の手順でネットワークを限定すること。
+      - "127.0.0.1:4840:4840" # OPC UA
     command:
       # 証明書は /data 配下に永続化する。再生成されるとクライアントの再信頼が必要になる。
       - "--opcua-port"
