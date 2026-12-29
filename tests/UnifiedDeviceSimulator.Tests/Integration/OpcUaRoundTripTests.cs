@@ -1,5 +1,6 @@
 ﻿using System.Net;
 using System.Net.NetworkInformation;
+using System.Net.Sockets;
 using FluentAssertions;
 using Opc.Ua;
 using Opc.Ua.Client;
@@ -736,5 +737,60 @@ public class OpcUaRoundTripTests
             await second.DisposeAsync();
             Directory.Delete(pkiRoot, recursive: true);
         }
+    }
+
+    [Fact]
+    public async Task Gateway_ExposesBindAddressAndWarnings_OnlyWhileRunning()
+    {
+        var gateway = new OpcUaGateway();
+
+        // 未起動時は空。Status 組み立て側が null を扱わなくて済む契約。
+        gateway.BindAddress.Should().BeEmpty();
+        gateway.SecurityWarnings.Should().BeEmpty();
+
+        try
+        {
+            await gateway.StartAsync(TestOptions());
+            gateway.BindAddress.Should().Be("127.0.0.1");
+            gateway.SecurityWarnings.Should().BeEmpty("ループバック限定なので警告なし");
+        }
+        finally
+        {
+            await gateway.DisposeAsync();
+        }
+
+        gateway.BindAddress.Should().BeEmpty("停止後も同じ契約");
+        gateway.SecurityWarnings.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Gateway_PortConflict_ReportsTheBindAddressItTried()
+    {
+        // ループバック限定の公開なのに、全アドレス (0.0.0.0) 用の空き確認をすると
+        // 「空いている」と判定できないまま起動し、繋がらないサーバが生まれる (#86)。
+        var port = GetFreeLoopbackPort();
+        using var blocker = new TcpListener(IPAddress.Loopback, port);
+        blocker.Start();
+
+        var gateway = new OpcUaGateway();
+        var act = async () => await gateway.StartAsync(
+            new OpcUaHostOptions { Port = port, BindHost = "localhost", WriteAccess = true, AllowInsecure = true });
+
+        (await act.Should().ThrowAsync<InvalidOperationException>())
+            .Which.Message.Should().Contain(port.ToString())
+            .And.Contain("127.0.0.1", "どのアドレスで待ち受けられなかったかが分からないと調査できない");
+
+        gateway.IsRunning.Should().BeFalse();
+        gateway.BindAddress.Should().BeEmpty("起動に失敗したゲートウェイは状態を残さない");
+    }
+
+    /// <summary>まだ誰も待機していないループバックポートを 1 個あける。</summary>
+    private static int GetFreeLoopbackPort()
+    {
+        var probe = new TcpListener(IPAddress.Loopback, 0);
+        probe.Start();
+        var port = ((IPEndPoint)probe.LocalEndpoint).Port;
+        probe.Stop();
+        return port;
     }
 }

@@ -32,8 +32,10 @@ public class OpcUaPkiRootTests
     public async Task PkiRoot_Should_Fall_Back_To_Default_When_Null_Or_Empty()
     {
         await using var nullHost = new OpcUaServerHost(Array.Empty<SimulatorDeviceSource>());
-        await using var emptyHost = new OpcUaServerHost(Array.Empty<SimulatorDeviceSource>(), pkiRoot: string.Empty);
-        await using var blankHost = new OpcUaServerHost(Array.Empty<SimulatorDeviceSource>(), pkiRoot: "   ");
+        await using var emptyHost = new OpcUaServerHost(
+            Array.Empty<SimulatorDeviceSource>(), new OpcUaHostOptions { PkiRoot = string.Empty });
+        await using var blankHost = new OpcUaServerHost(
+            Array.Empty<SimulatorDeviceSource>(), new OpcUaHostOptions { PkiRoot = "   " });
 
         nullHost.PkiRoot.Should().Be(OpcUaServerHost.DefaultPkiRoot);
         emptyHost.PkiRoot.Should().Be(OpcUaServerHost.DefaultPkiRoot);
@@ -47,7 +49,8 @@ public class OpcUaPkiRootTests
     public async Task PkiRoot_Should_Honor_Explicit_Value()
     {
         var explicitRoot = Path.Combine(Path.GetTempPath(), "uds-103-pki");
-        await using var host = new OpcUaServerHost(Array.Empty<SimulatorDeviceSource>(), pkiRoot: explicitRoot);
+        await using var host = new OpcUaServerHost(
+            Array.Empty<SimulatorDeviceSource>(), new OpcUaHostOptions { PkiRoot = explicitRoot });
 
         host.PkiRoot.Should().Be(explicitRoot);
     }
