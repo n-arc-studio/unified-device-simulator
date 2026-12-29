@@ -207,6 +207,32 @@ public class SimulatorApiEndpointTests
         manager.List().Should().BeEmpty();
     }
 
+    [Fact]
+    public async Task Simulators_Post_ScenarioWithIllegalPathChar_ReturnsBadRequest()
+    {
+        var dir = CreateTempDirectory();
+        try
+        {
+            await using var manager = new SimulatorManager(NullLoggerFactory.Instance);
+            await using var host = await RestApiTestHost.CreateAsync(manager, pathRoot: dir);
+
+            // NUL 文字は Path.GetFullPath が ArgumentException を投げる唯一の現実的な入力。
+            // 500 ではなく 400 で返すこと。
+            var response = await host.Client.PostAsJsonAsync(
+                "/api/simulators",
+                new SimulatorConfig { Protocol = "mitsubishi", Tcp = 0, Scenario = "a\0b.json" });
+
+            response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+            var body = await ReadJsonAsync(response);
+            body.GetProperty("error").GetString().Should().NotBeNullOrWhiteSpace();
+            manager.List().Should().BeEmpty();
+        }
+        finally
+        {
+            DeleteTempDirectory(dir);
+        }
+    }
+
     #endregion
 
     #region /api/devices
