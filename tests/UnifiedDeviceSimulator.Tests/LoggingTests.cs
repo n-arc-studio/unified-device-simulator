@@ -204,6 +204,8 @@ public class LoggingTests : TestBase
 
     /// <summary>
     /// リスナーの受け入れ停止は停止手続きの一部なので Debug (#99)。
+    /// 停止は「キャンセル判定で抜ける」と「リスナー停止による例外」の 2 経路あるため、
+    /// どちらの経路でも必ず 1 行出ることをあわせて確認する。
     /// </summary>
     [Fact]
     public async Task ListenerShutdown_LogsAtDebug_NotInformation()
@@ -215,8 +217,11 @@ public class LoggingTests : TestBase
 
         await simulator.StopAsync();
 
-        (await WaitForAsync(() => entries.Any(e => e.Message.Contains("受け入れが停止されました", StringComparison.Ordinal))))
-            .Should().BeTrue("受け入れ停止のログ自体は出ていなければならない");
+        (await WaitForAsync(() =>
+                entries.Any(e => e.Message.Contains("TCPクライアント受け入れが停止されました", StringComparison.Ordinal))
+                && entries.Any(e => e.Message.Contains("UDPパケット受け入れが停止されました", StringComparison.Ordinal))))
+            .Should().BeTrue("TCP / UDP とも受け入れ停止のログが出ていなければならない");
+
         LevelsContaining(entries, "受け入れが停止されました").Should().NotBeEmpty()
             .And.OnlyContain(l => l == LogLevel.Debug, "停止手続きの詳細なので Debug (#99)");
 

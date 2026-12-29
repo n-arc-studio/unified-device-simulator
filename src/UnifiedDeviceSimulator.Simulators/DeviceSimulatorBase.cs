@@ -617,13 +617,17 @@ public abstract class DeviceSimulatorBase : IDeviceSimulator, IDisposable, IAsyn
         }
         catch (Exception ex) when (IsListenerShutdown(ex))
         {
-            // リスナーが停止されたときの正常な終了
-            _logger.LogDebug("TCPクライアント受け入れが停止されました");
+            // リスナーが停止されたときの正常な終了。下の共通ログへ落とす。
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "TCPクライアント受け入れ中にエラーが発生しました");
+            return;
         }
+
+        // 停止には「キャンセル判定で抜ける」と「リスナー停止による例外」の 2 経路がある。
+        // 例外側だけでログすると、停止のタイミング次第で無音で終わり、何が起きたか追えなくなる (#99)。
+        _logger.LogDebug("TCPクライアント受け入れが停止されました");
     }
 
     private async Task AcceptUdpClientsAsync(CancellationToken cancellationToken)
@@ -653,13 +657,16 @@ public abstract class DeviceSimulatorBase : IDeviceSimulator, IDisposable, IAsyn
         }
         catch (Exception ex) when (IsListenerShutdown(ex))
         {
-            // リスナーが停止されたときの正常な終了
-            _logger.LogDebug("UDPパケット受け入れが停止されました");
+            // リスナーが停止されたときの正常な終了。下の共通ログへ落とす。
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "UDPパケット受け入れ中にエラーが発生しました");
+            return;
         }
+
+        // TCP と同じ理由。停止経路が 2 つあるので、例外側だけに置くと無音で終わることがある (#99)。
+        _logger.LogDebug("UDPパケット受け入れが停止されました");
     }
 
     /// <summary>
