@@ -12,6 +12,7 @@ import {
   type DynamicRuleDto,
   type DynamicValueDto,
 } from '../api/types'
+import { byteOrderLabelKeys } from '../format'
 import type { TKey } from '../i18n/dict'
 import { applyFormatDefaults, newDynamicRule, resolveDynamicFormat } from './dynamics-model'
 
@@ -274,7 +275,7 @@ export function DynamicsEditor({
                       >
                         {dynamicByteOrders.map((o) => (
                           <option key={o} value={o}>
-                            {o}
+                            {t(byteOrderLabelKeys[o])}
                           </option>
                         ))}
                       </select>

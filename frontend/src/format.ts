@@ -1,3 +1,5 @@
+import type { TKey } from './i18n/dict'
+
 /** 秒数を "HH:MM:SS" に整形する。 */
 export function formatUptime(sec: number): string {
   if (!Number.isFinite(sec) || sec < 0) return '-'
@@ -29,6 +31,18 @@ export type ReadFormat = (typeof readFormats)[number]
 /** 32bit 値の語順。`UnifiedDeviceSimulator.Core.ByteOrder` に対応する (#74)。 */
 export const byteOrders = ['little', 'big', 'littleWordSwap', 'bigWordSwap'] as const
 export type ByteOrderName = (typeof byteOrders)[number]
+
+/**
+ * ワード順の表示ラベルの i18n キー (#96)。
+ * `<option>` の `value` と保存値・API 値は英字のまま、表示だけロケールに寄せる。
+ * `api/types.ts` の `DynamicByteOrder` も同じ 4 値なので、こちらでも引ける。
+ */
+export const byteOrderLabelKeys: Record<ByteOrderName, TKey> = {
+  little: 'byteOrder.little',
+  big: 'byteOrder.big',
+  littleWordSwap: 'byteOrder.littleWordSwap',
+  bigWordSwap: 'byteOrder.bigWordSwap',
+}
 
 /** 書式から自動決定される語数（`int` / `uint` / `float` は 2 ワード）(#74)。 */
 export function defaultSizeFor(format: ReadFormat): number {

@@ -455,8 +455,14 @@ export const manualSections: ManualSection[] = [
         head: [L('項目', 'Item'), L('意味', 'Meaning')],
         rows: [
           [L('書式', 'Format'), L('値の読み方。行ごとに変えられます', 'How the value is decoded. Set per row')],
-          [L('語数', 'Word count'), L('1w / 2w / 4w。32 ビットの値は 2 語です', '1w / 2w / 4w. A 32-bit value takes 2 words')],
-          [L('語順', 'Word order'), L('複数のワードに展開する順序（little / big / littleWordSwap / bigWordSwap）', 'The order words are assembled in (little / big / littleWordSwap / bigWordSwap)')],
+          [L('ワード数', 'Word count'), L('1w / 2w / 4w。32 ビットの値は 2w です', '1w / 2w / 4w. A 32-bit value takes 2w')],
+          [
+            L('ワード順', 'Word order'),
+            L(
+              '複数のワードに展開する順序。リトルエンディアン / ビッグエンディアンと、それぞれワードを入れ替えた 2 通りから選びます',
+              'The order words are assembled in. Pick little endian, big endian, or either with the words swapped',
+            ),
+          ],
           [L('推移', 'Trend'), L('直近 24 点のグラフ', 'A sparkline of the last 24 readings')],
           [L('✕', '✕'), L('監視をやめます（確認なし）', 'Stops monitoring that address (no confirmation)')],
         ],
@@ -464,7 +470,7 @@ export const manualSections: ManualSection[] = [
       {
         kind: 'p',
         text: L(
-          '書式を変えると、語数はその書式に合った値へ自動で変わります。値が読めていない場合は — 、まだ設定されていない値なら （未設定） と表示されます。',
+          '書式を変えると、ワード数はその書式に合った値へ自動で変わります。値が読めていない場合は — 、まだ設定されていない値なら （未設定） と表示されます。',
           'Changing the format also adjusts the word count to what that format needs. An unreadable value shows —, and a value that has never been set shows (unset).',
         ),
       },
@@ -559,7 +565,7 @@ export const manualSections: ManualSection[] = [
       {
         kind: 'note',
         text: L(
-          'データ型を「自動」にすると、入力した値から判断した型とワード数が表示されます。2 ワードを超える型を選ぶと語順を指定できます（Modbus は big が一般的です）。',
+          'データ型を「自動」にすると、入力した値から判断した型とワード数が表示されます。2 ワードを超える型を選ぶとワード順を指定できます（Modbus はビッグエンディアンが一般的です）。',
           'Leaving the data type on "Auto" shows the type and word count the app inferred from your values. For types wider than 2 words you can choose the word order (big is usual for Modbus).',
         ),
       },
@@ -643,7 +649,7 @@ export const manualSections: ManualSection[] = [
             L('種別 / 番号', 'Type / Number'),
             L('デバイス種別（D、M、W など）と番号を分けて入れます', 'Enter the device type (D, M, W, ...) and its number separately'),
           ],
-          [L('語数', 'Word count'), L('続けて読み書きする語（ワード）数', 'How many consecutive words to read or write')],
+          [L('ワード数', 'Word count'), L('続けて読み書きするワード数', 'How many consecutive words to read or write')],
           [
             L('読込フォーマット', 'Read format'),
             L('ushort / short / int / uint / float / hex / bin / bool から選びます', 'Choose from ushort / short / int / uint / float / hex / bin / bool'),
@@ -1131,8 +1137,8 @@ export const manualSections: ManualSection[] = [
           ],
           [
             L('読んだ値が想定と違う', 'The value read looks wrong'),
-            L('書式または語数がデータに合っていない', 'The format or word count does not match the data'),
-            L('読込フォーマットと語数を変えて読み直します。32 ビットの値は 2 語です', 'Read it again with a different format and word count. A 32-bit value takes 2 words'),
+            L('書式またはワード数がデータに合っていない', 'The format or word count does not match the data'),
+            L('読込フォーマットとワード数を変えて読み直します。32 ビットの値は 2w です', 'Read it again with a different format and word count. A 32-bit value takes 2w'),
           ],
           [
             L('監視値が更新されない', 'Monitored values do not update'),
@@ -1185,7 +1191,14 @@ export const manualSections: ManualSection[] = [
         rows: [
           [L('デバイス', 'Device'), L('PLC のメモリ領域。D はデータレジスタ、M は内部リレーなど', 'A memory area of the PLC, such as D for data registers or M for internal relays')],
           [L('アドレス', 'Address'), L('デバイスと番号を合わせた表記（D100、DM100、M100 など）', 'The device and number written together, such as D100, DM100 or M100')],
-          [L('語 / word', 'Word'), L('16 ビットの単位。32 ビットの値は 2 語を使います', 'A 16-bit unit. A 32-bit value takes 2 words')],
+          [L('ワード / word', 'Word'), L('16 ビットの単位。32 ビットの値は 2 ワード使います', 'A 16-bit unit. A 32-bit value takes 2 words')],
+          [
+            L('ワード順 / エンディアン', 'Word order / endianness'),
+            L(
+              '32 ビット以上の値を複数のワードへ展開する順序。画面ではリトルエンディアン / ビッグエンディアンと表示しますが、保存される値は little / big / littleWordSwap / bigWordSwap です',
+              'The order in which wide values are spread across words. The UI shows little endian / big endian, while the stored values stay little / big / littleWordSwap / bigWordSwap',
+            ),
+          ],
           [L('bit / word', 'bit / word'), L('1 ビットで扱うデバイスと、16 ビットで扱うデバイス', 'Devices handled as one bit, and devices handled as 16 bits')],
           [
             L('シリーズ', 'Series'),
