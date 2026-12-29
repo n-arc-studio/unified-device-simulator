@@ -261,6 +261,57 @@ public class RoundTripIntegrationTests : TestBase
         }
     }
 
+    /// <summary>
+    /// 32bit 値（2 語）の往復 (#85)。データ部を語単位ビッグエンディアンへ変換しても
+    /// 語の並び順は保つため、<c>BitConverter</c> で書いた値がそのまま読み戻せることを確認する。
+    /// </summary>
+    [Fact]
+    public Task Fins_Tcp_Should_RoundTrip_32bit_Value_Across_Two_Words()
+        => RoundTrip32BitAsync(useUdp: false);
+
+    [Fact]
+    public Task Fins_Udp_Should_RoundTrip_32bit_Value_Across_Two_Words()
+        => RoundTrip32BitAsync(useUdp: true);
+
+    private static async Task RoundTrip32BitAsync(bool useUdp)
+    {
+        using var simulator = new OmronFINSSimulator();
+        if (useUdp)
+        {
+            await simulator.StartUdpAsync(0);
+        }
+        else
+        {
+            await simulator.StartAsync(0);
+        }
+
+        var protocol = new OmronFINSProtocol();
+        var connected = useUdp
+            ? await protocol.ConnectUdpAsync("127.0.0.1", simulator.UdpPort)
+            : await protocol.ConnectAsync("127.0.0.1", simulator.TcpPort);
+        connected.Should().BeTrue();
+        try
+        {
+            var address = new DeviceAddress("DM", 300, 2);
+            var value = BitConverter.GetBytes(0x12345678);
+
+            (await protocol.WriteAsync(address, value)).Should().BeTrue();
+
+            var read = await protocol.ReadAsync(address);
+            read.Should().NotBeNull();
+            read!.Data.Should().Equal(value);
+            BitConverter.ToInt32(read.Data).Should().Be(0x12345678);
+
+            // メモリ側は語単位で保持され、語内は little-endian のまま
+            simulator.GetDeviceValue(new DeviceAddress("DM", 300, 1)).Should().Equal(0x78, 0x56);
+            simulator.GetDeviceValue(new DeviceAddress("DM", 301, 1)).Should().Equal(0x34, 0x12);
+        }
+        finally
+        {
+            await protocol.DisconnectAsync();
+        }
+    }
+
     #endregion
 
     #region 追加ケース（同時接続 / 再接続 / エラーコード / タイムアウト）

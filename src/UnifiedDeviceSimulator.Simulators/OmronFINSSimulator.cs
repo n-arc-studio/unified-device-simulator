@@ -220,7 +220,8 @@ public class OmronFINSSimulator : DeviceSimulatorBase
             {
                 var plcAddress = new DeviceAddress(deviceType, address + i, 1);
                 var data = GetDeviceValue(plcAddress) ?? new byte[] { 0x00, 0x00 };
-                responseData.AddRange(data);
+                // メモリ側 little-endian をワイヤ用 big-endian 語列へ (#85)
+                responseData.AddRange(SwapWords(data));
             }
 
             return CreateFINSSuccessResponse(request, responseData.ToArray());
@@ -252,7 +253,8 @@ public class OmronFINSSimulator : DeviceSimulatorBase
                 if (dataOffset + 2 > length) break;
 
                 var plcAddress = new DeviceAddress(deviceType, address + i, 1);
-                var data = new byte[] { request[dataOffset], request[dataOffset + 1] };
+                // ワイヤ上の big-endian 語列をメモリ側 little-endian へ (#85)
+                var data = SwapWords(new byte[] { request[dataOffset], request[dataOffset + 1] });
                 SetDeviceValue(plcAddress, data);
                 dataOffset += 2;
             }
@@ -380,7 +382,8 @@ public class OmronFINSSimulator : DeviceSimulatorBase
             {
                 var plcAddress = new DeviceAddress(deviceType, address + i, 1);
                 var data = GetDeviceValue(plcAddress) ?? new byte[] { 0x00, 0x00 };
-                responseData.AddRange(data);
+                // メモリ側 little-endian をワイヤ用 big-endian 語列へ (#85)
+                responseData.AddRange(SwapWords(data));
             }
 
             return CreateFINSUdpSuccessResponse(request, responseData.ToArray());
@@ -411,7 +414,8 @@ public class OmronFINSSimulator : DeviceSimulatorBase
                 if (dataOffset + 2 > length) break;
 
                 var plcAddress = new DeviceAddress(deviceType, address + i, 1);
-                var data = new byte[] { request[dataOffset], request[dataOffset + 1] };
+                // ワイヤ上の big-endian 語列をメモリ側 little-endian へ (#85)
+                var data = SwapWords(new byte[] { request[dataOffset], request[dataOffset + 1] });
                 SetDeviceValue(plcAddress, data);
                 dataOffset += 2;
             }
@@ -461,6 +465,13 @@ public class OmronFINSSimulator : DeviceSimulatorBase
             subResponseCode         // SRC
         };
     }
+
+    /// <summary>
+    /// 16bit 語内のバイト順を little-endian ⇄ big-endian に交換する（自己逆写像）(#85)。
+    /// FINS のワイヤは語単位ビッグエンディアン、メモリ側は既定リトルエンディアン。
+    /// </summary>
+    private static byte[] SwapWords(byte[] bytes)
+        => ByteOrderConverter.ApplyToNewArray(bytes, ByteOrder.LittleEndianWordSwap);
 
     /// <summary>
     /// サポートされているデバイスの一覧を取得

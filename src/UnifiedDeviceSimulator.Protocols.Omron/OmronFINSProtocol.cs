@@ -1,4 +1,5 @@
-﻿using System.Globalization;
+using System.Buffers.Binary;
+using System.Globalization;
 using System.Net.Sockets;
 using System.Text.RegularExpressions;
 using Microsoft.Extensions.Logging;
@@ -9,6 +10,13 @@ namespace UnifiedDeviceSimulator.Protocols.Omron;
 /// <summary>
 /// オムロンFINSプロトコルの実装
 /// </summary>
+/// <remarks>
+/// FINS のワイヤは 16bit 語単位ビッグエンディアンだが、呼び出し側の <see cref="DeviceData"/> は
+/// 既定リトルエンディアン（<see cref="ByteOrder.LittleEndian"/>）で扱うため、
+/// 送信時に little→big、受信時に big→little へ「語内バイト交換」を行う。
+/// これにより <c>BitConverter.GetBytes</c> で書いた値がそのまま読み戻せる (#85)。
+/// Modbus TCP と同じ方針で、語の並び順は据え置く（32bit 値の語順は呼び出し側の責務）。
+/// </remarks>
 public class OmronFINSProtocol : DeviceProtocolBase
 {
     private TcpClient? _tcpClient;
@@ -347,11 +355,9 @@ public class OmronFINSProtocol : DeviceProtocolBase
     private byte[] CreateReadRequest(DeviceAddress address)
     {
         var memoryArea = GetMemoryAreaCode(address.DeviceType);
-        var addressBytes = BitConverter.GetBytes((ushort)address.Address);
-        if (BitConverter.IsLittleEndian)
-        {
-            Array.Reverse(addressBytes);
-        }
+        // FINS のアドレス部も語単位ビッグエンディアン (#85)
+        var addressBytes = new byte[2];
+        BinaryPrimitives.WriteUInt16BigEndian(addressBytes, (ushort)address.Address);
 
         var finsHeader = new byte[]
         {
@@ -375,7 +381,7 @@ public class OmronFINSProtocol : DeviceProtocolBase
             0x00, // SID
             0x01, 0x01, // Memory area read command
             memoryArea.Code, // Memory area code
-            addressBytes[1], addressBytes[0], // Starting address
+            addressBytes[0], addressBytes[1], // Starting address
             0x00, // Bit position
             0x00, (byte)address.Size // Number of items to read
         };
@@ -390,11 +396,9 @@ public class OmronFINSProtocol : DeviceProtocolBase
     private byte[] CreateWriteRequest(DeviceAddress address, byte[] data)
     {
         var memoryArea = GetMemoryAreaCode(address.DeviceType);
-        var addressBytes = BitConverter.GetBytes((ushort)address.Address);
-        if (BitConverter.IsLittleEndian)
-        {
-            Array.Reverse(addressBytes);
-        }
+        // FINS のアドレス部も語単位ビッグエンディアン (#85)
+        var addressBytes = new byte[2];
+        BinaryPrimitives.WriteUInt16BigEndian(addressBytes, (ushort)address.Address);
 
         var finsHeader = new byte[]
         {
@@ -418,15 +422,18 @@ public class OmronFINSProtocol : DeviceProtocolBase
             0x00, // SID
             0x01, 0x02, // Memory area write command
             memoryArea.Code, // Memory area code
-            addressBytes[1], addressBytes[0], // Starting address
+            addressBytes[0], addressBytes[1], // Starting address
             0x00, // Bit position
             0x00, (byte)address.Size // Number of items to write
         };
 
-        var frame = new byte[finsHeader.Length + finsCommand.Length + data.Length];
+        // 呼び出し側 little-endian の語列を、ワイヤ用の big-endian 語列へ変換する (#85)
+        var wireData = SwapWords(data);
+
+        var frame = new byte[finsHeader.Length + finsCommand.Length + wireData.Length];
         Array.Copy(finsHeader, 0, frame, 0, finsHeader.Length);
         Array.Copy(finsCommand, 0, frame, finsHeader.Length, finsCommand.Length);
-        Array.Copy(data, 0, frame, finsHeader.Length + finsCommand.Length, data.Length);
+        Array.Copy(wireData, 0, frame, finsHeader.Length + finsCommand.Length, wireData.Length);
 
         return frame;
     }
@@ -458,6 +465,8 @@ public class OmronFINSProtocol : DeviceProtocolBase
         const int dataOffset = 28;
         var data = new byte[dataSize];
         Array.Copy(response, dataOffset, data, 0, Math.Min(dataSize, length - dataOffset));
+        // ワイヤ上の big-endian 語列を、呼び出し側既定の little-endian 語列へ戻す (#85)
+        ByteOrderConverter.Apply(data, ByteOrder.LittleEndianWordSwap);
         return data;
     }
 
@@ -466,6 +475,7 @@ public class OmronFINSProtocol : DeviceProtocolBase
     {
         var data = new byte[dataSize];
         Array.Copy(response, 12, data, 0, Math.Min(dataSize, length - 12));
+        ByteOrderConverter.Apply(data, ByteOrder.LittleEndianWordSwap);
         return data;
     }
 
@@ -480,11 +490,9 @@ public class OmronFINSProtocol : DeviceProtocolBase
     private byte[] CreateUdpReadRequest(DeviceAddress address)
     {
         var memoryArea = GetMemoryAreaCode(address.DeviceType);
-        var addressBytes = BitConverter.GetBytes((ushort)address.Address);
-        if (BitConverter.IsLittleEndian)
-        {
-            Array.Reverse(addressBytes);
-        }
+        // FINS のアドレス部も語単位ビッグエンディアン (#85)
+        var addressBytes = new byte[2];
+        BinaryPrimitives.WriteUInt16BigEndian(addressBytes, (ushort)address.Address);
 
         // UDP FINSフレーム（TCPヘッダなし）
         var frame = new List<byte>
@@ -501,7 +509,7 @@ public class OmronFINSProtocol : DeviceProtocolBase
             0x00, // SID
             0x01, 0x01, // メモリアクセス 読み出し
             memoryArea.Code,
-            addressBytes[1], addressBytes[0],
+            addressBytes[0], addressBytes[1],
             0x00, // ビット位置
             0x00, (byte)address.Size
         };
@@ -512,11 +520,9 @@ public class OmronFINSProtocol : DeviceProtocolBase
     private byte[] CreateUdpWriteRequest(DeviceAddress address, byte[] data)
     {
         var memoryArea = GetMemoryAreaCode(address.DeviceType);
-        var addressBytes = BitConverter.GetBytes((ushort)address.Address);
-        if (BitConverter.IsLittleEndian)
-        {
-            Array.Reverse(addressBytes);
-        }
+        // FINS のアドレス部も語単位ビッグエンディアン (#85)
+        var addressBytes = new byte[2];
+        BinaryPrimitives.WriteUInt16BigEndian(addressBytes, (ushort)address.Address);
 
         var frame = new List<byte>
         {
@@ -532,12 +538,19 @@ public class OmronFINSProtocol : DeviceProtocolBase
             0x00, // SID
             0x01, 0x02, // メモリアクセス 書き込み
             memoryArea.Code,
-            addressBytes[1], addressBytes[0],
+            addressBytes[0], addressBytes[1],
             0x00, // ビット位置
             0x00, (byte)address.Size
         };
 
-        frame.AddRange(data);
+        frame.AddRange(SwapWords(data));
         return frame.ToArray();
     }
+
+    /// <summary>
+    /// 16bit 語内のバイト順を little-endian ⇄ big-endian に交換する（自己逆写像）(#85)。
+    /// 語の並び順は変えないため、32bit 値の語順は呼び出し側の <see cref="ByteOrder"/> 設定に委ねる。
+    /// </summary>
+    private static byte[] SwapWords(byte[] bytes)
+        => ByteOrderConverter.ApplyToNewArray(bytes, ByteOrder.LittleEndianWordSwap);
 }
