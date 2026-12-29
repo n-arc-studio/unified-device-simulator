@@ -7,6 +7,7 @@ import { useI18n } from '../i18n/locale-context'
 import { api } from '../api/client'
 import { parseAddress } from '../api/address'
 import {
+  byteOrderLabelKeys,
   byteOrders,
   defaultSizeFor,
   interpretBytes,
@@ -287,14 +288,14 @@ export function DeviceMonitor() {
                         ))}
                       </select>
                       <select
-                        className="field field-sm w-[5.25rem]"
+                        className="field field-sm w-[10.5rem]"
                         value={entry.byteOrder}
                         onChange={(e) => updateWatch(entry.addr, { byteOrder: e.target.value as ByteOrderName })}
                         aria-label={`${entry.addr} ${t('dash.monitor.order')}`}
                       >
                         {byteOrders.map((o) => (
                           <option key={o} value={o}>
-                            {o}
+                            {t(byteOrderLabelKeys[o])}
                           </option>
                         ))}
                       </select>
