@@ -152,6 +152,18 @@ function OpcUaCard({
               </p>
             )}
           </div>
+          <label className="block text-xs text-slate-400">
+            {t('settings.opcua.pkiRoot')}
+            <input
+              className="field mt-1 w-full font-mono"
+              placeholder={t('settings.opcua.pkiRootPlaceholder')}
+              value={ua.pkiRoot ?? ''}
+              onChange={(e) => patch({ opcua: { ...ua, pkiRoot: e.target.value === '' ? null : e.target.value } })}
+            />
+            <span className="mt-1 block text-[11px] leading-relaxed text-slate-500">
+              {t('settings.opcua.pkiRootHint')}
+            </span>
+          </label>
           <p className="text-[11px] leading-relaxed text-slate-500">{t('settings.opcua.hint')}</p>
         </div>
 

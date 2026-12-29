@@ -850,6 +850,13 @@ export const manualSections: ManualSection[] = [
       {
         kind: 'note',
         text: L(
+          'ただし Web ホストでは、--config の api・logging・opcua ブロックは読みません（シミュレータの一覧と共通シナリオのみ有効）。Web で OPC UA を設定するのは「設定」画面、REST API のポートは --port、ログレベルは --log-level です。api・logging・opcua が効くのはヘッドレス (UnifiedDeviceSimulator.Hosting) 起動だけです。',
+          'On the Web host, however, the api, logging and opcua blocks of --config are not read at all (only the simulator list and the shared scenario apply). On the Web host, configure OPC UA on the Settings page, the API port with --port and the log level with --log-level. The api, logging and opcua blocks only apply to headless startup (UnifiedDeviceSimulator.Hosting).',
+        ),
+      },
+      {
+        kind: 'note',
+        text: L(
           '各項目の意味と既定値は、画面下の「設定項目」表にまとめてあります。実装とズレないよう、この説明書には書き写しません。',
           'Every field and its default is listed in the "Settings reference" table at the bottom of the screen. This manual deliberately does not copy that table, so it cannot drift out of date.',
         ),
@@ -982,6 +989,10 @@ export const manualSections: ManualSection[] = [
             L('公開するアドレス数', 'Published addresses'),
             L('デバイス種別ごとに、0 番地から何番地まで公開するか。プリセット（10 / 100 / 1,000）から選べます', 'How many addresses of each device type, counting from 0, are published. Pick a preset (10 / 100 / 1,000) or type a value'),
           ],
+          [
+            L('証明書ストアの保存先', 'Certificate store location'),
+            L('自己署名証明書と信頼リストを置くフォルダ。空欄なら ~/.unified-device-simulator/opcua-pki', 'Folder for the self-signed certificate and the trust lists. Empty means ~/.unified-device-simulator/opcua-pki'),
+          ],
         ],
       },
       {
@@ -989,6 +1000,13 @@ export const manualSections: ManualSection[] = [
         text: L(
           '現在の状態、接続先エンドポイント、公開中のシミュレータはその下で確認できます（ここからは変更できません）。',
           'The current status, the endpoint to connect to and the published simulators are listed below (they are read-only here).',
+        ),
+      },
+      {
+        kind: 'note',
+        text: L(
+          'OPC UA サーバーは起動時に自己署名証明書を「証明書ストアの保存先」へ作ります。既定のパスは起動ごとに変わらないため、そのフォルダを削除しない限り同じ証明書が再利用され、クライアント側の信頼設定は再起動を跨いで有効です。証明書を作り直したいときは、サーバーを停止してからフォルダごと削除してください。コンテナ運用では、このパスをボリュームに写さないと再起動のたびに新しい証明書になります。',
+          'The OPC UA server writes a self-signed certificate into the "Certificate store location" when it starts. That default path is stable across runs, so unless you delete the folder the same certificate is reused and client-side trust survives a restart. To force a new certificate, stop the server and delete the folder. In a container, map this path to a volume, otherwise every restart generates a fresh certificate.',
         ),
       },
       {
