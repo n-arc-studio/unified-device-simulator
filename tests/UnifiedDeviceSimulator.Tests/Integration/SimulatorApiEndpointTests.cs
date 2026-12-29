@@ -743,7 +743,7 @@ public class SimulatorApiEndpointTests
             var listed = await host.Client.GetFromJsonAsync<ScenarioFileInfo>("/api/scenario-files");
 
             listed.Should().NotBeNull();
-            listed!.Root.Should().Be(Path.GetFullPath(dir));
+            listed!.Listed.Should().BeTrue();
             listed.Truncated.Should().BeFalse();
             listed.Files.Should().Equal("a-first.json", "examples/scenario-timer.json", "z-last.json");
         }
@@ -813,7 +813,7 @@ public class SimulatorApiEndpointTests
     }
 
     [Fact]
-    public async Task ScenarioFiles_Get_WithoutPathRoot_ReturnsNullRootAndNoFiles()
+    public async Task ScenarioFiles_Get_WithoutPathRoot_ReportsNotListed()
     {
         await using var manager = new SimulatorManager(NullLoggerFactory.Instance);
         await using var host = await RestApiTestHost.CreateAsync(manager);
@@ -821,9 +821,121 @@ public class SimulatorApiEndpointTests
         var listed = await host.Client.GetFromJsonAsync<ScenarioFileInfo>("/api/scenario-files");
 
         listed.Should().NotBeNull();
-        listed!.Root.Should().BeNull();
+        listed!.Listed.Should().BeFalse();
         listed.Files.Should().BeEmpty();
         listed.Truncated.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task ScenarioFiles_Get_DoesNotDiscloseAbsoluteRootPath()
+    {
+        var dir = CreateTempDirectory();
+        try
+        {
+            File.WriteAllText(Path.Combine(dir, "s.json"), "{}");
+            Directory.CreateDirectory(Path.Combine(dir, "examples"));
+            File.WriteAllText(Path.Combine(dir, "examples", "nested.json"), "{}");
+
+            await using var manager = new SimulatorManager(NullLoggerFactory.Instance);
+            await using var host = await RestApiTestHost.CreateAsync(manager, pathRoot: dir);
+
+            // 匿名で読めるため、応答にサーバ側の絶対パスを含めない (#101)。
+            var json = await host.Client.GetStringAsync("/api/scenario-files");
+
+            json.Should().NotContain(dir);
+            json.Should().NotContain("root");
+            json.Should().Contain("\"listed\":true");
+            json.Should().Contain("examples/nested.json");
+        }
+        finally
+        {
+            DeleteTempDirectory(dir);
+        }
+    }
+
+    [Fact]
+    public async Task ScenarioFiles_Get_StopsAtFileCountLimit()
+    {
+        var dir = CreateTempDirectory();
+        try
+        {
+            // 上限（200）を超える分を作る。一覧は 200 件で打ち切られ、truncated が立つ。
+            for (var i = 0; i < 205; i++)
+            {
+                File.WriteAllText(Path.Combine(dir, $"s{i:D3}.json"), "{}");
+            }
+
+            await using var manager = new SimulatorManager(NullLoggerFactory.Instance);
+            await using var host = await RestApiTestHost.CreateAsync(manager, pathRoot: dir);
+
+            var listed = await host.Client.GetFromJsonAsync<ScenarioFileInfo>("/api/scenario-files");
+
+            listed!.Truncated.Should().BeTrue();
+            listed.Files.Should().HaveCount(200);
+        }
+        finally
+        {
+            DeleteTempDirectory(dir);
+        }
+    }
+
+    [Fact]
+    public async Task ScenarioFiles_Get_WhenPathRootIsNotADirectory_ReturnsEmptyList()
+    {
+        var dir = CreateTempDirectory();
+        try
+        {
+            var notADirectory = Path.Combine(dir, "afile.txt");
+            File.WriteAllText(notADirectory, "x");
+
+            await using var manager = new SimulatorManager(NullLoggerFactory.Instance);
+            await using var host = await RestApiTestHost.CreateAsync(manager, pathRoot: notADirectory);
+
+            // 設定ミスで基準がディレクトリでない場合も 500 にはせず、空の一覧で応える (#101)。
+            var listed = await host.Client.GetFromJsonAsync<ScenarioFileInfo>("/api/scenario-files");
+
+            listed!.Files.Should().BeEmpty();
+            listed.Truncated.Should().BeFalse();
+        }
+        finally
+        {
+            DeleteTempDirectory(dir);
+        }
+    }
+
+    [Fact]
+    public async Task ScenarioFiles_Get_StopsAtDepthLimit()
+    {
+        var dir = CreateTempDirectory();
+        try
+        {
+            File.WriteAllText(Path.Combine(dir, "keep.json"), "{}");
+
+            // 深さ 4 まで（直下 = 0）は降りるが、それより深いは走査しない。
+            var withinDepth = dir;
+            for (var i = 0; i < 4; i++)
+            {
+                withinDepth = Path.Combine(withinDepth, $"d{i}");
+            }
+
+            Directory.CreateDirectory(withinDepth);
+            File.WriteAllText(Path.Combine(withinDepth, "deep.json"), "{}");
+
+            var beyondDepth = Path.Combine(withinDepth, "d4");
+            Directory.CreateDirectory(beyondDepth);
+            File.WriteAllText(Path.Combine(beyondDepth, "toodeep.json"), "{}");
+
+            await using var manager = new SimulatorManager(NullLoggerFactory.Instance);
+            await using var host = await RestApiTestHost.CreateAsync(manager, pathRoot: dir);
+
+            var listed = await host.Client.GetFromJsonAsync<ScenarioFileInfo>("/api/scenario-files");
+
+            listed!.Files.Should().Equal("d0/d1/d2/d3/deep.json", "keep.json");
+        }
+        finally
+        {
+            DeleteTempDirectory(dir);
+        }
     }
 
     #endregion

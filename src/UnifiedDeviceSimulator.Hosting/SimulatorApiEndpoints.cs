@@ -320,13 +320,13 @@ public static class SimulatorApiEndpoints
     /// ディレクトリは降りない。読み取れないディレクトリ（権限不足など）は飛ばすだけにする。
     /// </remarks>
     /// <param name="pathRoot">探索する基準ディレクトリ。null（無制限運用）では空の一覧を返す。</param>
-    /// <returns>基準ディレクトリ、相対パスの一覧、打ち切りフラグ</returns>
+    /// <returns>一覧が取得できたかどうか、相対パスの一覧、打ち切りフラグ。基準ディレクトリの絶対パスは含めない。</returns>
     private static ScenarioFileInfo ListScenarioFiles(string? pathRoot)
     {
         // 無制限運用では「どこを走査すべきか」が定まらないため、一覧を出さない。
         if (pathRoot is null)
         {
-            return new ScenarioFileInfo(null, [], false);
+            return new ScenarioFileInfo(false, [], false);
         }
 
         var root = Path.GetFullPath(pathRoot);
@@ -339,9 +339,9 @@ public static class SimulatorApiEndpoints
         {
             var (directory, depth) = pending.Dequeue();
 
-            if (TryEnumerate(() => Directory.EnumerateFiles(directory, "*.json"), out var found))
+            EnumerateOrSkip(() =>
             {
-                foreach (var file in found)
+                foreach (var file in Directory.EnumerateFiles(directory, "*.json"))
                 {
                     if (files.Count >= MaxScenarioFiles)
                     {
@@ -351,16 +351,16 @@ public static class SimulatorApiEndpoints
 
                     files.Add(Path.GetRelativePath(root, file).Replace(Path.DirectorySeparatorChar, '/'));
                 }
-            }
+            });
 
             if (truncated || depth >= MaxScenarioDepth)
             {
                 continue;
             }
 
-            if (TryEnumerate(() => Directory.EnumerateDirectories(directory), out var children))
+            EnumerateOrSkip(() =>
             {
-                foreach (var child in children)
+                foreach (var child in Directory.EnumerateDirectories(directory))
                 {
                     var name = Path.GetFileName(child);
                     if (name.Length == 0 || name[0] == '.' || SkippedScenarioDirectories.Contains(name))
@@ -370,25 +370,32 @@ public static class SimulatorApiEndpoints
 
                     pending.Enqueue((child, depth + 1));
                 }
-            }
+            });
         }
 
         files.Sort(StringComparer.OrdinalIgnoreCase);
-        return new ScenarioFileInfo(root, files, truncated);
+        // root の絶対パスは意図的に返さない。匿名で読めるエンドポイントが
+        // サーバ側の配置（リポジトリのチェックアウト先など）を漏らすことになるため (#101)。
+        return new ScenarioFileInfo(true, files, truncated);
     }
 
-    /// <summary>列挙中に権限不足や削除競合が起きても、そのディレクトリを飛ばすために結果を false で返す (#101)。</summary>
-    private static bool TryEnumerate<T>(Func<IEnumerable<T>> enumerate, out IEnumerable<T> values)
+    /// <summary>
+    /// 読み取れないディレクトリ（権限不足・削除競合・基準がディレクトリでない等）を飛ばすために、
+    /// 列挙まるごとを例外から守る (#101)。
+    /// </summary>
+    /// <remarks>
+    /// <c>Directory.Enumerate*</c> は遅延イテレータを返すため、例外は取得時ではなく列挙の最中に届く。
+    /// 列挙の呼び出しだけを try で囲んでも守れないので、ループごと渡す。
+    /// </remarks>
+    private static void EnumerateOrSkip(Action enumerate)
     {
         try
         {
-            values = enumerate();
-            return true;
+            enumerate();
         }
         catch (Exception)
         {
-            values = [];
-            return false;
+            // 一覧の一部が欠けるだけで、要求全体を 500 にしない。
         }
     }
 

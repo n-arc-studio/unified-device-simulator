@@ -394,7 +394,7 @@ function SimulatorCard({
   // 取得失敗の可能性もあるため、入力を疑わない。
   const scenarioUnknown =
     scenarioFiles !== null &&
-    scenarioFiles.root !== null &&
+    scenarioFiles.listed &&
     sim.scenario !== null &&
     !scenarioFiles.files.some((f) => f.toLowerCase() === sim.scenario!.toLowerCase())
   const summary = [

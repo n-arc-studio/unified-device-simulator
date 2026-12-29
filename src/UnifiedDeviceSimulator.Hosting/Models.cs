@@ -91,12 +91,14 @@ public sealed record ScenarioInfo(
 /// 読み込めるシナリオ ファイルの一覧用 DTO (#101)。
 /// <c>files</c> は基準ディレクトリからの相対パス（区切りは常に <c>/</c>）で、
 /// そのまま <c>POST /api/scenarios</c> の <c>path</c> に渡せる。
+/// 基準ディレクトリの絶対パスはあえて返さない。この一覧は匿名で読めるため、
+/// サーバーの配置を開示しない (<c>/api/health</c> と同じ方針、#87 の監査項目 6)。
 /// </summary>
-/// <param name="Root">一覧対象の基準ディレクトリ（絶対パス）。無制限運用では null。</param>
+/// <param name="Listed">一覧が許可ディレクトリの制約下で取得できた場合は true。<c>--allow-any-path</c> 運用では走査対象が定まらないため false。</param>
 /// <param name="Files">相対パスの一覧。大文字小文字を区別せず辞書順。</param>
 /// <param name="Truncated">件数上限に達して打ち切った場合は true。</param>
 public sealed record ScenarioFileInfo(
-    [property: JsonPropertyName("root")] string? Root,
+    [property: JsonPropertyName("listed")] bool Listed,
     [property: JsonPropertyName("files")] IReadOnlyList<string> Files,
     [property: JsonPropertyName("truncated")] bool Truncated);
 
