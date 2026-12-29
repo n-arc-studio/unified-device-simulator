@@ -67,6 +67,7 @@ Web GUI は React + Vite 製の SPA で、REST API と SignalR を **1 ポート
 | --- | --- |
 | 手元で Web GUI を動かす | [README のクイックスタート](https://github.com/n-arc-studio/unified-device-simulator#web-gui)（`dotnet run --project src/UnifiedDeviceSimulator.Web` → http://localhost:5080/ ） |
 | Windows にインストール | リリースから `.msi` を実行（Web GUI とコンソール版が同梱） |
+| Linux / macOS に展開 | リリースから `*-linux-x64.tar.gz` / `*-osx-arm64.tar.gz` を展開して実行（`.NET` 同梱・SDK 不要） |
 | コンテナで動かす | `docker run -d -p 5080:5080 -e UDS_ADMIN_PASSWORD='Setup-Password-1' ghcr.io/n-arc-studio/unified-device-simulator:latest` |
 | テストコードからシミュレータを起動する | `dotnet add package UnifiedDeviceSimulator` → [ライブラリとして使う](xref:UnifiedDeviceSimulator.Simulators.MitsubishiMCSimulator) |
 | REST API の仕様を見る | 起動中のホストが返す `GET /openapi/v1.json`（一次情報） |

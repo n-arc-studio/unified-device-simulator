@@ -22,6 +22,26 @@
 
 ## クイックスタート
 
+### インストーラ（SDK 不要）
+
+[最新リリース](https://github.com/n-arc-studio/unified-device-simulator/releases/latest) から各 OS 向けの自己完結パッケージをダウンロードできます。.NET ランタイム同梱のため SDK のインストールは不要です。
+
+| OS | ファイル | 展開 / インストール |
+| --- | --- | --- |
+| Windows x64 | `unified-device-simulator-<tag>-win-x64.msi` | MSI を実行 |
+| Linux x64 | `unified-device-simulator-<tag>-linux-x64.tar.gz` | `tar -xzf <file>` → `./app/UnifiedDeviceSimulator.Web` |
+| macOS (Apple Silicon) | `unified-device-simulator-<tag>-osx-arm64.tar.gz` | `tar -xzf <file>` → `./app/UnifiedDeviceSimulator.Web` |
+
+```bash
+tar -xzf unified-device-simulator-v1.1.0-osx-arm64.tar.gz
+./app/UnifiedDeviceSimulator.Web --port 5080
+# → http://localhost:5080/
+```
+
+> [!NOTE]
+> macOS は Apple Silicon のみ提供しています。Intel Mac は `dotnet run` か Docker を利用してください。
+> 初回起動時に Gatekeeper の確認が出る場合は `xattr -dr com.apple.quarantine app` で解除できます。
+
 ### 前提条件
 
 - [.NET 10.0 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)

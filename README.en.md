@@ -23,6 +23,26 @@ Web GUI, the REST API or OPC UA.
 
 ## Quick start
 
+### Installers (no SDK required)
+
+Self-contained packages are available from the [latest release](https://github.com/n-arc-studio/unified-device-simulator/releases/latest). They bundle the .NET runtime, so no SDK installation is needed.
+
+| OS | File | Extract / install |
+| --- | --- | --- |
+| Windows x64 | `unified-device-simulator-<tag>-win-x64.msi` | Run the MSI |
+| Linux x64 | `unified-device-simulator-<tag>-linux-x64.tar.gz` | `tar -xzf <file>` → `./app/UnifiedDeviceSimulator.Web` |
+| macOS (Apple Silicon) | `unified-device-simulator-<tag>-osx-arm64.tar.gz` | `tar -xzf <file>` → `./app/UnifiedDeviceSimulator.Web` |
+
+```bash
+tar -xzf unified-device-simulator-v1.1.0-osx-arm64.tar.gz
+./app/UnifiedDeviceSimulator.Web --port 5080
+# → http://localhost:5080/
+```
+
+> [!NOTE]
+> macOS is published for Apple Silicon only. On Intel Macs use `dotnet run` or Docker.
+> If Gatekeeper blocks the first launch, run `xattr -dr com.apple.quarantine app`.
+
 ### Prerequisites
 
 - [.NET 10.0 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)

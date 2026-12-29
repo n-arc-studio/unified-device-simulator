@@ -328,6 +328,16 @@ jobs:
         run: |
           dotnet publish src/UnifiedDeviceSimulator.Web/UnifiedDeviceSimulator.Web.csproj -c Release -r ${{ matrix.rid }} --self-contained true -o publish/app
 
+      # publish したバイナリが実際に起動するかを全 RID で確認する。
+      # --help はホスト固有コードに依存せず、実行ファイル・ランタイム・依存 DLL が
+      # 揃っていれば 0 を返す。ここで失敗すれば配布物を生成しない。
+      - name: Smoke test published binaries
+        shell: bash
+        run: |
+          ext="${{ matrix.rid == 'win-x64' && '.exe' || '' }}"
+          "./publish/app/UnifiedDeviceSimulator.Console${ext}" --help > /dev/null
+          "./publish/app/UnifiedDeviceSimulator.Web${ext}" --help > /dev/null
+
       - name: Build MSI
         if: matrix.rid == 'win-x64'
         shell: bash
@@ -339,6 +349,8 @@ jobs:
             -d Version="${VERSION#v}" \
             -bindpath publish="$GITHUB_WORKSPACE/publish" \
             -o "release/unified-device-simulator-${VERSION}-win-x64.msi"
+          # .wixpdb は WiX のデバッグ情報。配布物ではないためアップロードしない。
+          rm -f release/*.wixpdb
 
       - name: Create archive
         if: matrix.rid != 'win-x64'
@@ -490,14 +502,23 @@ jobs:
       contents: write
 
     steps:
-      - name: Download artifacts
+      # release-* のみ取得する。
+      # spa-dist（index.html / favicon.svg / icons.svg）や nuget-packages（*.nupkg）は
+      # 中間成果物・別経路（nuget.org）の配布物なので Release に載せない。
+      - name: Download release artifacts
         uses: actions/download-artifact@v8
         with:
+          pattern: release-*
           path: packages
           merge-multiple: true
+
+      # WiX のデバッグ情報（*.wixpdb）はビルド側で消しておく。
+      - name: Remove non-distributable files
+        run: rm -f packages/*.wixpdb
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v3
         with:
           generate_release_notes: true
+          # release-* アーティファクトには MSI と tar.gz しか残らないため、そのまま全件公開する。
           files: packages/*
