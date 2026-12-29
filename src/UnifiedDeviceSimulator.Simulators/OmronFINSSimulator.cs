@@ -118,7 +118,8 @@ public class OmronFINSSimulator : DeviceSimulatorBase
                 };
 
                 await stream.WriteAsync(response, cancellationToken);
-                _logger.LogInformation("FINSクライアント（ノード: {NodeAddress:X2}）が接続されました", clientNodeAddress);
+                // 1 接続ごとの追跡なので Debug (#99)。
+                _logger.LogDebug("FINSクライアント（ノード: {NodeAddress:X2}）が接続されました", clientNodeAddress);
                 return true;
             }
 

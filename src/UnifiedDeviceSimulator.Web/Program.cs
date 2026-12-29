@@ -51,10 +51,12 @@ internal static class Program
             o.TimestampFormat = "HH:mm:ss ";
         });
         builder.Logging.SetMinimumLevel(logLevel);
-        // リクエスト単位の ASP.NET Core ログはログ画面のノイズになるため、既定では警告のみ残す。
+        // フレーム・SQL・リクエスト単位のログはログ画面のノイズになるため、既定では警告のみ残す (#99)。
+        // EF Core の DbCommand は 1 操作ごとに Information を出すので、シミュレータの重要情報が埋まる。
         if (logLevel <= LogLevel.Information)
         {
             builder.Logging.AddFilter("Microsoft.AspNetCore", LogLevel.Warning);
+            builder.Logging.AddFilter("Microsoft.EntityFrameworkCore", LogLevel.Warning);
         }
 
         var logSink = new InMemoryLogSink();

@@ -238,7 +238,8 @@ public class KeyenceSLMPProtocol : DeviceProtocolBase
         }
         catch (OperationCanceledException)
         {
-            _logger.LogInformation("Keyence 読み取りがキャンセルされました: {DeviceType}{Address}", address.DeviceType, address.Address);
+            // キャンセルは異常ではない (#99)。Error でも Information でもない。
+            _logger.LogDebug("Keyence 読み取りがキャンセルされました: {DeviceType}{Address}", address.DeviceType, address.Address);
             return DeviceReadResult.CommunicationFailure("要求がキャンセルされました");
         }
         catch (Exception ex)
@@ -322,7 +323,8 @@ public class KeyenceSLMPProtocol : DeviceProtocolBase
         }
         catch (OperationCanceledException)
         {
-            _logger.LogInformation("Keyence 書き込みがキャンセルされました: {DeviceType}{Address}", address.DeviceType, address.Address);
+            // キャンセルは異常ではない (#99)。Error でも Information でもない。
+            _logger.LogDebug("Keyence 書き込みがキャンセルされました: {DeviceType}{Address}", address.DeviceType, address.Address);
             return DeviceWriteResult.CommunicationFailure("要求がキャンセルされました");
         }
         catch (Exception ex)

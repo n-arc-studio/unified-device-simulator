@@ -300,7 +300,8 @@ public abstract class DeviceSimulatorBase : IDeviceSimulator, IDisposable, IAsyn
 
         var key = $"{address.DeviceType}{address.Address}";
         _deviceMemory[key] = value;
-        _logger.LogInformation("デバイス {DeviceKey} に値 {Value} を設定しました", key, BitConverter.ToString(value));
+        // 書き込み 1 回ごとの追跡なので Debug (#99)。ライフサイクル情報は StartAsync / StopAsync 側に出す。
+        _logger.LogDebug("デバイス {DeviceKey} に値 {Value} を設定しました", key, BitConverter.ToString(value));
 
         // 挙動デバイス（コイル TC/CC）への書き込みを挙動へディスパッチ (#27)
         if (AutoActionEnabled)
@@ -585,13 +586,14 @@ public abstract class DeviceSimulatorBase : IDeviceSimulator, IDisposable, IAsyn
     {
         try
         {
-            _logger.LogInformation("TCPクライアント接続の待機を開始します");
+            _logger.LogDebug("TCPクライアント接続の待機を開始します");
             while (!cancellationToken.IsCancellationRequested && _tcpListener != null)
             {
                 var tcpClient = await _tcpListener.AcceptTcpClientAsync();
                 var remoteEndPoint = tcpClient.Client.RemoteEndPoint;
                 Interlocked.Increment(ref _activeConnections);
-                _logger.LogInformation("TCPクライアント {RemoteEndPoint} が接続されました（接続中: {Active}）", remoteEndPoint, ActiveConnections);
+                // 1 接続ごとのログは Debug (#99)。常時 Information だとログ画面が埋まる。
+                _logger.LogDebug("TCPクライアント {RemoteEndPoint} が接続されました（接続中: {Active}）", remoteEndPoint, ActiveConnections);
 
                 // 各クライアントを独立したタスクで処理
                 _ = Task.Run(async () =>
@@ -608,7 +610,7 @@ public abstract class DeviceSimulatorBase : IDeviceSimulator, IDisposable, IAsyn
                     {
                         tcpClient?.Close();
                         var remaining = Interlocked.Decrement(ref _activeConnections);
-                        _logger.LogInformation("TCPクライアント {RemoteEndPoint} が切断されました（接続中: {Active}）", remoteEndPoint, remaining);
+                        _logger.LogDebug("TCPクライアント {RemoteEndPoint} が切断されました（接続中: {Active}）", remoteEndPoint, remaining);
                     }
                 }, cancellationToken);
             }
@@ -616,7 +618,7 @@ public abstract class DeviceSimulatorBase : IDeviceSimulator, IDisposable, IAsyn
         catch (ObjectDisposedException)
         {
             // リスナーが停止されたときの正常な終了
-            _logger.LogInformation("TCPクライアント受け入れが停止されました");
+            _logger.LogDebug("TCPクライアント受け入れが停止されました");
         }
         catch (Exception ex)
         {
@@ -628,7 +630,7 @@ public abstract class DeviceSimulatorBase : IDeviceSimulator, IDisposable, IAsyn
     {
         try
         {
-            _logger.LogInformation("UDPパケット受信の待機を開始します");
+            _logger.LogDebug("UDPパケット受信の待機を開始します");
             var buffer = new byte[1024];
             while (!cancellationToken.IsCancellationRequested && _udpListener != null)
             {
@@ -652,7 +654,7 @@ public abstract class DeviceSimulatorBase : IDeviceSimulator, IDisposable, IAsyn
         catch (ObjectDisposedException)
         {
             // リスナーが停止されたときの正常な終了
-            _logger.LogInformation("UDPパケット受け入れが停止されました");
+            _logger.LogDebug("UDPパケット受け入れが停止されました");
         }
         catch (Exception ex)
         {
