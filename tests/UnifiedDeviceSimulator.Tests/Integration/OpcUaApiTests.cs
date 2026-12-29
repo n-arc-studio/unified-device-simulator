@@ -109,6 +109,59 @@ public class OpcUaApiTests
     }
 
     [Fact]
+    public async Task OpcUa_Put_BlankBindAddress_IsRejected()
+    {
+        await using var manager = new SimulatorManager(NullLoggerFactory.Instance);
+        await using var service = new OpcUaPublishingService(manager, NullLoggerFactory.Instance, EphemeralSettings(enabled: false));
+        await using var host = await RestApiTestHost.CreateAsync(manager, opcua: service);
+
+        var response = await host.Client.PutAsJsonAsync("/api/opcua", new { enabled = true, port = 0, range = 10, bindAddress = "  " });
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
+    public async Task OpcUa_StartsReadOnly_OnLoopback_ByDefault()
+    {
+        await using var manager = new SimulatorManager(NullLoggerFactory.Instance);
+        await using var service = new OpcUaPublishingService(manager, NullLoggerFactory.Instance, EphemeralSettings(enabled: false));
+        await using var host = await RestApiTestHost.CreateAsync(manager, opcua: service);
+
+        // 設定画面から何も変えていない状態 (#86)。
+        var response = await host.Client.PutAsJsonAsync("/api/opcua", new { enabled = true, port = 0, range = 10 });
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        var json = await ReadJsonAsync(response);
+        json.GetProperty("running").GetBoolean().Should().BeTrue();
+        json.GetProperty("bindAddress").GetString().Should().Be("127.0.0.1");
+        json.GetProperty("writeAccess").GetBoolean().Should().BeFalse("既定は読み取り専用の公開");
+        json.GetProperty("allowInsecure").GetBoolean().Should().BeFalse("既定は Basic256Sha256 のみ");
+        json.GetProperty("endpointUrl").GetString().Should().StartWith("opc.tcp://127.0.0.1:");
+    }
+
+    [Fact]
+    public async Task OpcUa_Put_WriteAccess_AppliesWithoutRestartFailure()
+    {
+        await using var manager = new SimulatorManager(NullLoggerFactory.Instance);
+        await using var service = new OpcUaPublishingService(manager, NullLoggerFactory.Instance, EphemeralSettings());
+        await using var host = await RestApiTestHost.CreateAsync(manager, opcua: service);
+
+        (await host.Client.PutAsJsonAsync("/api/opcua", new { enabled = true, port = 0, range = 10 }))
+            .StatusCode.Should().Be(HttpStatusCode.OK);
+
+        // 書き込み許可への切り替えは起動時設定なので、ゲートウェイを再起動して適用する。
+        var response = await host.Client.PutAsJsonAsync(
+            "/api/opcua",
+            new { enabled = true, port = 0, range = 10, writeAccess = true, allowInsecure = true });
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        var json = await ReadJsonAsync(response);
+        json.GetProperty("running").GetBoolean().Should().BeTrue("再起動後も起動している");
+        json.GetProperty("writeAccess").GetBoolean().Should().BeTrue();
+        json.GetProperty("allowInsecure").GetBoolean().Should().BeTrue();
+        json.GetProperty("error").ValueKind.Should().Be(JsonValueKind.Null);
+    }
+
+    [Fact]
     public async Task OpcUa_PublishedList_FollowsSimulatorStartAndStop()
     {
         await using var manager = new SimulatorManager(NullLoggerFactory.Instance);

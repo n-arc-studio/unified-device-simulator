@@ -56,7 +56,7 @@ interface HostConfigModel {
   scenario: string | null
   api: { enabled: boolean; port: number }
   logging: { level: string }
-  opcua: { enabled: boolean; port: number; range: number; pkiRoot: string | null }
+  opcua: { enabled: boolean; port: number; range: number; bindAddress: string; writeAccess: boolean; allowInsecure: boolean; pkiRoot: string | null }
 }
 
 const logLevels = ['Trace', 'Debug', 'Information', 'Warning', 'Error', 'Critical', 'None']
@@ -66,7 +66,7 @@ const defaultModel: HostConfigModel = {
   scenario: null,
   api: { enabled: true, port: 8080 },
   logging: { level: 'Information' },
-  opcua: { enabled: true, port: 4840, range: 100, pkiRoot: null },
+  opcua: { enabled: true, port: 4840, range: 100, bindAddress: 'localhost', writeAccess: false, allowInsecure: false, pkiRoot: null },
 }
 
 function msg(e: unknown): string {
@@ -169,6 +169,9 @@ function normalize(input: unknown): HostConfigModel {
       enabled: bool(uaRaw.enabled, true),
       port: num(uaRaw.port) ?? 4840,
       range: num(uaRaw.range) ?? 100,
+      bindAddress: typeof uaRaw.bindAddress === 'string' && uaRaw.bindAddress !== '' ? uaRaw.bindAddress : 'localhost',
+      writeAccess: bool(uaRaw.writeAccess, false),
+      allowInsecure: bool(uaRaw.allowInsecure, false),
       pkiRoot: str(uaRaw.pkiRoot),
     },
   }
@@ -180,7 +183,7 @@ const knownKeys: Record<string, readonly string[]> = {
   simulators: ['protocol', 'series', 'tcp', 'udp', 'scenario', 'dynamics'],
   api: ['enabled', 'port'],
   logging: ['level'],
-  opcua: ['enabled', 'port', 'range', 'pkiRoot'],
+  opcua: ['enabled', 'port', 'range', 'bindAddress', 'writeAccess', 'allowInsecure', 'pkiRoot'],
 }
 
 /** 未知キーを `simulators.typo` のようなパスで拾う。配列要素は同じスキーマを共有する。 */
@@ -272,6 +275,27 @@ const schemaRows: SchemaRow[] = [
   },
   { field: 'opcua.port', type: 'number', required: false, defaultValue: '4840', desc: 'cli.headless.doc.uaPort' },
   { field: 'opcua.range', type: 'number', required: false, defaultValue: '100', desc: 'cli.headless.doc.uaRange' },
+  {
+    field: 'opcua.bindAddress',
+    type: 'string',
+    required: false,
+    defaultValue: '"localhost"',
+    desc: 'cli.headless.doc.uaBind',
+  },
+  {
+    field: 'opcua.writeAccess',
+    type: 'boolean',
+    required: false,
+    defaultValue: 'false',
+    desc: 'cli.headless.doc.uaWrite',
+  },
+  {
+    field: 'opcua.allowInsecure',
+    type: 'boolean',
+    required: false,
+    defaultValue: 'false',
+    desc: 'cli.headless.doc.uaInsecure',
+  },
   {
     field: 'opcua.pkiRoot',
     type: 'string',

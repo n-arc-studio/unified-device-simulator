@@ -1,4 +1,6 @@
-﻿using FluentAssertions;
+﻿using System.Net;
+using System.Net.NetworkInformation;
+using FluentAssertions;
 using Opc.Ua;
 using Opc.Ua.Client;
 using UnifiedDeviceSimulator.Core;
@@ -27,6 +29,17 @@ public class OpcUaRoundTripTests
             simulator,
             new[] { new DeviceDescriptor("D", true), new DeviceDescriptor("M", false) },
             Range: 5);
+
+    /// <summary>
+    /// テスト用の起動オプション (#86)。
+    /// 同一プロセス内接続なので <c>None</c> ポリシーを許し、既定で書き込みも有効にする
+    /// （本番既定は <c>Basic256Sha256</c> のみ・読み取り専用）。ポート 0 で自動払い出し。
+    /// </summary>
+    private static OpcUaHostOptions TestOptions(bool writeAccess = true, bool allowInsecure = true) => new()
+    {
+        WriteAccess = writeAccess,
+        AllowInsecure = allowInsecure,
+    };
 
     private static async Task<ApplicationConfiguration> CreateClientConfigurationAsync()
     {
@@ -101,15 +114,38 @@ public class OpcUaRoundTripTests
         return response.Results[0].Value;
     }
 
-    private static async Task WriteValueAsync(ISession session, NodeId nodeId, object value)
+    private static async Task WriteValueAsync(ISession session, NodeId nodeId, object value) =>
+        (await WriteStatusCodeAsync(session, nodeId, value)).Should().Be((uint)StatusCodes.Good);
+
+    /// <summary>書き込みを実行し、結果ステータスコードを返す (#86)。</summary>
+    private static async Task<uint> WriteStatusCodeAsync(ISession session, NodeId nodeId, object value)
     {
         var nodesToWrite = new WriteValueCollection
         {
             new WriteValue { NodeId = nodeId, AttributeId = Attributes.Value, Value = new DataValue { Value = value } },
         };
         var response = await session.WriteAsync(null, nodesToWrite, CancellationToken.None);
-        response.Results[0].Code.Should().Be((uint)StatusCodes.Good);
+        return response.Results[0].Code;
     }
+
+    /// <summary>ノードの AccessLevel 属性を読む (#86)。</summary>
+    private static async Task<uint> ReadAccessLevelAsync(ISession session, NodeId nodeId)
+    {
+        var nodesToRead = new ReadValueIdCollection
+        {
+            new ReadValueId { NodeId = nodeId, AttributeId = Attributes.AccessLevel },
+        };
+        var response = await session.ReadAsync(null, 0, TimestampsToReturn.Neither, nodesToRead, CancellationToken.None);
+        response.Results[0].StatusCode.Code.Should().Be((uint)StatusCodes.Good);
+        return (uint)Convert.ToUInt16(response.Results[0].Value);
+    }
+
+    /// <summary>指定ポートを待ち受けているローカルアドレスの一覧 (#86)。</summary>
+    private static string[] ListeningAddresses(int port) =>
+        IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners()
+            .Where(e => e.Port == port)
+            .Select(e => e.Address.ToString())
+            .ToArray();
 
     /// <summary>階層参照をたどって子ノードを一覧する。</summary>
     private static async Task<ReferenceDescriptionCollection> BrowseChildrenAsync(ISession session, NodeId nodeId)
@@ -183,7 +219,7 @@ public class OpcUaRoundTripTests
     {
         var simulator = new MitsubishiMCSimulator(MitsubishiPLCSeries.QJ71E71_Binary_Station1);
         await simulator.StartAsync(0);
-        var host = new OpcUaServerHost(new[] { CreateSource(simulator) });
+        var host = new OpcUaServerHost(new[] { CreateSource(simulator) }, TestOptions());
         var configuration = await CreateClientConfigurationAsync();
         ISession? session = null;
         try
@@ -235,7 +271,7 @@ public class OpcUaRoundTripTests
     {
         var simulator = new MitsubishiMCSimulator(MitsubishiPLCSeries.QJ71E71_Binary_Station1);
         await simulator.StartAsync(0);
-        var host = new OpcUaServerHost(new[] { CreateSource(simulator) });
+        var host = new OpcUaServerHost(new[] { CreateSource(simulator) }, TestOptions());
         var configuration = await CreateClientConfigurationAsync();
         ISession? session = null;
         try
@@ -285,7 +321,7 @@ public class OpcUaRoundTripTests
     {
         var simulator = new MitsubishiMCSimulator(MitsubishiPLCSeries.QJ71E71_Binary_Station1);
         await simulator.StartAsync(0);
-        var host = new OpcUaServerHost(new[] { CreateSource(simulator) });
+        var host = new OpcUaServerHost(new[] { CreateSource(simulator) }, TestOptions());
         var configuration = await CreateClientConfigurationAsync();
         ISession? session = null;
         try
@@ -329,7 +365,7 @@ public class OpcUaRoundTripTests
     {
         var simulator = new MitsubishiMCSimulator(MitsubishiPLCSeries.QJ71E71_Binary_Station1);
         await simulator.StartAsync(0);
-        var host = new OpcUaServerHost(new[] { CreateSource(simulator) });
+        var host = new OpcUaServerHost(new[] { CreateSource(simulator) }, TestOptions());
         var configuration = await CreateClientConfigurationAsync();
         ISession? session = null;
         try
@@ -365,7 +401,7 @@ public class OpcUaRoundTripTests
     {
         var simulator = new MitsubishiMCSimulator(MitsubishiPLCSeries.QJ71E71_Binary_Station1);
         await simulator.StartAsync(0);
-        var host = new OpcUaServerHost(new[] { CreateSource(simulator) });
+        var host = new OpcUaServerHost(new[] { CreateSource(simulator) }, TestOptions());
         var configuration = await CreateClientConfigurationAsync();
         try
         {
@@ -396,7 +432,7 @@ public class OpcUaRoundTripTests
                 "Mitsubishi", mitsubishi, new[] { new DeviceDescriptor("D", true) }, Range: 3));
             // 既定ポート (4840) を使わないよう自動払い出しを指定する。実機や docker スタックが
             // 4840 を使用中だと、別サーバへ接続して誤った結果になる。
-            await gateway.StartAsync(port: 0);
+            await gateway.StartAsync(TestOptions());
             session = await ConnectAsync(configuration, gateway.EndpointUrl);
 
             var nsIndex = (ushort)session.NamespaceUris.GetIndex(DeviceNodeManager.NamespaceUri);
@@ -459,7 +495,7 @@ public class OpcUaRoundTripTests
             gateway.Publish(new SimulatorDeviceSource(
                 "Keyence", new KeyenceSLMPSimulator(), new[] { new DeviceDescriptor("R", true) }, Range: 2));
 
-            await gateway.StartAsync(port: 0);
+            await gateway.StartAsync(TestOptions());
             gateway.IsRunning.Should().BeTrue();
             gateway.Port.Should().BeGreaterThan(0);
             gateway.PublishedNames.Should().BeEquivalentTo("Keyence", "Modbus");
@@ -486,6 +522,219 @@ public class OpcUaRoundTripTests
 
             await gateway.DisposeAsync();
             await modbus.StopAsync();
+        }
+    }
+
+    // --- #86: バインド・書き込み権限・セキュリティポリシーの既定値 -------------------
+
+    [Fact]
+    public async Task Server_BindsToLoopbackOnly_ByDefault()
+    {
+        var simulator = new MitsubishiMCSimulator(MitsubishiPLCSeries.QJ71E71_Binary_Station1);
+        await simulator.StartAsync(0);
+        // 既定（BindHost 未指定）で待ち受けアドレスがループバックに限定されること。
+        // 旧実装は "localhost" をそのまま URL にしていたため、全インターフェースへ露出していた。
+        var host = new OpcUaServerHost(new[] { CreateSource(simulator) }, TestOptions());
+        try
+        {
+            await host.StartAsync();
+
+            host.BindAddress.Should().Be("127.0.0.1");
+            host.EndpointUrl.Should().StartWith("opc.tcp://127.0.0.1:");
+
+            var port = new Uri(host.EndpointUrl).Port;
+            var addresses = ListeningAddresses(port);
+            addresses.Should().NotBeEmpty("サーバは起動している");
+            addresses
+                .Where(address => !IPAddress.TryParse(address, out var ip) || !IPAddress.IsLoopback(ip))
+                .Should().BeEmpty("既定の公開はループバック限定 (#86)");
+        }
+        finally
+        {
+            await host.DisposeAsync();
+            await simulator.StopAsync();
+        }
+    }
+
+    [Theory]
+    [InlineData("localhost", "127.0.0.1")]
+    [InlineData("loopback", "127.0.0.1")]
+    [InlineData("127.0.0.1", "127.0.0.1")]
+    [InlineData("0.0.0.0", "0.0.0.0")]
+    [InlineData("*", "0.0.0.0")]
+    [InlineData("::", "[::]")]
+    [InlineData("192.168.1.20", "192.168.1.20")]
+    public void Server_NormalizesBindHost_AndMirrorsItInTheEndpointUrl(string bindHost, string expected)
+    {
+        // 起動せず正規化だけ見る（ワイルドカードを実バインドしないため）。
+        var host = new OpcUaServerHost(Array.Empty<SimulatorDeviceSource>(), new OpcUaHostOptions
+        {
+            BindHost = bindHost,
+            Port = 55_999,
+        });
+
+        host.BindAddress.Should().Be(expected);
+        host.EndpointUrl.Should().Be($"opc.tcp://{expected}:55999/unified-device-simulator");
+    }
+
+    [Fact]
+    public void Server_KeepsLoopbackSilent_ButWarnsOnExternalBind()
+    {
+        new OpcUaServerHost(Array.Empty<SimulatorDeviceSource>(), new OpcUaHostOptions { Port = 55_998 })
+            .SecurityWarnings.Should().BeEmpty();
+
+        var external = new OpcUaServerHost(
+            Array.Empty<SimulatorDeviceSource>(),
+            new OpcUaHostOptions { BindHost = "0.0.0.0", Port = 55_997 });
+
+        external.SecurityWarnings.Should().HaveCount(1);
+        external.SecurityWarnings[0].Should().Contain("0.0.0.0");
+
+        // 対外公開 + 書き込み許可 + None 許可なら、それぞれの危険について警告する。
+        var exposed = new OpcUaServerHost(
+            Array.Empty<SimulatorDeviceSource>(),
+            new OpcUaHostOptions { BindHost = "0.0.0.0", Port = 55_996, WriteAccess = true, AllowInsecure = true });
+
+        exposed.SecurityWarnings.Should().HaveCount(3);
+        exposed.SecurityWarnings.Should().ContainSingle(w => w.Contains("書き込み"));
+        exposed.SecurityWarnings.Should().ContainSingle(w => w.Contains("MessageSecurityMode.None"));
+    }
+
+    [Fact]
+    public async Task Server_RejectsWrite_WhenWriteAccessDisabled()
+    {
+        var simulator = new MitsubishiMCSimulator(MitsubishiPLCSeries.QJ71E71_Binary_Station1);
+        await simulator.StartAsync(0);
+        var host = new OpcUaServerHost(new[] { CreateSource(simulator) }, TestOptions(writeAccess: false));
+        var configuration = await CreateClientConfigurationAsync();
+        ISession? session = null;
+        try
+        {
+            await host.StartAsync();
+            session = await ConnectAsync(configuration, host.EndpointUrl);
+            var nsIndex = (ushort)session.NamespaceUris.GetIndex(DeviceNodeManager.NamespaceUri);
+            var d0 = new NodeId("Mitsubishi/D0", nsIndex);
+
+            // AccessLevel を見ればクライアント側でも書き込み不能だと分かる。
+            (await ReadAccessLevelAsync(session, d0)).Should().Be((uint)AccessLevels.CurrentRead);
+
+            (await WriteStatusCodeAsync(session, d0, (ushort)1234)).Should().Be((uint)StatusCodes.BadNotWritable);
+            simulator.GetDeviceValue(new DeviceAddress("D", 0, 1)).Should().BeNull("書き込みはメモリへ到達しない");
+        }
+        finally
+        {
+            if (session != null)
+            {
+                await session.CloseAsync(CancellationToken.None);
+            }
+
+            await host.DisposeAsync();
+            await simulator.StopAsync();
+        }
+    }
+
+    [Fact]
+    public async Task Server_AdvertisesWriteableAccessLevel_WhenWriteAccessEnabled()
+    {
+        var simulator = new MitsubishiMCSimulator(MitsubishiPLCSeries.QJ71E71_Binary_Station1);
+        await simulator.StartAsync(0);
+        var host = new OpcUaServerHost(new[] { CreateSource(simulator) }, TestOptions(writeAccess: true));
+        var configuration = await CreateClientConfigurationAsync();
+        ISession? session = null;
+        try
+        {
+            await host.StartAsync();
+            session = await ConnectAsync(configuration, host.EndpointUrl);
+            var nsIndex = (ushort)session.NamespaceUris.GetIndex(DeviceNodeManager.NamespaceUri);
+            var d0 = new NodeId("Mitsubishi/D0", nsIndex);
+
+            (await ReadAccessLevelAsync(session, d0)).Should().Be((uint)AccessLevels.CurrentReadOrWrite);
+            await WriteValueAsync(session, d0, (ushort)4321);
+            (await ReadValueAsync(session, d0)).Should().Be((ushort)4321);
+        }
+        finally
+        {
+            if (session != null)
+            {
+                await session.CloseAsync(CancellationToken.None);
+            }
+
+            await host.DisposeAsync();
+            await simulator.StopAsync();
+        }
+    }
+
+    [Fact]
+    public async Task Server_HidesInsecureEndpoint_UntilOptedIn()
+    {
+        var simulator = new MitsubishiMCSimulator(MitsubishiPLCSeries.QJ71E71_Binary_Station1);
+        await simulator.StartAsync(0);
+        var configuration = await CreateClientConfigurationAsync();
+
+        // 既定: セキュリティなしを要求しても None には辿り着けない。
+        var secureOnly = new OpcUaServerHost(new[] { CreateSource(simulator) }, TestOptions(allowInsecure: false));
+        try
+        {
+            await secureOnly.StartAsync();
+            var selected = await CoreClientUtils.SelectEndpointAsync(
+                configuration, secureOnly.EndpointUrl, useSecurity: false, 15000, Telemetry, CancellationToken.None);
+            selected.Should().NotBeNull();
+            selected!.SecurityMode.Should().NotBe(MessageSecurityMode.None, "None は既定で広告しない (#86)");
+        }
+        finally
+        {
+            await secureOnly.DisposeAsync();
+        }
+
+        // オプトイン: 明示的に立てたときだけ None が選べる。
+        var optedIn = new OpcUaServerHost(new[] { CreateSource(simulator) }, TestOptions(allowInsecure: true));
+        try
+        {
+            await optedIn.StartAsync();
+            var selected = await CoreClientUtils.SelectEndpointAsync(
+                configuration, optedIn.EndpointUrl, useSecurity: false, 15000, Telemetry, CancellationToken.None);
+            selected.Should().NotBeNull();
+            selected!.SecurityMode.Should().Be(MessageSecurityMode.None);
+        }
+        finally
+        {
+            await optedIn.DisposeAsync();
+            await simulator.StopAsync();
+        }
+    }
+
+    [Fact]
+    public async Task Server_RegeneratesCertificate_WhenBindAddressChanges()
+    {
+        // バインドを変えると既存の自己署名証明書の SAN が現在のエンドポイントと合わなくなる。
+        // SDK は再生成せず BadConfigurationError を投げるため、自動で作り直すことを確認する (#86)。
+        var pkiRoot = Path.Combine(Path.GetTempPath(), "unified-device-simulator-opcua-test-pki", Guid.NewGuid().ToString("N"));
+        var first = new OpcUaServerHost(
+            Array.Empty<SimulatorDeviceSource>(),
+            new OpcUaHostOptions { Port = 55_995, PkiRoot = pkiRoot });
+        try
+        {
+            await first.StartAsync();
+            first.SecurityWarnings.Should().NotContain(w => w.Contains("証明書"));
+        }
+        finally
+        {
+            await first.DisposeAsync();
+        }
+
+        var second = new OpcUaServerHost(
+            Array.Empty<SimulatorDeviceSource>(),
+            new OpcUaHostOptions { Port = 55_994, BindHost = "127.0.0.2", PkiRoot = pkiRoot });
+        try
+        {
+            await second.StartAsync();
+            second.BindAddress.Should().Be("127.0.0.2");
+            second.SecurityWarnings.Should().Contain(w => w.Contains("証明書"), "バインド変更の再生成を警告として残す");
+        }
+        finally
+        {
+            await second.DisposeAsync();
+            Directory.Delete(pkiRoot, recursive: true);
         }
     }
 }

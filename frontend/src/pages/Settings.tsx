@@ -61,7 +61,15 @@ function OpcUaCard({
 }) {
   const { opcua, sims } = useAppState()
   const { t, intl } = useI18n()
-  const ua = form.opcua ?? { enabled: false, port: 4840, range: 100, pkiRoot: null }
+  const ua = form.opcua ?? {
+    enabled: false,
+    port: 4840,
+    range: 100,
+    bindAddress: 'localhost',
+    writeAccess: false,
+    allowInsecure: false,
+    pkiRoot: null,
+  }
 
   // 公開ノード数の概算 = 起動中シミュレータ数 × デバイス種別数 × range。
   const running = useMemo(() => sims.filter((s) => s.running), [sims])
@@ -112,6 +120,41 @@ function OpcUaCard({
               onChange={(e) => patch({ opcua: { ...ua, port: Number(e.target.value) || 0 } })}
             />
           </label>
+          <div>
+            <label className="flex items-center justify-between">
+              <span className="text-slate-300">{t('settings.opcua.bindAddress')}</span>
+              <input
+                className="field w-40 font-mono"
+                value={ua.bindAddress}
+                onChange={(e) => patch({ opcua: { ...ua, bindAddress: e.target.value } })}
+              />
+            </label>
+            <p className="mt-1 text-[11px] leading-relaxed text-slate-500">{t('settings.opcua.bindAddressHint')}</p>
+          </div>
+          <div>
+            <label className="flex items-center justify-between">
+              <span className="text-slate-300">{t('settings.opcua.writeAccess')}</span>
+              <input
+                type="checkbox"
+                checked={ua.writeAccess}
+                onChange={(e) => patch({ opcua: { ...ua, writeAccess: e.target.checked } })}
+                className="accent-cyan-500"
+              />
+            </label>
+            <p className="mt-1 text-[11px] leading-relaxed text-slate-500">{t('settings.opcua.writeAccessHint')}</p>
+          </div>
+          <div>
+            <label className="flex items-center justify-between">
+              <span className="text-slate-300">{t('settings.opcua.allowInsecure')}</span>
+              <input
+                type="checkbox"
+                checked={ua.allowInsecure}
+                onChange={(e) => patch({ opcua: { ...ua, allowInsecure: e.target.checked } })}
+                className="accent-cyan-500"
+              />
+            </label>
+            <p className="mt-1 text-[11px] leading-relaxed text-slate-500">{t('settings.opcua.allowInsecureHint')}</p>
+          </div>
           <div>
             <label className="flex items-center justify-between">
               <span className="text-slate-300">{t('settings.opcua.range')}</span>

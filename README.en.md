@@ -169,9 +169,11 @@ dotnet test --collect:"XPlat Code Coverage"
 ## Security
 
 The Web GUI, REST API and SignalR require an authenticated user. The OPC UA publishing layer is
-separate from the REST API and is intended for use on a trusted network only. See
-[SECURITY.md](SECURITY.md) for the reporting procedure, supported versions, and the anonymous access
-defined by specification.
+separate from the REST API, and by default it listens on **loopback only, with writes and
+`MessageSecurityMode.None` closed** — a read-only publication (#86). To publish it externally, point
+`--opcua-bind` (or let it follow `--bind`) at the desired address and enable writes and None from the
+Settings screen if required. See [SECURITY.md](SECURITY.md) for the reporting procedure, supported
+versions, and the anonymous access defined by specification.
 
 This repository is maintained by an individual; no contractual response time (SLA) is established.
 Organisations requiring contractual support should make contact through their employer.

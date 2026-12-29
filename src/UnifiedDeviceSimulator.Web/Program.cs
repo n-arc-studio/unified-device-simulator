@@ -469,6 +469,8 @@ internal static class Program
               --allow-any-path    上記の制限を撤廃する (信頼できる環境のみ)
               --open              起動完了後に既定のブラウザで UI を開く
               --opcua-port <n>    OPC UA 公開のポートを上書き (既定: 設定ファイルの 4840。0 で自動)
+              --opcua-bind <addr> OPC UA 公開の待ち受けアドレス (--bind に追従。既定: localhost)
+              --opcua-allow-insecure  OPC UA で MessageSecurityMode.None も広告する (既定は Basic256Sha256 のみ)
               --no-opcua          OPC UA 公開を無効化する
               --opcua-pki-root <dir>  OPC UA 証明書の保存先を上書き (コンテナでの永続化用)
               --help, -h          このヘルプを表示

@@ -10,10 +10,12 @@ namespace UnifiedDeviceSimulator.OpcUa;
 public sealed class OpcUaSimulatorServer : StandardServer
 {
     private readonly IReadOnlyList<SimulatorDeviceSource> _sources;
+    private readonly bool _writeAccess;
 
-    public OpcUaSimulatorServer(IReadOnlyList<SimulatorDeviceSource> sources)
+    public OpcUaSimulatorServer(IReadOnlyList<SimulatorDeviceSource> sources, bool writeAccess = false)
     {
         _sources = sources;
+        _writeAccess = writeAccess;
     }
 
     /// <summary>
@@ -27,7 +29,7 @@ public sealed class OpcUaSimulatorServer : StandardServer
         IServerInternal server,
         ApplicationConfiguration configuration)
     {
-        var nodeManager = new DeviceNodeManager(server, configuration, _sources);
+        var nodeManager = new DeviceNodeManager(server, configuration, _sources, _writeAccess);
         DeviceNodes = nodeManager;
         return new MasterNodeManager(server, configuration, null, nodeManager);
     }
