@@ -1,4 +1,4 @@
-namespace UnifiedDeviceSimulator.OpcUa;
+﻿namespace UnifiedDeviceSimulator.OpcUa;
 
 /// <summary>
 /// <see cref="OpcUaServerHost"/> の起動オプション (#86)。

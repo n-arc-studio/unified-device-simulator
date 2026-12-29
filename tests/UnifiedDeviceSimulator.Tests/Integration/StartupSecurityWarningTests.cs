@@ -1,4 +1,4 @@
-using FluentAssertions;
+﻿using FluentAssertions;
 using Microsoft.Extensions.Logging;
 using UnifiedDeviceSimulator.Hosting;
 using UnifiedDeviceSimulator.Web;
