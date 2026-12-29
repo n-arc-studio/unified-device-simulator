@@ -332,7 +332,7 @@ internal static class Program
     /// <param name="logger">ホストのロガー</param>
     /// <param name="options">起動オプション</param>
     /// <param name="opcuaStatus">OPC UA 公開の実状態</param>
-    private static void LogStartupSecurityWarnings(ILogger logger, WebHostOptions options, OpcUaStatusDto opcuaStatus)
+    internal static void LogStartupSecurityWarnings(ILogger logger, WebHostOptions options, OpcUaStatusDto opcuaStatus)
     {
         if (!LoopbackBind.IsLoopback(options.Bind))
         {
@@ -359,7 +359,7 @@ internal static class Program
     /// </summary>
     /// <param name="status">OPC UA 公開状態</param>
     /// <returns>接続可能性を表す一文（末尾に句点を含む）</returns>
-    private static string DescribeOpcUaExposure(OpcUaStatusDto status) => status switch
+    internal static string DescribeOpcUaExposure(OpcUaStatusDto status) => status switch
     {
         { Running: true } => $"OPC UA 公開（{status.EndpointUrl}）は認証なしで同じネットワークの誰でも接続できます。",
         { Enabled: false } => "OPC UA 公開は無効です。",
