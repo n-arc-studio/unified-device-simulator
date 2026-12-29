@@ -356,11 +356,11 @@ Issue 本文が想定した「任意コード実行」にはなっていない�
 
 | 優先 | タスク | 規模 | 備考 |
 | --- | --- | --- | --- |
-| **P0** | OPC UA のバインドを `--bind` に追従させる。既定 loopback。`--opcua-bind` で明示上書き可 | S | 実質的なバグ修正。`OpcUaServerHost` のコンストラクタ引数追加 |
-| **P0** | `--bind` が非 loopback のとき起動時に警告（コンソール + ログシンク）。OPC UA / CLI / `--allow-any-path` の状態を含む | S | D2 |
-| **P1** | `OpcUaSettings.WriteAccess`（既定 `false`）を追加。`DeviceNodeManager` の `AccessLevel` / `UserAccessLevel` を反映。GUI・`PUT /api/opcua` から設定可 | M | 公開レイヤの位置づけに合わせる |
+| **P0** | OPC UA のバインドを `--bind` に追従させる。既定 loopback。`--opcua-bind` で明示上書き可 | S | **対応済み (#86)**。`OpcUaHostOptions.BindHost` を追加し、`localhost` は `127.0.0.1` へ正規化。`--bind` を明示指定したときは OPC UA も追従する |
+| **P0** | `--bind` が非 loopback のとき起動時に警告（コンソール + ログシンク）。OPC UA / CLI / `--allow-any-path` の状態を含む | S | D2。OPC UA 側の警告は **#86** で `OpcUaServerHost.SecurityWarnings` として実装（ゲートウェイが警告ログへ出す）。Web 全体の警告は未対応 |
+| **P1** | `OpcUaSettings.WriteAccess`（既定 `false`）を追加。`DeviceNodeManager` の `AccessLevel` / `UserAccessLevel` を反映。GUI・`PUT /api/opcua` から設定可 | M | **対応済み (#86)**。無効時は `OnWriteValue` も `BadNotWritable` を返す |
 | **P1** | `GET /api/health` を匿名は `status` のみに縮小。詳細は `View` 以上へ分離。healthcheck を追従 | S | |
-| **P2** | `MessageSecurityMode.None` をオプトイン化（`--opcua-allow-insecure`）。既定は `Basic256Sha256` のみ | M | 統合テストへの影響を先に確認 |
+| **P2** | `MessageSecurityMode.None` をオプトイン化（`--opcua-allow-insecure`）。既定は `Basic256Sha256` のみ | M | **対応済み (#86)**。統合テストは `OpcUaHostOptions.AllowInsecure` で明示的に None を有効化して通した |
 | **P2** | `--allow-any-path` 指定時に警告 + `/api/health` に `pathRestriction` を追加 | S | |
 | **P2** | `docker-compose.yml` の `4840:4840` を `127.0.0.1:4840:4840` に変更、またはコメントで LAN 公開手順を明記 | S | README の注意書きと実ファイルの食い違いを解消 |
 | **P3** | README に HTTPS リバースプロキシ設定例、`dotnet run` 直接起動時の公開チェックリスト | S | 文書のみ |
@@ -398,9 +398,12 @@ Issue 本文の Alternative Solutions と同じ結論を、実測に基づいて
 | `/api/users` | 401 | 403 | 403 | 200 |
 | `GET /api/audit` | 401 | 200 | 200 | 200 |
 | `/hubs/live`（SignalR） | 401 | 購読可 | 購読可 | 購読可 |
-| **OPC UA `opc.tcp://…:4840`** | **閲覧・書込可** | 閲覧・書込可 | 閲覧・書込可 | 閲覧・書込可 |
+| OPC UA `opc.tcp://…:4840`（#86 以降の既定） | 閲覧可（loopback 限定・書込 `BadNotWritable`） | 同左 | 同左 | 同左 |
+| ~~**OPC UA `opc.tcp://…:4840`**（#86 対応前）~~ | ~~**閲覧・書込可**~~ | ~~閲覧・書込可~~ | ~~閲覧・書込可~~ | ~~閲覧・書込可~~ |
 
-最終行が本レポートの要点。他の全経路はロールで守られており、OPC UA だけが認証体系の外にある。
+~~最終行が本レポートの要点。他の全経路はロールで守られており、OPC UA だけが認証体系の外にある。~~
+→ **#86 で解消**。OPC UA は既定でループバックのみ・書き込み閉鎖・`Basic256Sha256` のみとなり、
+対外公開と書き込みは明示的なオプトインになった。OPC UA のユーザートークン導入は #72 の残課題として引き続き未対応。
 
 ## 付録 B. 再現手順
 

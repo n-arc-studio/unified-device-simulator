@@ -77,6 +77,32 @@ public sealed class OpcUaGateway : IAsyncDisposable
         }
     }
 
+    /// <summary>起動中のバインドアドレス。未起動時は空文字 (#86)。</summary>
+    public string BindAddress
+    {
+        get
+        {
+            lock (_sync)
+            {
+                return _host?.BindAddress ?? string.Empty;
+            }
+        }
+    }
+
+    /// <summary>
+    /// 起動設定が抱えるセキュリティ上の注意 (#86)。未起動時は空。
+    /// </summary>
+    public IReadOnlyList<string> SecurityWarnings
+    {
+        get
+        {
+            lock (_sync)
+            {
+                return _host?.SecurityWarnings ?? Array.Empty<string>();
+            }
+        }
+    }
+
     /// <summary>公開中のシミュレータ名（識別子）の一覧。</summary>
     public IReadOnlyList<string> PublishedNames
     {
@@ -93,12 +119,12 @@ public sealed class OpcUaGateway : IAsyncDisposable
     /// <summary>
     /// OPC UA サーバを起動する。既に公開しているシミュレータはそのままアドレス空間に載る。
     /// </summary>
-    /// <param name="port">リッスンポート。0 の場合は空きポートを自動選択。</param>
-    /// <param name="pkiRoot">証明書ストアのルート。未指定時は一時ディレクトリ。</param>
+    /// <param name="options">起動オプション。未指定時はループバック限定・読み取り専用・安全ポリシーのみ (#86)。</param>
     /// <param name="cancellationToken">キャンセルトークン</param>
     /// <exception cref="InvalidOperationException">既に起動している場合</exception>
-    public async Task StartAsync(int port = DefaultPort, string? pkiRoot = null, CancellationToken cancellationToken = default)
+    public async Task StartAsync(OpcUaHostOptions? options = null, CancellationToken cancellationToken = default)
     {
+        var requested = options ?? new OpcUaHostOptions();
         OpcUaServerHost host;
         int published;
 
@@ -109,19 +135,27 @@ public sealed class OpcUaGateway : IAsyncDisposable
                 throw new InvalidOperationException("OPC UA ゲートウェイは既に起動しています");
             }
 
-            host = new OpcUaServerHost(_sources.Values.ToList(), pkiRoot, port);
+            host = new OpcUaServerHost(_sources.Values.ToList(), requested);
             _host = host;
             published = _sources.Count;
         }
 
         try
         {
-            EnsurePortAvailable(port);
+            EnsurePortAvailable(host.BindAddress, requested.Port);
             await host.StartAsync(cancellationToken).ConfigureAwait(false);
         }
         catch
         {
-            await host.DisposeAsync().ConfigureAwait(false);
+            try
+            {
+                await host.DisposeAsync().ConfigureAwait(false);
+            }
+            catch
+            {
+                // 後始末の失敗で起動失敗の理由を隠さない。
+            }
+
             lock (_sync)
             {
                 if (ReferenceEquals(_host, host))
@@ -134,9 +168,15 @@ public sealed class OpcUaGateway : IAsyncDisposable
         }
 
         _logger.LogInformation(
-            "OPC UA ゲートウェイを開始しました: {Endpoint}（公開 {Count} 台）",
+            "OPC UA ゲートウェイを開始しました: {Endpoint}（公開 {Count} 台・書き込み {Write}）",
             host.EndpointUrl,
-            published);
+            published,
+            host.WriteAccess ? "可" : "不可");
+
+        foreach (var warning in host.SecurityWarnings)
+        {
+            _logger.LogWarning("OPC UA セキュリティ: {Warning}", warning);
+        }
     }
 
     /// <summary>OPC UA サーバを停止する。公開対象の登録は保持される（再起動で復元）。</summary>
@@ -220,25 +260,32 @@ public sealed class OpcUaGateway : IAsyncDisposable
     /// OPC UA スタックはバインドに失敗しても例外を投げずに「繋がらないサーバ」として
     /// 起動を完了することがあるため、失敗理由を明確な例外にして呼び出し側へ伝える。
     /// </summary>
+    /// <param name="bindAddress">バインドするアドレス（<see cref="OpcUaServerHost.BindAddress"/> の正規化済み値）。</param>
     /// <param name="port">確認するポート。0 以下（自動払い出し）は何もしない。</param>
     /// <exception cref="InvalidOperationException">ポートが使用中の場合</exception>
-    private static void EnsurePortAvailable(int port)
+    private static void EnsurePortAvailable(string bindAddress, int port)
     {
         if (port <= 0)
         {
             return;
         }
 
+        // 実際にバインドするアドレスと同じ場所で確認しないと、
+        // ループバック限定の公開なのに全アドレス用のポートが空いているかだけを見て誤判定する。
+        var address = System.Net.IPAddress.TryParse(bindAddress.Trim('[', ']'), out var parsed)
+            ? parsed
+            : System.Net.IPAddress.Any;
+
         try
         {
-            var probe = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Any, port);
+            var probe = new System.Net.Sockets.TcpListener(address, port);
             probe.Start();
             probe.Stop();
         }
         catch (System.Net.Sockets.SocketException ex)
         {
             throw new InvalidOperationException(
-                $"OPC UA ポート {port} は既に使用中です。他のプロセスが待機しているか、設定で別ポートを指定してください。",
+                $"OPC UA ポート {port}（{bindAddress}）は既に使用中です。他のプロセスが待機しているか、設定で別ポートを指定してください。",
                 ex);
         }
     }

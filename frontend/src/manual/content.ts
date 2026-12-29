@@ -993,6 +993,18 @@ export const manualSections: ManualSection[] = [
             L('証明書ストアの保存先', 'Certificate store location'),
             L('自己署名証明書と信頼リストを置くフォルダ。空欄なら ~/.unified-device-simulator/opcua-pki', 'Folder for the self-signed certificate and the trust lists. Empty means ~/.unified-device-simulator/opcua-pki'),
           ],
+          [
+            L('バインドアドレス', 'Bind address'),
+            L('待ち受けるアドレス。既定は 127.0.0.1（この端末専用）。外部から接続される場合だけ 0.0.0.0 などに変えます', 'The address to listen on. The default 127.0.0.1 serves this machine only; change it to 0.0.0.0 and the like only when clients connect from elsewhere'),
+          ],
+          [
+            L('書き込みを許可する', 'Allow writes'),
+            L('オフにすると OPC UA クライアントからの書き込みは拒否されます（既定はオフ）', 'While off, writes from OPC UA clients are refused. This is the default'),
+          ],
+          [
+            L('セキュリティポリシー None を許可', 'Allow the None security policy'),
+            L('暗号化なしの接続を許します。既定はオフで、Basic256Sha256 のみが案内されます', 'Permits unencrypted connections. Off by default, so only Basic256Sha256 is advertised'),
+          ],
         ],
       },
       {
@@ -1007,6 +1019,13 @@ export const manualSections: ManualSection[] = [
         text: L(
           'OPC UA サーバーは起動時に自己署名証明書を「証明書ストアの保存先」へ作ります。既定のパスは起動ごとに変わらないため、そのフォルダを削除しない限り同じ証明書が再利用され、クライアント側の信頼設定は再起動を跨いで有効です。証明書を作り直したいときは、サーバーを停止してからフォルダごと削除してください。コンテナ運用では、このパスをボリュームに写さないと再起動のたびに新しい証明書になります。',
           'The OPC UA server writes a self-signed certificate into the "Certificate store location" when it starts. That default path is stable across runs, so unless you delete the folder the same certificate is reused and client-side trust survives a restart. To force a new certificate, stop the server and delete the folder. In a container, map this path to a volume, otherwise every restart generates a fresh certificate.',
+        ),
+      },
+      {
+        kind: 'note',
+        text: L(
+          'バインドアドレスを 0.0.0.0 などの外部向けにすると、サーバーログに警告が出ます。書き込み許可やセキュリティポリシー None を有効にしている場合は、その内容もあわせて警告します。バインドアドレスを変えると OPC UA は自動的に再接続し、自己署名証明書は作り直されるので、OPC クライアント側は証明書の再信頼が必要です。',
+          'A bind address such as 0.0.0.0 logs a warning on the server, with extra warnings when write access or the None security policy is also enabled. Changing the bind address reconnects OPC UA and reissues the self-signed certificate, so OPC clients must trust it again.',
         ),
       },
       {

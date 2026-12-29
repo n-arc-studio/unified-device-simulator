@@ -74,6 +74,9 @@ public sealed class DeviceNodeManager : CustomNodeManager2
     /// <summary>公開中のリソース。キーは <see cref="SimulatorDeviceSource.Name"/>。</summary>
     private readonly Dictionary<string, PublishedResource> _published = new(StringComparer.Ordinal);
 
+    /// <summary>書き込みを許可するか (#86)。false のときノードは読み取り専用になる。</summary>
+    private readonly bool _writeAccess;
+
     private BaseObjectState? _resourcesFolder;
     private BaseObjectTypeState? _ctrlConfigurationType;
     private BaseObjectTypeState? _ctrlResourceType;
@@ -85,11 +88,13 @@ public sealed class DeviceNodeManager : CustomNodeManager2
     public DeviceNodeManager(
         IServerInternal server,
         ApplicationConfiguration configuration,
-        IReadOnlyList<SimulatorDeviceSource> sources)
+        IReadOnlyList<SimulatorDeviceSource> sources,
+        bool writeAccess = false)
         : base(server, configuration, NamespaceUri, PlcOpenNamespaceUri)
     {
         ArgumentNullException.ThrowIfNull(sources);
         _pendingSources = new List<SimulatorDeviceSource>(sources);
+        _writeAccess = writeAccess;
     }
 
     /// <inheritdoc/>
@@ -330,8 +335,9 @@ public sealed class DeviceNodeManager : CustomNodeManager2
             DisplayName = new LocalizedText(nodeName),
             DataType = device.IsWord ? DataTypeIds.UInt16 : DataTypeIds.Boolean,
             ValueRank = -1,
-            AccessLevel = AccessLevels.CurrentReadOrWrite,
-            UserAccessLevel = AccessLevels.CurrentReadOrWrite,
+            // 書き込みを閉じた公開では CurrentRead のみを広告し、クライアント側でも書き込み不能に見えるようにする (#86)。
+            AccessLevel = _writeAccess ? AccessLevels.CurrentReadOrWrite : AccessLevels.CurrentRead,
+            UserAccessLevel = _writeAccess ? AccessLevels.CurrentReadOrWrite : AccessLevels.CurrentRead,
             Value = device.IsWord ? (object)(ushort)0 : false,
         };
 
@@ -357,6 +363,12 @@ public sealed class DeviceNodeManager : CustomNodeManager2
             ref StatusCode statusCode,
             ref DateTime timestamp) =>
         {
+            // AccessLevel を CurrentRead にしても SDK は委譲を呼ぶため、実体側でも断る (#86)。
+            if (!_writeAccess)
+            {
+                return new ServiceResult(StatusCodes.BadNotWritable);
+            }
+
             WriteDeviceValue(source.Simulator, plcAddress, device.IsWord, value);
             return ServiceResult.Good;
         };

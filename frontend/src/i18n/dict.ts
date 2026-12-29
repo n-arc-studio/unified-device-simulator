@@ -387,6 +387,12 @@ export const ja = {
   'cli.headless.doc.uaPort': 'OPC UA のリッスンポート。0 で空きポートを自動選択。',
   'cli.headless.doc.uaRange':
     'OPC UA に公開するアドレスの範囲です。ノード数は「起動中シミュレータ数 × デバイス種別数 × この値」になります。大きくすると参照できる範囲は広がりますが、アドレス空間の構築と OPC クライアントの閲覧が遅くなります。必要最小限の範囲に収めることを推奨します。1 以上。',
+  'cli.headless.doc.uaBind':
+    'OPC UA の待ち受けアドレス。既定は localhost で、127.0.0.1 として扱います。0.0.0.0 にすると同一ネットワーク上から接続できます。',
+  'cli.headless.doc.uaWrite':
+    'OPC UA 経由の書き込みを許可するか。既定は false で、公開は読み取り専用です。有効にするとクライアントがデバイス値を書き換えられます。',
+  'cli.headless.doc.uaInsecure':
+    'MessageSecurityMode.None を広告するか。既定は false で Basic256Sha256 のみです。証明書を使えないクライアント向けのオプトインです。',
   'cli.headless.doc.uaPki': '自己署名証明書の保存先。省略時は一時ディレクトリ。',
   'cli.headless.err.json': 'JSON を解析できません: {msg}',
   'cli.headless.err.empty': 'シミュレータが 1 件も指定されていません',
@@ -420,6 +426,15 @@ export const ja = {
     'OPC UA はシミュレータではなく、起動中のシミュレータ全体を公開するレイヤです。有効にすると、一覧で起動しているデバイスがそのまま OPC UA クライアントから参照できます。',
   'settings.opcua.enabled': 'OPC UA で公開する',
   'settings.opcua.port': 'リッスンポート',
+  'settings.opcua.bindAddress': 'バインドアドレス',
+  'settings.opcua.bindAddressHint':
+    'localhost は 127.0.0.1 として扱います。0.0.0.0 や NIC のアドレスを指定すると、同一ネットワーク上のクライアントから接続できるようになります。',
+  'settings.opcua.writeAccess': 'OPC UA からの書き込みを許可',
+  'settings.opcua.writeAccessHint':
+    '無効（既定）は読み取り専用の公開です。有効にすると OPC UA クライアントがデバイス値を書き換えられるようになります。',
+  'settings.opcua.allowInsecure': 'セキュリティなし (None) も広告',
+  'settings.opcua.allowInsecureHint':
+    '既定は Basic256Sha256 のみを広告します。証明書を用意できないクライアント向けに、信頼できるネットワークへ限定して有効化してください。',
   'settings.opcua.range': '公開するアドレス数（デバイス種別あたり・0 番地〜）',
   'settings.opcua.rangeHint':
     'OPC UA に公開するアドレスの範囲です。ノード数は「起動中シミュレータ数 × デバイス種別数 × この値」になります。大きくすると参照できる範囲は広がりますが、アドレス空間の構築と OPC クライアントの閲覧が遅くなります。必要最小限の範囲に収めることを推奨します。',
@@ -888,6 +903,12 @@ export const en: Record<TKey, string> = {
   'cli.headless.doc.uaPort': 'OPC UA listen port. 0 picks a free port.',
   'cli.headless.doc.uaRange':
     'The address range to publish over OPC UA. The node count is "running simulators × device types × this value". Raising it widens what you can browse, but slows down building the address space and browsing it from an OPC client. Keep it to the minimum you need. At least 1.',
+  'cli.headless.doc.uaBind':
+    'The OPC UA bind address. Defaults to localhost, which is treated as 127.0.0.1. Use 0.0.0.0 to accept clients from the same network.',
+  'cli.headless.doc.uaWrite':
+    'Whether to allow writes over OPC UA. Defaults to false, so publishing is read-only. Enabling it lets clients change device values.',
+  'cli.headless.doc.uaInsecure':
+    'Whether to advertise MessageSecurityMode.None. Defaults to false so only Basic256Sha256 is offered. An opt-in for clients without certificates.',
   'cli.headless.doc.uaPki': 'Where self-signed certificates are stored. Defaults to a temp folder.',
   'cli.headless.err.json': 'Cannot parse the JSON: {msg}',
   'cli.headless.err.empty': 'No simulator is configured',
@@ -921,6 +942,15 @@ export const en: Record<TKey, string> = {
     'OPC UA is not a simulator; it is a layer that publishes every running simulator. When enabled, the devices you start in the list become visible to OPC UA clients.',
   'settings.opcua.enabled': 'Publish over OPC UA',
   'settings.opcua.port': 'Listen port',
+  'settings.opcua.bindAddress': 'Bind address',
+  'settings.opcua.bindAddressHint':
+    'localhost is treated as 127.0.0.1. Use 0.0.0.0 or a NIC address to let clients on the same network connect.',
+  'settings.opcua.writeAccess': 'Allow writes over OPC UA',
+  'settings.opcua.writeAccessHint':
+    'Disabled (the default) publishes read-only. Enabling it lets OPC UA clients change device values.',
+  'settings.opcua.allowInsecure': 'Also advertise no security (None)',
+  'settings.opcua.allowInsecureHint':
+    'Only Basic256Sha256 is advertised by default. Enable this for clients that cannot provide certificates, on trusted networks only.',
   'settings.opcua.range': 'Published addresses per device type (from address 0)',
   'settings.opcua.rangeHint':
     'The address range to publish over OPC UA. The node count is "running simulators × device types × this value". Raising it widens what you can browse, but slows down building the address space and browsing it from an OPC client. Keep it to the minimum you need.',

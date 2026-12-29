@@ -1,4 +1,5 @@
-﻿using Microsoft.Extensions.Logging;
+﻿using System.Globalization;
+using Microsoft.Extensions.Logging;
 using UnifiedDeviceSimulator.Core;
 using UnifiedDeviceSimulator.OpcUa;
 
@@ -19,7 +20,7 @@ public sealed class OpcUaPublishingService : IAsyncDisposable
     private readonly ILogger _logger;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private OpcUaSettings _settings;
-    private int _activePort = -1;
+    private string? _activeSignature;
     private string? _lastError;
 
     /// <summary>
@@ -27,7 +28,7 @@ public sealed class OpcUaPublishingService : IAsyncDisposable
     /// </summary>
     /// <param name="manager">公開対象となるシミュレータマネージャ</param>
     /// <param name="loggerFactory">ロガーファクトリ</param>
-    /// <param name="settings">公開設定（省略時は既定: 有効 / 4840 / 100 点）</param>
+    /// <param name="settings">公開設定（省略時は既定: 有効 / 4840 / 100 点 / localhost バインド / 読み取り専用）</param>
     public OpcUaPublishingService(
         SimulatorManager manager,
         ILoggerFactory loggerFactory,
@@ -50,6 +51,9 @@ public sealed class OpcUaPublishingService : IAsyncDisposable
         _gateway.EndpointUrl,
         _gateway.Port,
         _settings.Range,
+        _gateway.IsRunning ? _gateway.BindAddress : string.Empty,
+        _settings.WriteAccess,
+        _settings.AllowInsecure,
         _gateway.IsRunning ? _gateway.PublishedNames : Array.Empty<string>(),
         _lastError);
 
@@ -80,21 +84,24 @@ public sealed class OpcUaPublishingService : IAsyncDisposable
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            // ポート変更は再バインドが必要なため再起動する。未起動時に 0 と比較して誤再起動しないよう
-            // ゲートウェイの実ポートではなく、起動に使用したポートを覚えている。
-            if (_gateway.IsRunning && settings.Port != _activePort)
+            var signature = HostSignature(settings);
+
+            // バインド・書き込み権限・セキュリティポリシーは起動時にしか決まらないため、
+            // どれが変わっても再起動が必要。未起動時に空シグネチャと比較して誤再起動しないよう、
+            // ゲートウェイの実状態ではなく「起動に使用した設定」を覚えている。
+            if (_gateway.IsRunning && !string.Equals(signature, _activeSignature, StringComparison.Ordinal))
             {
                 await _gateway.StopAsync().ConfigureAwait(false);
-                _activePort = -1;
+                _activeSignature = null;
             }
 
             if (settings.Enabled && !_gateway.IsRunning)
             {
                 try
                 {
-                    await _gateway.StartAsync(settings.Port, settings.PkiRoot, cancellationToken)
+                    await _gateway.StartAsync(BuildHostOptions(settings), cancellationToken)
                         .ConfigureAwait(false);
-                    _activePort = settings.Port;
+                    _activeSignature = signature;
                     _lastError = null;
                 }
                 catch (Exception ex)
@@ -109,7 +116,7 @@ public sealed class OpcUaPublishingService : IAsyncDisposable
             else if (!settings.Enabled && _gateway.IsRunning)
             {
                 await _gateway.StopAsync().ConfigureAwait(false);
-                _activePort = -1;
+                _activeSignature = null;
                 _lastError = null;
             }
 
@@ -137,7 +144,31 @@ public sealed class OpcUaPublishingService : IAsyncDisposable
         {
             throw new ArgumentOutOfRangeException(nameof(settings), "公開するアドレス数は 1 以上を指定してください");
         }
+
+        if (string.IsNullOrWhiteSpace(settings.BindAddress))
+        {
+            throw new ArgumentOutOfRangeException(nameof(settings), "OPC UA のバインドアドレスを指定してください");
+        }
     }
+
+    /// <summary>設定から <see cref="OpcUaHostOptions"/> を組み立てる (#86)。</summary>
+    private static OpcUaHostOptions BuildHostOptions(OpcUaSettings settings) => new()
+    {
+        Port = settings.Port,
+        PkiRoot = settings.PkiRoot,
+        BindHost = settings.BindAddress,
+        WriteAccess = settings.WriteAccess,
+        AllowInsecure = settings.AllowInsecure,
+    };
+
+    /// <summary>
+    /// ゲートウェイの再起動が必要かどうかを判定するためのキー。
+    /// 起動時にしか反映できない項目だけを数える（公開アドレス数はライブ同期できるため除外）。
+    /// </summary>
+    private static string HostSignature(OpcUaSettings settings) =>
+        string.Create(
+            CultureInfo.InvariantCulture,
+            $"{settings.Port}|{settings.BindAddress}|{settings.PkiRoot}|{settings.WriteAccess}|{settings.AllowInsecure}");
 
     /// <summary>マネージャの起動中シミュレータすべてを公開集合へ同期する。</summary>
     private void PublishAll() =>

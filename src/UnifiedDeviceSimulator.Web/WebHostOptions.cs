@@ -17,6 +17,9 @@ public sealed class WebHostOptions
     /// <summary>待ち受けアドレス。</summary>
     public string Bind { get; set; } = "localhost";
 
+    /// <summary><c>--bind</c> が明示的に指定されたかどうか（OPC UA のバインド追従判定に使う）。</summary>
+    public bool BindSpecified { get; set; }
+
     /// <summary>起動時に読み込む JSON 設定ファイルのパス（省略可）。</summary>
     public string? ConfigPath { get; set; }
 
@@ -77,6 +80,18 @@ public sealed class WebHostOptions
     /// </summary>
     public string? OpcUaPkiRoot { get; set; }
 
+    /// <summary>
+    /// OPC UA 公開のバインドアドレス上書き (#86)。未指定なら <c>--bind</c> の値に追従し、
+    /// <c>--bind</c> も未指定なら設定ファイルの値を使う。
+    /// </summary>
+    public string? OpcUaBindAddress { get; set; }
+
+    /// <summary>
+    /// OPC UA で <c>MessageSecurityMode.None</c> を広告するかどうかの上書き (#86)。
+    /// 既定（未指定）は設定ファイルの値で、通常は広告しない。
+    /// </summary>
+    public bool? OpcUaAllowInsecure { get; set; }
+
     /// <summary>ヘルプ表示が要求されたかどうか。</summary>
     public bool ShowHelp { get; set; }
 
@@ -99,6 +114,7 @@ public sealed class WebHostOptions
                     break;
                 case "--bind":
                     o.Bind = RequireValue(args, i, "--bind");
+                    o.BindSpecified = true;
                     i++;
                     break;
                 case "--config":
@@ -150,6 +166,13 @@ public sealed class WebHostOptions
                     o.OpcUaPkiRoot = RequireValue(args, i, "--opcua-pki-root");
                     i++;
                     break;
+                case "--opcua-bind":
+                    o.OpcUaBindAddress = RequireValue(args, i, "--opcua-bind");
+                    i++;
+                    break;
+                case "--opcua-allow-insecure":
+                    o.OpcUaAllowInsecure = true;
+                    break;
                 case "--help":
                 case "-h":
                     o.ShowHelp = true;
@@ -174,6 +197,8 @@ public sealed class WebHostOptions
 
     /// <summary>
     /// 設定ファイルの OPC UA 設定へコマンドライン上書きを適用する (#47)。
+    /// バインドは <c>--opcua-bind</c> が最優先。それが無ければ <c>--bind</c> に追従し (#86)、
+    /// <c>--bind</c> も未指定なら設定ファイルの値を尊重する。
     /// </summary>
     /// <param name="stored">設定ファイルに保存されていた設定</param>
     /// <returns>起動に使用する設定</returns>
@@ -195,6 +220,21 @@ public sealed class WebHostOptions
         if (!string.IsNullOrWhiteSpace(OpcUaPkiRoot))
         {
             result.PkiRoot = OpcUaPkiRoot;
+        }
+
+        if (!string.IsNullOrWhiteSpace(OpcUaBindAddress))
+        {
+            result.BindAddress = OpcUaBindAddress!;
+        }
+        else if (BindSpecified)
+        {
+            // Web と同じインターフェースにしか待ち受けないようにする (#86)。
+            result.BindAddress = Bind;
+        }
+
+        if (OpcUaAllowInsecure is not null)
+        {
+            result.AllowInsecure = OpcUaAllowInsecure.Value;
         }
 
         return result;

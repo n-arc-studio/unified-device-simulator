@@ -184,6 +184,12 @@ export interface OpcUaSettingsDto {
   enabled: boolean
   port: number
   range: number
+  /** 待ち受けアドレス。既定 localhost（実効値 127.0.0.1）(#86) */
+  bindAddress: string
+  /** OPC UA 経由の書き込みを許可するか。既定 false（読み取り専用）(#86) */
+  writeAccess: boolean
+  /** MessageSecurityMode.None を広告するか。既定 false（Basic256Sha256 のみ）(#86) */
+  allowInsecure: boolean
   pkiRoot: string | null
 }
 
@@ -194,6 +200,12 @@ export interface OpcUaStatusDto {
   endpointUrl: string
   port: number
   range: number
+  /** 実際にバインドしているアドレス。未起動時は空文字 (#86) */
+  bindAddress: string
+  /** 書き込みを許可しているか (#86) */
+  writeAccess: boolean
+  /** MessageSecurityMode.None を広告しているか (#86) */
+  allowInsecure: boolean
   published: string[]
   error: string | null
 }

@@ -593,7 +593,7 @@ public static class SimulatorApiEndpoints
         // GET /api/opcua — 公開状態（エンドポイント URL と公開中のシミュレータ）
         group.MapGet("/opcua", () => Results.Ok(opcua.Status)).WithTags("OpcUa").WithSummary("公開状態（エンドポイント URL と公開中のシミュレータ）");
 
-        // PUT /api/opcua — 公開設定を適用（有効化 / ポート変更 / 公開アドレス数変更）
+        // PUT /api/opcua — 公開設定を適用（有効化 / ポート・バインド変更 / 書き込み許可 / 公開アドレス数変更）
         group.MapPut("/opcua", async (OpcUaSettings body, CancellationToken cancellationToken) =>
         {
             try
@@ -604,6 +604,6 @@ public static class SimulatorApiEndpoints
             {
                 return Results.BadRequest(new { error = ex.Message });
             }
-        }).RequireAuthorization(SimulatorPolicies.Configure).WithTags("OpcUa").WithSummary("公開設定を適用（有効化 / ポート変更 / 公開アドレス数変更）");
+        }).RequireAuthorization(SimulatorPolicies.Configure).WithTags("OpcUa").WithSummary("公開設定を適用（有効化 / ポート・バインド変更 / 書き込み許可 / 公開アドレス数変更）");
     }
 }
