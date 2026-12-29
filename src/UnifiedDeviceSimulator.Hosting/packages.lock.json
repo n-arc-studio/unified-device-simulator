@@ -2,6 +2,28 @@
   "version": 1,
   "dependencies": {
     "net10.0": {
+      "Microsoft.Extensions.DependencyInjection": {
+        "type": "Transitive",
+        "resolved": "11.0.1",
+        "contentHash": "jP60yZEsYAVbGHSGHF8oi/QBdDo+X1D0iH21/19Wv5BcUxhCILwjNS3qMAn+IDLiAceN9wXCvBx1VWUaT6Z4YQ==",
+        "dependencies": {
+          "Microsoft.Extensions.DependencyInjection.Abstractions": "11.0.1"
+        }
+      },
+      "Microsoft.Extensions.DependencyInjection.Abstractions": {
+        "type": "Transitive",
+        "resolved": "11.0.1",
+        "contentHash": "mvuQFlzKlwR+g6igrL1So6G1IpOCDwbAHe46fMoynN1nE9G9QS8v6AZYiefkUYS0wq91kr69AgMufn0MuvvDig=="
+      },
+      "Microsoft.Extensions.Logging.Abstractions": {
+        "type": "Transitive",
+        "resolved": "11.0.1",
+        "contentHash": "j+PCC0f+zoadnp5WKUi3nEXgKRzT9YngpHyxxcYeWyf9HnJIbnOYRKXfLnrUwtDhwuBvIiBcNMTNxs7tdeWo/A==",
+        "dependencies": {
+          "Microsoft.Extensions.DependencyInjection.Abstractions": "11.0.1",
+          "System.Diagnostics.DiagnosticSource": "11.0.1"
+        }
+      },
       "Newtonsoft.Json": {
         "type": "Transitive",
         "resolved": "13.0.4",
@@ -47,12 +69,21 @@
         "resolved": "1.5.378.210",
         "contentHash": "iHvoRXUrBs7JzqZR7Q6ZsFxAP8OEHmGxhZ6NX+ysju/MEc+Nebebvj7iFFIFw7onBFENn31zCH9rd+c0clm27A=="
       },
+      "System.Diagnostics.DiagnosticSource": {
+        "type": "Transitive",
+        "resolved": "11.0.1",
+        "contentHash": "ZoXxzRlqESIeIQTa849ROokip2026g20rvyfA5ogrOmhrxXqn7Sqs8Y2iI2vlVVBxACbKlGmIdxGGeRYlauikA=="
+      },
       "unifieddevicesimulator.core": {
-        "type": "Project"
+        "type": "Project",
+        "dependencies": {
+          "Microsoft.Extensions.Logging.Abstractions": "[11.0.1, )"
+        }
       },
       "unifieddevicesimulator.opcua": {
         "type": "Project",
         "dependencies": {
+          "Microsoft.Extensions.DependencyInjection": "[11.0.1, )",
           "OPCFoundation.NetStandard.Opc.Ua.Configuration": "[1.5.378.210, )",
           "OPCFoundation.NetStandard.Opc.Ua.Server": "[1.5.378.210, )",
           "UnifiedDeviceSimulator.Core": "[1.0.0, )"
@@ -61,30 +92,35 @@
       "unifieddevicesimulator.protocols.keyence": {
         "type": "Project",
         "dependencies": {
+          "Microsoft.Extensions.Logging.Abstractions": "[11.0.1, )",
           "UnifiedDeviceSimulator.Core": "[1.0.0, )"
         }
       },
       "unifieddevicesimulator.protocols.mitsubishi": {
         "type": "Project",
         "dependencies": {
+          "Microsoft.Extensions.Logging.Abstractions": "[11.0.1, )",
           "UnifiedDeviceSimulator.Core": "[1.0.0, )"
         }
       },
       "unifieddevicesimulator.protocols.modbus": {
         "type": "Project",
         "dependencies": {
+          "Microsoft.Extensions.Logging.Abstractions": "[11.0.1, )",
           "UnifiedDeviceSimulator.Core": "[1.0.0, )"
         }
       },
       "unifieddevicesimulator.protocols.omron": {
         "type": "Project",
         "dependencies": {
+          "Microsoft.Extensions.Logging.Abstractions": "[11.0.1, )",
           "UnifiedDeviceSimulator.Core": "[1.0.0, )"
         }
       },
       "unifieddevicesimulator.simulators": {
         "type": "Project",
         "dependencies": {
+          "Microsoft.Extensions.Logging.Abstractions": "[11.0.1, )",
           "UnifiedDeviceSimulator.Core": "[1.0.0, )",
           "UnifiedDeviceSimulator.Protocols.Keyence": "[1.0.0, )",
           "UnifiedDeviceSimulator.Protocols.Mitsubishi": "[1.0.0, )",
