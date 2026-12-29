@@ -178,8 +178,9 @@ A default launch listens on this machine only. Change these settings only when y
 | `--no-cli-bridge` | not set (bridge enabled) | `POST /api/cli` runs commands on the host. Disable it before exposing the server |
 
 A non-loopback `--bind` writes a warning to the console and to the log screen (`GET /api/logs`).
-`GET /api/health` stays readable without authentication but returns only `status` and `pathRestriction`
-(`restricted` / `unrestricted`). The absolute database path, migration history and failure reasons moved
+`GET /api/health` stays readable without authentication but returns only `status`, `pathRestriction`
+(`restricted` / `unrestricted`) and `version` (the server version shown in the top-right of the Web GUI).
+The absolute database path, migration history and failure reasons moved
 to `GET /api/health/detail`, which requires a signed-in user.
 
 ### Terminate TLS in front of the server

@@ -136,6 +136,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [liveConnected, setLiveConnected] = useState(false)
+  const [version, setVersion] = useState<string | null>(null)
 
   const [protocols, setProtocols] = useState<AppState['protocols']>([])
   const [settings, setSettings] = useState<AppState['settings']>(null)
@@ -248,7 +249,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
 
     async function init() {
       try {
-        const [protos, sims, st, logList, cfg, ua, savedProfiles] = await Promise.all([
+        const [protos, sims, st, logList, cfg, ua, savedProfiles, hlt] = await Promise.all([
           a.protocols(),
           a.listSimulators(),
           a.stats(),
@@ -256,8 +257,10 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
           a.getSettings().catch(() => null),
           a.getOpcUa().catch(() => null),
           a.getProfiles().catch(() => null),
+          a.health().catch(() => null),
         ])
         if (cancelled) return
+        setVersion(hlt?.version ?? null)
         setProtocols(protos)
         setServerSimsSync(() => sims)
         setStats(st)
@@ -638,6 +641,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       ready,
       error,
       liveConnected,
+      version,
       protocols,
       settings,
       opcua,
@@ -673,6 +677,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       ready,
       error,
       liveConnected,
+      version,
       protocols,
       settings,
       opcua,

@@ -30,8 +30,10 @@ public sealed class HealthApiEndpointTests
         response.StatusCode.Should().Be(HttpStatusCode.OK);
         var payload = await ReadAsync(response);
         payload.RootElement.EnumerateObject().Select(p => p.Name)
-            .Should().BeEquivalentTo(["status", "pathRestriction"], "DB パスとマイグレーション履歴は匿名で見せない (#87)");
+            .Should().BeEquivalentTo(["status", "pathRestriction", "version"], "DB パスとマイグレーション履歴は匿名で見せない (#87)");
         payload.RootElement.GetProperty("status").GetString().Should().Be("healthy");
+        // Web GUI 右上のバージョン表記はここから取る (#108)。
+        payload.RootElement.GetProperty("version").GetString().Should().Be(HealthApiEndpoints.ProductVersion);
         payload.RootElement.GetRawText().Should().NotContain(host.Database.DatabasePath);
     }
 
@@ -86,6 +88,16 @@ public sealed class HealthApiEndpointTests
         payload.RootElement.GetProperty("status").GetString().Should().Be("degraded");
         // 障害理由（例外メッセージ）は詳細エンドポイント側にだけ置く (#87)。
         payload.RootElement.EnumerateObject().Select(p => p.Name).Should().NotContain("error");
+    }
+
+    [Fact]
+    public void ProductVersion_IsAssemblyInformationalVersion_WithoutSourceRevision()
+    {
+        // Directory.Build.props の <Version> が InformationalVersion に流れ、
+        // Source Link の +<commit> は落としている (#108)。
+        HealthApiEndpoints.ProductVersion.Should().NotBeNullOrWhiteSpace();
+        HealthApiEndpoints.ProductVersion.Should().NotContain("+");
+        HealthApiEndpoints.ProductVersion.Should().NotBe("unknown");
     }
 
     private static async Task<JsonDocument> ReadAsync(HttpResponseMessage response)

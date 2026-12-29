@@ -28,15 +28,22 @@ RUN npm run build
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
 
+# タグ名（例 v1.2.3 の 1.2.3）。未指定なら Directory.Build.props の既定値を使う。
+# DLL のファイルバージョンと Web GUI 右上の表記 (#108) がこの値になる。
+ARG VERSION
+
 # 依存関係の復元をキャッシュするため、まずプロジェクトファイルのみをコピーする。
 COPY ["UnifiedDeviceSimulator.sln", "Directory.Build.props", "./"]
 COPY ["src/", "src/"]
 
 # SPA は Stage 1 の成果物を後段で直接配置するため、ImportSpaDist ターゲットは発火しない。
 # 参照プロジェクトの .nupkg 生成（GeneratePackageOnBuild）は Docker ビルドでは不要なので無効化。
-RUN dotnet publish src/UnifiedDeviceSimulator.Web/UnifiedDeviceSimulator.Web.csproj \
+# VERSION が渡されたときだけ -p:Version を付ける（未指定は props の既定値のまま）。
+RUN set -eu; \
+    [ -n "${VERSION:-}" ] && VER="/p:Version=${VERSION}" || VER=""; \
+    dotnet publish src/UnifiedDeviceSimulator.Web/UnifiedDeviceSimulator.Web.csproj \
     -c Release -o /app/publish \
-    /p:UseAppHost=false /p:GeneratePackageOnBuild=false
+    /p:UseAppHost=false /p:GeneratePackageOnBuild=false ${VER}
 
 # ---------- Stage 3: runtime ----------
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime

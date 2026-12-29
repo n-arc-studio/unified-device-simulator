@@ -83,6 +83,8 @@ export interface AppState {
   error: string | null
   /** SignalR 接続中 */
   liveConnected: boolean
+  /** サーバーから取得したバージョン。未取得は null (#108) */
+  version: string | null
 
   protocols: ProtocolDto[]
   settings: UiSettingsDto | null

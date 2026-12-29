@@ -61,7 +61,7 @@ function Shell() {
   const [tab, setTab] = useState<Tab>('dashboard')
   const [navOpen, setNavOpen] = useState(false)
   const [passwordOpen, setPasswordOpen] = useState(false)
-  const { runningCount, sims, connectionCount, ready, error, liveConnected, refresh } = useAppState()
+  const { runningCount, sims, connectionCount, ready, error, liveConnected, version, refresh } = useAppState()
   const { t } = useI18n()
   const { user, isAdmin, logout } = useAuth()
 
@@ -106,7 +106,8 @@ function Shell() {
           >
             {runningCount > 0 ? t('app.statusOnline') : t('app.statusIdle')}
           </span>
-          <span className="hidden font-mono text-slate-500 md:inline">{t('app.version')}</span>
+          {/* サーバーのバージョン。/api/health から取得し、取れない間は unknown (#108)。 */}
+          <span className="hidden font-mono text-slate-500 md:inline">{version ? `v${version}` : t('app.versionUnknown')}</span>
 
           {/* ログイン中のユーザー表示 (#72)。 */}
           {user && (
