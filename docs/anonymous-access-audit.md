@@ -204,7 +204,7 @@ OPC UA（3.1）が `--bind` を無視して全公開しているため、
    ```
    警告: --bind 0.0.0.0 で起動しました。REST API と SignalR は認証で保護されますが、
    OPC UA 公開は同じネットワークの誰でも接続できます。LAN 外へ公開する場合は
-   docs/security-anonymous-access-audit.md の手順を確認してください。
+   docs/anonymous-access-audit.md の手順を確認してください。
    ```
 
    出力先はコンソールとログシンクの両方（GUI のログ画面にも残す）。
@@ -334,7 +334,7 @@ Issue 本文が想定した「任意コード実行」にはなっていない�
 文書で守れる性質のものではない。次の 2 段で対応する。
 
 1. **バインドを `--bind` に追従させる**（バグ修正として実施。既定 loopback）
-2. その上で、README / `docs/index.md` に
+2. その上で、README / `docs/api-reference.md` に
    「OPC UA は #72 の Identity と別体系。`None` + 匿名が既定であり、**LAN 外に出してはならない**」
    を明記し、対外公開が必要な場合の要件（`Basic256Sha256` のみ + 証明書 + ユーザートークン）を
    未実装の残課題として書く

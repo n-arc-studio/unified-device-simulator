@@ -1,0 +1,19 @@
+# ドキュメント一覧
+
+DocFX ビルドの対象は `docs/` 直下と `api/` です（`docs/upgrades/` は対象外）。
+
+| ファイル | 内容 | 更新方法 |
+| --- | --- | --- |
+| [api-reference.md](api-reference.md) | API リファレンス。コンポーネント構成、起動オプション、REST API、認証・認可、OPC UA、Docker | 手編集 |
+| [anonymous-access-audit.md](anonymous-access-audit.md) | 匿名アクセスの棚卸し（#73）。4 経路の実測結果と是正方針 | 手編集（調査結果の記録） |
+| [release-info.md](release-info.md) | NuGet / Docker / GitHub Release の配布状況 | `tools/generate-release-info.sh` が生成 |
+| [upgrades/](upgrades/) | .NET アップグレード作業の成果物（監査・タスク記録） | アップグレードツールが生成 |
+
+## ビルド
+
+```bash
+docfx build          # 出力: api-docs/
+docfx serve api-docs
+```
+
+サイト全体のトップはリポジトリ直下の [index.md](../index.md)、ナビゲーションは [toc.yml](../toc.yml) です。

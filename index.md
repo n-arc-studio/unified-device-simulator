@@ -71,7 +71,7 @@ Web GUI は React + Vite 製の SPA で、REST API と SignalR を **1 ポート
 | コンテナで動かす | `docker run -d -p 5080:5080 -e UDS_ADMIN_PASSWORD='Setup-Password-1' ghcr.io/n-arc-studio/unified-device-simulator:latest` |
 | テストコードからシミュレータを起動する | `dotnet add package UnifiedDeviceSimulator` → [ライブラリとして使う](xref:UnifiedDeviceSimulator.Simulators.MitsubishiMCSimulator) |
 | REST API の仕様を見る | 起動中のホストが返す `GET /openapi/v1.json`（一次情報） |
-| 設定オプション・認証・OPC UA を調べる | [API リファレンス](docs/index.md) |
+| 設定オプション・認証・OPC UA を調べる | [API リファレンス](docs/api-reference.md) |
 
 ## 対応プロトコル
 
@@ -87,8 +87,9 @@ OPC UA はシミュレータではなく、起動中のシミュレータ全体�
 
 ## ドキュメント
 
-- [API リファレンス](docs/index.md) — 構成・オプション・型一覧
-- [匿名アクセスの棚卸し](docs/security-anonymous-access-audit.md) — セキュリティ上の注意と是正方針
+- [API リファレンス](docs/api-reference.md) — 構成・オプション・型一覧
+- [セキュリティポリシー](SECURITY.md) — 脆弱性の報告手順と対応範囲
+- [匿名アクセスの棚卸し](docs/anonymous-access-audit.md) — 実測結果と是正方針
 - [GitHub リポジトリ](https://github.com/n-arc-studio/unified-device-simulator) — ソース・Issue・リリースノート
 
 ## ライセンス

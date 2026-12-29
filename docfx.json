@@ -25,8 +25,13 @@
         "files": [
           "toc.yml",
           "index.md",
+          "SECURITY.md",
           "docs/**/*.{md,yml}",
           "api/**/*.{md,yml}"
+        ],
+        "exclude": [
+          "docs/upgrades/**",
+          "docs/README.md"
         ]
       }
     ],

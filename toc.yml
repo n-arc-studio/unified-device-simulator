@@ -1,8 +1,12 @@
 - name: Home
   href: index.md
+- name: API リファレンス
+  href: docs/api-reference.md
 - name: リリース情報
   href: docs/release-info.md
 - name: セキュリティ
-  href: docs/security-anonymous-access-audit.md
+  href: SECURITY.md
+- name: 匿名アクセスの棚卸し
+  href: docs/anonymous-access-audit.md
 - name: API
   href: api/

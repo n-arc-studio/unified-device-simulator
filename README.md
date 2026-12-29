@@ -163,6 +163,16 @@ dotnet test --collect:"XPlat Code Coverage"
 
 - [API リファレンス](https://n-arc-studio.github.io/unified-device-simulator/)
 - [リリース一覧](https://github.com/n-arc-studio/unified-device-simulator/releases)
+- [セキュリティポリシー](SECURITY.md) — 脆弱性の報告手順と対応範囲
+
+## セキュリティ
+
+Web GUI・REST API・SignalR は認証済みユーザーのみが利用できる。OPC UA 公開レイヤは REST API とは
+別体系であり、信頼できるネットワーク内での利用を前提とする。脆弱性の報告手順、サポート対象バージョン、
+および仕様として想定している匿名アクセスの範囲は [SECURITY.md](SECURITY.md) を参照すること。
+
+本リポジトリは個人により維持されており、契約に基づく対応時間（SLA）は設定していない。契約に基づく
+サポートを必要とする場合は、所属する企業を通じて連絡すること。
 
 ## ライセンス
 

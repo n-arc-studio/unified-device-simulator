@@ -195,7 +195,7 @@ REST API とは別体系で、**匿名トークン**と `MessageSecurityMode.Non
 `--bind localhost`（既定）でも OPC UA は全インターフェースで待ち受けるため、
 LAN 内の信頼できるネットワークでの利用を前提とし、外部へは公開しないでください。
 この挙動を含む匿名アクセス全体の棚卸しと是正方針は
-[匿名アクセスの棚卸し](security-anonymous-access-audit.md) を参照してください (#73)。
+[匿名アクセスの棚卸し](anonymous-access-audit.md) を参照してください (#73)。
 
 ## Docker
 
@@ -289,5 +289,6 @@ await simulator.StopAsync();
 ## 関連リンク
 
 - [プロジェクト概要](../index.md)
-- [匿名アクセスの棚卸し: CLI ブリッジ / `--bind` / OPC UA / SignalR](security-anonymous-access-audit.md) (#73)
+- [セキュリティ方針](../SECURITY.md) — 報告手順と対応範囲
+- [匿名アクセスの棚卸し: CLI ブリッジ / `--bind` / OPC UA / SignalR](anonymous-access-audit.md) (#73)
 - [GitHubリポジトリ](https://github.com/n-arc-studio/unified-device-simulator)
