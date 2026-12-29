@@ -91,7 +91,7 @@ public static class HealthApiEndpoints
                 : Results.Json(payload, statusCode: StatusCodes.Status503ServiceUnavailable);
         })
             .WithTags("Health")
-            .WithSummary("稼働状態（匿名で読めるのは status と pathRestriction のみ）")
+            .WithSummary("稼働状態（匿名で読めるのは status・pathRestriction・version のみ）")
             .AllowAnonymous();
 
         // 詳細: DB の絶対パス・マイグレーション履歴・例外メッセージを映す (#70)。閲覧権限を要求する (#87)。

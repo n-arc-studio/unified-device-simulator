@@ -292,8 +292,13 @@ DB エラー発生時の例外メッセージが匿名で読める。Docker の 
 詳細（パス・マイグレーション・エラー）は `View` 以上の `GET /api/health/detail` へ移す。
 healthcheck は `status` だけ見れば足りる。
 
-> **対応状況 (#87):** 実施済み。匿名は `{ status, pathRestriction }` のみ（不健康時は `503`）。
+> **対応状況 (#87):** 実施済み。匿名は `{ status, pathRestriction, version }` のみ（不健康時は `503`）。
 > `GET /api/health/detail` が `View` 以上で DB の絶対パス・マイグレーション・エラーを返す。
+>
+> **追記 (#116):** `version` を追加した。Web GUI 右上の表記が i18n 辞書の固定値だったため、
+> アセンブリのバージョンを唯一の情報源に寄せたい。露出は製品バージョン文字列 1 本のみのため、
+> `/openapi/v1.json` を匿名公開している既存の許容方針と同じ扱いとする。
+> DB パス・マイグレーション履歴・障害理由を匿名へ戻してはいけない方針は不変。
 
 #### `GET /openapi/v1.json`
 
@@ -399,7 +404,7 @@ Issue 本文の Alternative Solutions と同じ結論を、実測に基づいて
 | 経路 | 匿名 | `viewer` | `operator` | `admin` |
 | --- | --- | --- | --- | --- |
 | SPA 静的ファイル | 200 | 200 | 200 | 200 |
-| `GET /api/health` | **200**（`status` と `pathRestriction` のみ） | 200 | 200 | 200 |
+| `GET /api/health` | **200**（`status`・`pathRestriction`・`version` のみ、#116） | 200 | 200 | 200 |
 | `GET /api/health/detail` | 401 | 200 | 200 | 200 |
 | `GET /openapi/v1.json` | **200** | 200 | 200 | 200 |
 | `POST /api/auth/login` / `logout` / `me` | 200 / 204 / 401 | — | — | — |
