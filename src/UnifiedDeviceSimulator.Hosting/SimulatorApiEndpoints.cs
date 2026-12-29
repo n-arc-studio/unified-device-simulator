@@ -64,6 +64,25 @@ public static class SimulatorApiEndpoints
         // POST /api/simulators — シミュレータ起動
         group.MapPost("/simulators", async (SimulatorConfig config, CancellationToken cancellationToken) =>
         {
+            // シナリオのパスもスナップショットと同じ境界を通す (#101)。ここを通さない場合、
+            // 相対パスが許可ディレクトリではなくプロセスのカレントディレクトリ基準で解決され、
+            // `--path-root` をずらすと GET /api/scenario-files の一覧から選んでも起動に失敗する。
+            if (!string.IsNullOrWhiteSpace(config.Scenario))
+            {
+                try
+                {
+                    config.Scenario = ResolveAllowedPath(config.Scenario, pathRoot);
+                }
+                catch (UnauthorizedAccessException ex)
+                {
+                    return Results.Json(new { error = ex.Message }, statusCode: StatusCodes.Status403Forbidden);
+                }
+                catch (ArgumentException ex)
+                {
+                    return Results.BadRequest(new { error = ex.Message });
+                }
+            }
+
             try
             {
                 var info = await manager.StartAsync(config, cancellationToken);
@@ -75,6 +94,11 @@ public static class SimulatorApiEndpoints
             }
             catch (ArgumentException ex)
             {
+                return Results.BadRequest(new { error = ex.Message });
+            }
+            catch (InvalidDataException ex)
+            {
+                // シナリオファイルが無い / 壊れているケース。設定ミスなので 500 ではなく 400 (#101)。
                 return Results.BadRequest(new { error = ex.Message });
             }
         }).RequireAuthorization(SimulatorPolicies.Operate).WithTags("Simulators").WithSummary("シミュレータ起動");
@@ -151,6 +175,13 @@ public static class SimulatorApiEndpoints
                 return Results.BadRequest(new { error = ex.Message });
             }
         }).RequireAuthorization(SimulatorPolicies.Operate).WithTags("Scenarios").WithSummary("シナリオ読込・適用");
+
+        // GET /api/scenario-files — ディスク上にあるシナリオ ファイルの一覧 (#101)
+        // 「適用中シナリオ」を出す GET /api/scenarios とは別物。GUI のセレクト欄が、
+        // 存在するパスしか選べないようにするための下支えである。
+        group.MapGet("/scenario-files", () => Results.Ok(ListScenarioFiles(pathRoot)))
+            .WithTags("Scenarios")
+            .WithSummary("読み込めるシナリオ ファイルの一覧（許可ディレクトリ配下）");
 
         // POST /api/simulators/{id}/snapshot — 全デバイス値をファイルへ保存 (#33)
         group.MapPost("/simulators/{id}/snapshot", async (string id, SnapshotRequest body, CancellationToken cancellationToken) =>
@@ -258,6 +289,107 @@ public static class SimulatorApiEndpoints
         }
 
         return full;
+    }
+
+    /// <summary>一覧に戻すシナリオ ファイルの件数上限 (#101)。既定の基準ディレクトリが広い場合の暴走防止。</summary>
+    private const int MaxScenarioFiles = 200;
+
+    /// <summary>シナリオ ファイル探索の深さ上限 (#101)。基準ディレクトリ直下を 0 とする。</summary>
+    private const int MaxScenarioDepth = 4;
+
+    /// <summary>探索から飛ばす既知ディレクトリ (#101)。ビルド生成物や依存関係の下にシナリオは無い。</summary>
+    private static readonly HashSet<string> SkippedScenarioDirectories = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "node_modules",
+        "bin",
+        "obj",
+        "dist",
+        "packages",
+        "publish",
+        "TestResults",
+    };
+
+    /// <summary>
+    /// <paramref name="pathRoot"/> 配下にあるシナリオ ファイル（<c>*.json</c>）を再帰的に列挙する (#101)。
+    /// GUI のシナリオ欄はここで返す相対パスをそのまま保存するため、
+    /// <see cref="ResolveAllowedPath"/> を通しても同じファイルに解決される。
+    /// </summary>
+    /// <remarks>
+    /// 既定の基準ディレクトリは起動時のカレントディレクトリで、リポジトリ直下になり得る。
+    /// 走査が膨らまないよう深さと件数に上限を置き、既知の生成物ディレクトリとドット始まりの
+    /// ディレクトリは降りない。読み取れないディレクトリ（権限不足など）は飛ばすだけにする。
+    /// </remarks>
+    /// <param name="pathRoot">探索する基準ディレクトリ。null（無制限運用）では空の一覧を返す。</param>
+    /// <returns>基準ディレクトリ、相対パスの一覧、打ち切りフラグ</returns>
+    private static ScenarioFileInfo ListScenarioFiles(string? pathRoot)
+    {
+        // 無制限運用では「どこを走査すべきか」が定まらないため、一覧を出さない。
+        if (pathRoot is null)
+        {
+            return new ScenarioFileInfo(null, [], false);
+        }
+
+        var root = Path.GetFullPath(pathRoot);
+        var files = new List<string>();
+        var truncated = false;
+        var pending = new Queue<(string Directory, int Depth)>();
+        pending.Enqueue((root, 0));
+
+        while (pending.Count > 0 && !truncated)
+        {
+            var (directory, depth) = pending.Dequeue();
+
+            if (TryEnumerate(() => Directory.EnumerateFiles(directory, "*.json"), out var found))
+            {
+                foreach (var file in found)
+                {
+                    if (files.Count >= MaxScenarioFiles)
+                    {
+                        truncated = true;
+                        break;
+                    }
+
+                    files.Add(Path.GetRelativePath(root, file).Replace(Path.DirectorySeparatorChar, '/'));
+                }
+            }
+
+            if (truncated || depth >= MaxScenarioDepth)
+            {
+                continue;
+            }
+
+            if (TryEnumerate(() => Directory.EnumerateDirectories(directory), out var children))
+            {
+                foreach (var child in children)
+                {
+                    var name = Path.GetFileName(child);
+                    if (name.Length == 0 || name[0] == '.' || SkippedScenarioDirectories.Contains(name))
+                    {
+                        continue;
+                    }
+
+                    pending.Enqueue((child, depth + 1));
+                }
+            }
+        }
+
+        files.Sort(StringComparer.OrdinalIgnoreCase);
+        return new ScenarioFileInfo(root, files, truncated);
+    }
+
+    /// <summary>列挙中に権限不足や削除競合が起きても、そのディレクトリを飛ばすために結果を false で返す (#101)。</summary>
+    private static bool TryEnumerate<T>(Func<IEnumerable<T>> enumerate, out IEnumerable<T> values)
+    {
+        try
+        {
+            values = enumerate();
+            return true;
+        }
+        catch (Exception)
+        {
+            values = [];
+            return false;
+        }
     }
 
     /// <summary>プロトコル / シリーズ / デバイスのカタログエンドポイント (#33)。</summary>

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Card } from './ui'
 import { useToast } from '../toast-context'
@@ -6,7 +6,7 @@ import { useI18n } from '../i18n/locale-context'
 import { useAppState } from '../app-context'
 import { api } from '../api/client'
 import { dynamicModes } from '../api/types'
-import type { DynamicMode, DynamicRuleDto, ProtocolDto } from '../api/types'
+import type { DynamicMode, DynamicRuleDto, ProtocolDto, ScenarioFilesDto } from '../api/types'
 import type { TKey } from '../i18n/dict'
 import { DynamicsEditor } from './DynamicsEditor'
 import { pickDefaultDeviceType } from './dynamics-model'
@@ -60,6 +60,12 @@ interface HostConfigModel {
 }
 
 const logLevels = ['Trace', 'Debug', 'Information', 'Warning', 'Error', 'Critical', 'None']
+
+/**
+ * サーバー上の既知のシナリオ ファイルを列ぶ `<datalist>` の ID (#101)。
+ * 全シミュレータ カードが同じ一覧を参照するので、この ID は画面に 1 つだけ置く。
+ */
+const SCENARIO_FILE_LIST_ID = 'uds-scenario-files'
 
 const defaultModel: HostConfigModel = {
   simulators: [{ protocol: 'mitsubishi', series: null, tcp: 5000, udp: null, scenario: null, dynamics: [] }],
@@ -360,6 +366,7 @@ function SimulatorCard({
   protocols,
   seriesOptions,
   udpSupported,
+  scenarioFiles,
   onToggleOpen,
   onPatch,
   onDuplicate,
@@ -372,6 +379,8 @@ function SimulatorCard({
   protocols: ProtocolDto[]
   seriesOptions: string[]
   udpSupported: boolean
+  /** サーバーが読み込めるシナリオ ファイル。未取得（null）なら一覧の補助は出さない (#101) */
+  scenarioFiles: ScenarioFilesDto | null
   onToggleOpen: () => void
   onPatch: (p: Partial<SimEntry>) => void
   onDuplicate: () => void
@@ -381,6 +390,13 @@ function SimulatorCard({
   const label = t('cli.headless.simLabel', { n: index + 1 })
   const path = (field: string) => `sim${index}.${field}`
   const proto = protocols.find((p) => p.id === sim.protocol)
+  // 一覧が取得できているときだけ「知らないパス」を判定できる。空一覧は「ファイルが無い」ではなく
+  // 取得失敗の可能性もあるため、入力を疑わない。
+  const scenarioUnknown =
+    scenarioFiles !== null &&
+    scenarioFiles.root !== null &&
+    sim.scenario !== null &&
+    !scenarioFiles.files.some((f) => f.toLowerCase() === sim.scenario!.toLowerCase())
   const summary = [
     proto?.displayName ?? sim.protocol,
     sim.series,
@@ -469,12 +485,18 @@ function SimulatorCard({
         <label className="block text-xs text-slate-400 sm:col-span-2 xl:col-span-1">
           {t('dash.new.scenario')}
           <input
-            className="field mt-1 w-full font-mono"
+            className={`field mt-1 w-full font-mono${scenarioUnknown ? ' border-warn/60' : ''}`}
             placeholder="examples/scenario-timer.json"
             value={sim.scenario ?? ''}
+            list={SCENARIO_FILE_LIST_ID}
             onChange={(e) => onPatch({ scenario: e.target.value === '' ? null : e.target.value })}
             aria-label={t('dash.new.scenario')}
           />
+          {scenarioUnknown ? (
+            <p className="mt-1 text-[11px] leading-snug text-warn">{t('dash.new.scenario.unknown')}</p>
+          ) : (
+            <FieldHint text={t('dash.new.scenario.hint')} />
+          )}
         </label>
       </div>
 
@@ -520,6 +542,23 @@ export function HostConfigEditor() {
   const [raw, setRaw] = useState(() => serialize(defaultModel))
   const [jsonError, setJsonError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [scenarioFiles, setScenarioFiles] = useState<ScenarioFilesDto | null>(null)
+
+  // シナリオ欄の補完用。失敗しても入力自体はできるので、黙って補助なしに落とす (#101)。
+  useEffect(() => {
+    let alive = true
+    api
+      .scenarioFiles()
+      .then((r) => {
+        if (alive) setScenarioFiles(r)
+      })
+      .catch(() => {
+        if (alive) setScenarioFiles(null)
+      })
+    return () => {
+      alive = false
+    }
+  }, [])
 
   const updateModel = (next: HostConfigModel) => {
     setModel(next)
@@ -776,6 +815,7 @@ export function HostConfigEditor() {
                       protocols={available.length > 0 ? available : protocols}
                       seriesOptions={seriesOf(s.protocol)}
                       udpSupported={supportsUdp(s.protocol)}
+                      scenarioFiles={scenarioFiles}
                       onToggleOpen={() => toggleDyn(i)}
                       onPatch={(p) => patchSim(i, p)}
                       onDuplicate={() => duplicateSim(i)}
@@ -786,19 +826,23 @@ export function HostConfigEditor() {
               )}
             </div>
 
-            <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
-              <Section title={t('cli.headless.section.common')}>
-                <label className="block text-xs text-slate-400">
-                  {t('cli.headless.globalScenario')}
-                  <input
-                    className="field mt-1 w-full font-mono"
-                    placeholder="examples/scenario-timer.json"
-                    value={model.scenario ?? ''}
-                    onChange={(e) => updateModel({ ...model, scenario: e.target.value === '' ? null : e.target.value })}
-                  />
-                </label>
-              </Section>
+            {/* 全カードのシナリオ欄が共有する補完一覧。サーバーの許可ディレクトリ配下のみ (#101)。 */}
+            <datalist id={SCENARIO_FILE_LIST_ID}>
+              {(scenarioFiles?.files ?? []).map((f) => (
+                <option key={f} value={f} />
+              ))}
+            </datalist>
 
+            {/* 共通シナリオ（`scenario` 直下）は「この設定で起動」では効かない (#101)。
+                `--config` でサーバーに読ませたときだけ効くためフォームから入力欄を外し、
+                JSON モードで設定済みの値が失われていないことだけ示す。 */}
+            {model.scenario !== null && (
+              <p className="rounded-md border border-warn/40 bg-warn/10 px-3 py-2 text-[11px] leading-snug text-warn">
+                {t('cli.headless.globalScenario.note', { value: model.scenario })}
+              </p>
+            )}
+
+            <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
               <Section title={t('cli.headless.api')}>
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <label className="flex items-center justify-between gap-3 rounded-md border border-line bg-ink-950 px-3 py-2 text-sm">

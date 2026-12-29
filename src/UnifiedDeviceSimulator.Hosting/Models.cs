@@ -88,6 +88,19 @@ public sealed record ScenarioInfo(
     [property: JsonPropertyName("dynamicCount")] int DynamicCount = 0);
 
 /// <summary>
+/// 読み込めるシナリオ ファイルの一覧用 DTO (#101)。
+/// <c>files</c> は基準ディレクトリからの相対パス（区切りは常に <c>/</c>）で、
+/// そのまま <c>POST /api/scenarios</c> の <c>path</c> に渡せる。
+/// </summary>
+/// <param name="Root">一覧対象の基準ディレクトリ（絶対パス）。無制限運用では null。</param>
+/// <param name="Files">相対パスの一覧。大文字小文字を区別せず辞書順。</param>
+/// <param name="Truncated">件数上限に達して打ち切った場合は true。</param>
+public sealed record ScenarioFileInfo(
+    [property: JsonPropertyName("root")] string? Root,
+    [property: JsonPropertyName("files")] IReadOnlyList<string> Files,
+    [property: JsonPropertyName("truncated")] bool Truncated);
+
+/// <summary>
 /// 値の自動変化ルールとその実行状態を表す DTO (#50)。
 /// ルールの設定項目と実行時情報を 1 行に並べ、UI が追加取得なしで描画できるようにする。
 /// </summary>

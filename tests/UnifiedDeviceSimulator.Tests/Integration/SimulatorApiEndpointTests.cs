@@ -124,6 +124,89 @@ public class SimulatorApiEndpointTests
         body.GetProperty("error").GetString().Should().Contain("NotARealSeries");
     }
 
+    [Fact]
+    public async Task Simulators_Post_RelativeScenario_ResolvesAgainstAllowedRoot()
+    {
+        var dir = CreateTempDirectory();
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(dir, "examples"));
+            File.WriteAllText(
+                Path.Combine(dir, "examples", "s.json"),
+                """{ "name": "rel", "protocol": "Mitsubishi", "devices": [ { "type": "D", "address": 21, "value": 777, "format": "short" } ] }""");
+
+            await using var manager = new SimulatorManager(NullLoggerFactory.Instance);
+            await using var host = await RestApiTestHost.CreateAsync(manager, pathRoot: dir);
+
+            // GET /api/scenario-files が返す相対パスをそのまま送れること。
+            var response = await host.Client.PostAsJsonAsync(
+                "/api/simulators",
+                new SimulatorConfig { Protocol = "mitsubishi", Tcp = 0, Scenario = "examples/s.json" });
+
+            response.StatusCode.Should().Be(HttpStatusCode.Created);
+            var created = await response.Content.ReadFromJsonAsync<RunningSimulatorInfo>();
+            var d21 = await host.Client.GetFromJsonAsync<DeviceSnapshot>($"/api/devices/{created!.Id}/D/21");
+            d21!.Word.Should().Be(777);
+        }
+        finally
+        {
+            DeleteTempDirectory(dir);
+        }
+    }
+
+    [Fact]
+    public async Task Simulators_Post_ScenarioOutsideAllowedRoot_ReturnsForbidden()
+    {
+        var dir = CreateTempDirectory();
+        try
+        {
+            var outside = Path.Combine(Path.GetTempPath(), $"pls-escape-start-{Guid.NewGuid():N}.json");
+            File.WriteAllText(outside, """{ "name": "x", "protocol": "Mitsubishi", "devices": [] }""");
+
+            await using var manager = new SimulatorManager(NullLoggerFactory.Instance);
+            await using var host = await RestApiTestHost.CreateAsync(manager, pathRoot: dir);
+
+            try
+            {
+                var response = await host.Client.PostAsJsonAsync(
+                    "/api/simulators",
+                    new SimulatorConfig { Protocol = "mitsubishi", Tcp = 0, Scenario = outside });
+
+                response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+                var body = await ReadJsonAsync(response);
+                body.GetProperty("error").GetString().Should().NotBeNullOrWhiteSpace();
+                manager.List().Should().BeEmpty();
+            }
+            finally
+            {
+                File.Delete(outside);
+            }
+        }
+        finally
+        {
+            DeleteTempDirectory(dir);
+        }
+    }
+
+    [Fact]
+    public async Task Simulators_Post_MissingScenario_ReturnsBadRequestNotServerError()
+    {
+        await using var manager = new SimulatorManager(NullLoggerFactory.Instance);
+        await using var host = await RestApiTestHost.CreateAsync(manager);
+
+        var missing = Path.Combine(Path.GetTempPath(), $"plc-no-such-start-{Guid.NewGuid():N}.json");
+
+        var response = await host.Client.PostAsJsonAsync(
+            "/api/simulators",
+            new SimulatorConfig { Protocol = "mitsubishi", Tcp = 0, Scenario = missing });
+
+        // 存在しないシナリオは設定ミス。500 ではなく 400 で返す (#101)。
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        var body = await ReadJsonAsync(response);
+        body.GetProperty("error").GetString().Should().NotBeNullOrWhiteSpace();
+        manager.List().Should().BeEmpty();
+    }
+
     #endregion
 
     #region /api/devices
@@ -636,6 +719,111 @@ public class SimulatorApiEndpointTests
 
         applied.Should().NotBeNull();
         applied!.Should().BeEmpty();
+    }
+
+    #endregion
+
+    #region /api/scenario-files
+
+    [Fact]
+    public async Task ScenarioFiles_Get_ListsJsonFilesRecursivelyAsRelativePaths()
+    {
+        var dir = CreateTempDirectory();
+        try
+        {
+            File.WriteAllText(Path.Combine(dir, "z-last.json"), "{}");
+            File.WriteAllText(Path.Combine(dir, "a-first.json"), "{}");
+            Directory.CreateDirectory(Path.Combine(dir, "examples"));
+            File.WriteAllText(Path.Combine(dir, "examples", "scenario-timer.json"), "{}");
+            File.WriteAllText(Path.Combine(dir, "readme.md"), "not a scenario");
+
+            await using var manager = new SimulatorManager(NullLoggerFactory.Instance);
+            await using var host = await RestApiTestHost.CreateAsync(manager, pathRoot: dir);
+
+            var listed = await host.Client.GetFromJsonAsync<ScenarioFileInfo>("/api/scenario-files");
+
+            listed.Should().NotBeNull();
+            listed!.Root.Should().Be(Path.GetFullPath(dir));
+            listed.Truncated.Should().BeFalse();
+            listed.Files.Should().Equal("a-first.json", "examples/scenario-timer.json", "z-last.json");
+        }
+        finally
+        {
+            DeleteTempDirectory(dir);
+        }
+    }
+
+    [Fact]
+    public async Task ScenarioFiles_Get_ListedPathRoundTripsIntoApply()
+    {
+        var dir = CreateTempDirectory();
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(dir, "examples"));
+            File.WriteAllText(
+                Path.Combine(dir, "examples", "s.json"),
+                """{ "name": "listed", "protocol": "Mitsubishi", "devices": [ { "type": "D", "address": 7, "value": 42, "format": "short" } ] }""");
+
+            await using var manager = new SimulatorManager(NullLoggerFactory.Instance);
+            await using var host = await RestApiTestHost.CreateAsync(manager, pathRoot: dir);
+            var id = await host.StartSimulatorAsync();
+
+            var listed = await host.Client.GetFromJsonAsync<ScenarioFileInfo>("/api/scenario-files");
+            var relative = listed!.Files.Should().ContainSingle().Subject;
+
+            // GUI は一覧の値をそのまま保存する。POST に通っても同じファイルに解決されること。
+            var response = await host.Client.PostAsJsonAsync(
+                "/api/scenarios",
+                new ScenarioApplyRequest { SimulatorId = id, Path = relative });
+
+            response.StatusCode.Should().Be(HttpStatusCode.OK);
+            var d7 = await host.Client.GetFromJsonAsync<DeviceSnapshot>($"/api/devices/{id}/D/7");
+            d7!.Word.Should().Be(42);
+        }
+        finally
+        {
+            DeleteTempDirectory(dir);
+        }
+    }
+
+    [Fact]
+    public async Task ScenarioFiles_Get_SkipsKnownGeneratedDirectories()
+    {
+        var dir = CreateTempDirectory();
+        try
+        {
+            File.WriteAllText(Path.Combine(dir, "keep.json"), "{}");
+            foreach (var noise in new[] { "node_modules", "bin", "obj", ".git" })
+            {
+                Directory.CreateDirectory(Path.Combine(dir, noise));
+                File.WriteAllText(Path.Combine(dir, noise, "drop.json"), "{}");
+            }
+
+            await using var manager = new SimulatorManager(NullLoggerFactory.Instance);
+            await using var host = await RestApiTestHost.CreateAsync(manager, pathRoot: dir);
+
+            var listed = await host.Client.GetFromJsonAsync<ScenarioFileInfo>("/api/scenario-files");
+
+            listed!.Files.Should().Equal("keep.json");
+        }
+        finally
+        {
+            DeleteTempDirectory(dir);
+        }
+    }
+
+    [Fact]
+    public async Task ScenarioFiles_Get_WithoutPathRoot_ReturnsNullRootAndNoFiles()
+    {
+        await using var manager = new SimulatorManager(NullLoggerFactory.Instance);
+        await using var host = await RestApiTestHost.CreateAsync(manager);
+
+        var listed = await host.Client.GetFromJsonAsync<ScenarioFileInfo>("/api/scenario-files");
+
+        listed.Should().NotBeNull();
+        listed!.Root.Should().BeNull();
+        listed.Files.Should().BeEmpty();
+        listed.Truncated.Should().BeFalse();
     }
 
     #endregion

@@ -49,6 +49,20 @@ export interface StartSimulatorRequest {
 }
 
 /**
+ * GET /api/scenario-files の応答 (#101)。
+ * `files` はサーバーの許可ディレクトリ（既定は起動時のカレントディレクトリ、`--path-root` で変更可）からの
+ * 相対パスで、区切りは常に `/`。そのまま `scenario` に指定できる。
+ */
+export interface ScenarioFilesDto {
+  /** 一覧対象の基準ディレクトリ（絶対パス）。`--allow-any-path` 運用では一覧を出さず null。 */
+  root: string | null
+  /** 読み込めるシナリオ ファイルの相対パス。大文字小文字を区別せず辞書順。 */
+  files: string[]
+  /** 件数上限に達して打ち切った場合は true。このとき一覧は全件ではない。 */
+  truncated: boolean
+}
+
+/**
  * 値の自動変化ルール（DynamicValueRule）。
  * シナリオの `dynamics` と `simulator.json` の `simulators[].dynamics` で共通 (#50)。
  */
