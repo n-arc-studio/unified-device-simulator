@@ -49,6 +49,13 @@ export const manualSections: ManualSection[] = [
       },
       { kind: 'h3', text: L('画面の一覧', 'The screens') },
       {
+        kind: 'p',
+        text: L(
+          'サイドバーは上から「運用」「ツール」「設定」「ヘルプ」の 4 つにまとまっています。下表も同じ順です。',
+          'The sidebar is grouped into four sections from the top: Operations, Tools, Configuration and Help. The table below follows the same order.',
+        ),
+      },
+      {
         kind: 'table',
         head: [L('タブ', 'Tab'), L('何をするところ', 'What it is for')],
         rows: [
@@ -72,12 +79,12 @@ export const manualSections: ManualSection[] = [
             L('設定ファイル', 'Config File'),
             L('GUI なしでまとめて起動するための設定ファイルを作る', 'Build the configuration file used to start everything without the GUI'),
           ],
-          [L('マニュアル', 'Manual'), L('この説明書。検索と印刷ができます', 'This manual. It can be searched and printed')],
+          [L('設定', 'Settings'), L('表示言語と OPC UA 公開の設定', 'Display language and OPC UA publishing')],
           [
             L('ユーザー（管理者のみ）', 'Users (admin only)'),
             L('ユーザーの作成とロールの変更', 'Create users and change their roles'),
           ],
-          [L('設定', 'Settings'), L('表示言語と OPC UA 公開の設定', 'Display language and OPC UA publishing')],
+          [L('マニュアル', 'Manual'), L('この説明書。検索と印刷ができます', 'This manual. It can be searched and printed')],
         ],
       },
       { kind: 'h3', text: L('対応プロトコル', 'Supported protocols') },
