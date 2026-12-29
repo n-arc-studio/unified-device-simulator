@@ -285,7 +285,6 @@ export const ja = {
   'client.cli.title': 'CLI ランナー',
   'client.cli.desc': 'コンソール版のクライアントコマンドを GUI から実行できるパネル。コマンドとオプションはサーバーが許可している物だけを表示します。生成されるコマンドラインはスクリプトや CI からそのまま利用できます。',
   'client.cli.opt.udp': 'UDP',
-  'client.cli.opt.json': '--json',
   'client.cli.prefilled': '接続中のシミュレータから自動入力しました',
 
   // ---- 実行履歴の共有ビュー (#69) ----
@@ -808,7 +807,6 @@ export const en: Record<TKey, string> = {
   'client.cli.title': 'CLI Runner',
   'client.cli.desc': 'A panel that runs the console client commands from the GUI. Only the commands the server allows are listed. The generated command line can be reused as-is from scripts or CI.',
   'client.cli.opt.udp': 'UDP',
-  'client.cli.opt.json': '--json',
   'client.cli.prefilled': 'Prefilled from the connected simulator',
 
   // ---- 実行履歴の共有ビュー (#69) ----
