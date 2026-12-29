@@ -188,6 +188,18 @@ jobs:
           dotnet tool run docfx metadata docfx.json
           dotnet tool run docfx build docfx.json
 
+      # DocFX は存在しないテンプレートパスを警告もエラーも出さずに素通しする
+      # （`api-docs/styles/main.css` が 0 バイトで出力されるだけ）。
+      # `docfx.json` の `template` の指定ミスはここで落とす。
+      - name: Verify custom template applied
+        run: |
+          if [ -s api-docs/styles/main.css ]; then
+            echo "custom template applied ($(wc -c < api-docs/styles/main.css) bytes)"
+          else
+            echo "::error::docs/templates/uds が適用されていません（api-docs/styles/main.css が空）。docfx.json の template パスを確認してください。"
+            exit 1
+          fi
+
   # ────────────────────────────────────────────────────────
   # GitHub Pages へ公開（master のみ）
   #   実スクリーンショットを撮るのはここだけ。UI ソースが変わらなければ
@@ -268,6 +280,16 @@ jobs:
         run: |
           dotnet tool run docfx metadata docfx.json
           dotnet tool run docfx build docfx.json
+
+      # docs-validate と同じ理由。スタイルを失ったまま Pages に流さない。
+      - name: Verify custom template applied
+        run: |
+          if [ -s api-docs/styles/main.css ]; then
+            echo "custom template applied ($(wc -c < api-docs/styles/main.css) bytes)"
+          else
+            echo "::error::docs/templates/uds が適用されていません（api-docs/styles/main.css が空）。docfx.json の template パスを確認してください。"
+            exit 1
+          fi
 
       - name: Setup Pages
         uses: actions/configure-pages@v6
