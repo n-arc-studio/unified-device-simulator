@@ -5,11 +5,16 @@
 #   v* タグ    : テスト通過後、以下を自動公開
 #                - GitHub Release : Console の MSI / tar.gz
 #                - GHCR           : Web GUI + OPC UA 公開の Docker イメージ
-#                - NuGet.org      : ライブラリパッケージ（NUGET_API_KEY 設定時のみ）
+#                - NuGet.org      : ライブラリパッケージ（Trusted Publishing / NUGET_USER 設定時のみ）
 #
 # 必要なシークレット:
 #   CODECOV_TOKEN  : Codecov へのカバレッジアップロード用（未設定でも CI は落ちない）
-#   NUGET_API_KEY  : nuget.org への公開用（未設定なら NuGet 公開のみスキップ）
+#   NUGET_USER     : nuget.org のユーザー名（プロフィール名。メールではない）
+#                    API キーは使わず Trusted Publishing（OIDC）で短命キーを取得する。
+#                    未設定なら NuGet 公開のみスキップ。
+#                    初回は nuget.org 側で trusted publishing policy の登録が必要
+#                    （Repository Owner: n-arc-studio / Repository: unified-device-simulator
+#                     / Workflow File: ci.yml / Environment: 空）
 name: CI
 
 on:
@@ -104,7 +109,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: '22'
           cache: npm
@@ -134,11 +139,65 @@ jobs:
   #   ブランチの push / PR : ビルド検証のみ
   #   master の push       : GitHub Pages へ公開
   # ────────────────────────────────────────────────────────
-  docs:
-    name: Docs
-    if: startsWith(github.ref, 'refs/heads/')
+  # ────────────────────────────────────────────────────────
+  # ドキュメント検証（PR と master 以外のブランチ）
+  #   Pages には上げない。壊れたリンク・xref・docfx 設定だけを速く検出する。
+  #   スクリーンショット（Playwright + Chromium + Web ホスト起動）は走らせず、
+  #   プレースホルダ画像で `images/**` のリソース解決を通す。
+  # ────────────────────────────────────────────────────────
+  docs-validate:
+    name: Docs validate
+    if: |
+      github.event_name == 'pull_request'
+      || (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/') && github.ref != 'refs/heads/master')
     runs-on: ubuntu-latest
     timeout-minutes: 15
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      # DocFX のバージョンは .config/dotnet-tools.json で管理する。
+      # 2.75.2 は同梱 MSBuild が古く net10.0 の metadata が NETSDK1045 で落ちるため、
+      # 新しい SDK を選択する 2.82.0 系をマニフェスト側で固定している。
+      - name: Restore tools
+        run: dotnet tool restore
+
+      # `docfx metadata` が MSBuild の Build ターゲットを呼ぶため、
+      # 事前の `dotnet build` は不要。restore だけ行えばよい。
+      - name: Restore
+        run: dotnet restore UnifiedDeviceSimulator.sln --locked-mode
+
+      - name: Refresh release info
+        run: bash tools/generate-release-info.sh docs/release-info.md
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Prepare images
+        run: |
+          node tools/generate-graphics.mjs
+          node tools/make-placeholder.mjs
+
+      - name: Build documentation
+        run: |
+          dotnet tool run docfx metadata docfx.json
+          dotnet tool run docfx build docfx.json
+
+  # ────────────────────────────────────────────────────────
+  # GitHub Pages へ公開（master のみ）
+  #   実スクリーンショットを撮るのはここだけ。UI ソースが変わらなければ
+  #   actions/cache から再利用して撮影ごとスキップする。
+  # ────────────────────────────────────────────────────────
+  pages:
+    name: Docs (Pages)
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
     permissions:
       contents: read
       pages: write
@@ -153,34 +212,72 @@ jobs:
         with:
           dotnet-version: ${{ env.DOTNET_VERSION }}
 
-      - name: Install DocFX
-        # 2.75.2 は同梱 MSBuild が古く、自前で解決する SDK が 8.0.x 固定になる
-        # (global.json は参照されない)。net10.0 を targets すると metadata が
-        # NETSDK1045 で落ちるため、新しい SDK を選択する 2.82.0 系へ引き上げる。
-        run: dotnet tool install --global docfx --version 2.82.0
+      - name: Restore tools
+        run: dotnet tool restore
 
-      - name: Restore & Build
-        run: |
-          dotnet restore UnifiedDeviceSimulator.sln --locked-mode
-          dotnet build UnifiedDeviceSimulator.sln --no-restore --configuration Release
+      - name: Restore
+        run: dotnet restore UnifiedDeviceSimulator.sln --locked-mode
 
-      - name: Generate documentation
+      - name: Refresh release info
+        run: bash tools/generate-release-info.sh docs/release-info.md
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Generate graphics
+        run: node tools/generate-graphics.mjs
+
+      # UI（SPA と Web ホスト）と撮影スクリプトが変わった時だけ撮り直す。
+      - name: Cache screenshots
+        id: shot-cache
+        uses: actions/cache@v4
+        with:
+          path: images
+          key: shots-${{ hashFiles('frontend/src/**', 'src/UnifiedDeviceSimulator.Web/**', 'tools/capture-screenshots.mjs') }}
+
+      - name: Setup Node
+        if: steps.shot-cache.outputs.cache-hit != 'true'
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+
+      - name: Install Playwright
+        if: steps.shot-cache.outputs.cache-hit != 'true'
         run: |
-          docfx metadata docfx.json
-          docfx build docfx.json
+          npm install --prefix tools
+          npx --prefix tools playwright install --with-deps chromium
+
+      # 撮影対象の SPA を作る。frontend/dist がないと Web ホストは wwwroot を持たず、
+      # API のみの応答になるためログイン画面の input が見つからない。
+      - name: Build SPA
+        if: steps.shot-cache.outputs.cache-hit != 'true'
+        run: |
+          npm ci
+          npm run build
+        working-directory: frontend
+
+      - name: Capture screenshots
+        if: steps.shot-cache.outputs.cache-hit != 'true'
+        run: node tools/capture-screenshots.mjs
+
+      # 撮影が失敗してもビルドは落とさない（プレースホルダで埋める）
+      - name: Fill missing screenshots
+        if: always()
+        run: node tools/make-placeholder.mjs
+
+      - name: Build documentation
+        run: |
+          dotnet tool run docfx metadata docfx.json
+          dotnet tool run docfx build docfx.json
 
       - name: Setup Pages
-        if: github.event_name == 'push' && github.ref == 'refs/heads/master'
         uses: actions/configure-pages@v6
 
       - name: Upload Pages artifact
-        if: github.event_name == 'push' && github.ref == 'refs/heads/master'
         uses: actions/upload-pages-artifact@v5
         with:
           path: ./api-docs
 
       - name: Deploy to GitHub Pages
-        if: github.event_name == 'push' && github.ref == 'refs/heads/master'
         uses: actions/deploy-pages@v5
 
   # ────────────────────────────────────────────────────────
@@ -312,7 +409,10 @@ jobs:
 
   # ────────────────────────────────────────────────────────
   # ライブラリ NuGet パッケージ → nuget.org
-  #   IsPackable=false のアプリ / テストを除く全ライブラリを対象。
+  #   公開するのは UnifiedDeviceSimulator の 1 パッケージのみ。
+  #   src/UnifiedDeviceSimulator がシミュレータと接続クライアントの DLL を同梱し、
+  #   それ以外（アプリ・テスト・サーバー運用基盤・個別ライブラリ）は
+  #   IsPackable=false で対象外。
   #   バージョンはタグ（v1.2.3 → 1.2.3）から付与する。
   # ────────────────────────────────────────────────────────
   nuget:
@@ -322,9 +422,16 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
 
+    # id-token: write は GitHub に OIDC トークン発行を許可する設定。
+    # Trusted Publishing はこのトークンを nuget.org に渡して短命 API キーを得る仕組みで、
+    # リポジトリに長命の API キーを保存しない。
+    permissions:
+      contents: read
+      id-token: write
+
     env:
       VERSION: ${{ github.ref_name }}   # 例: v1.2.3
-      NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
+      NUGET_USER: ${{ secrets.NUGET_USER }}
 
     steps:
       - name: Checkout
@@ -350,11 +457,25 @@ jobs:
           path: nuget/*.nupkg
           retention-days: 90
 
+      # Trusted Publishing: GitHub の OIDC トークンを nuget.org に提示して、
+      # 1 時間ほどで失効する使い捨て API キーを受け取る。長命のシークレットは不要。
+      - name: NuGet login (OIDC -> temp API key)
+        if: env.NUGET_USER != ''
+        id: login
+        uses: NuGet/login@v1
+        with:
+          # nuget.org のプロフィール名（メールアドレスではない）
+          user: ${{ secrets.NUGET_USER }}
+
       - name: Push to NuGet.org
-        if: env.NUGET_API_KEY != ''
+        if: env.NUGET_USER != ''
         run: |
-          dotnet nuget push "nuget/*.nupkg" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
-          dotnet nuget push "nuget/*.snupkg" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
+          dotnet nuget push "nuget/*.nupkg" --api-key "${{ steps.login.outputs.NUGET_API_KEY }}" --source https://api.nuget.org/v3/index.json --skip-duplicate
+          # 単一パッケージは同梱 DLL の pdb を配布しないため snupkg は生成されない。
+          # 将来 IncludeSymbols を有効化した場合に備え、存在するときだけ push する。
+          if compgen -G "nuget/*.snupkg" > /dev/null; then
+            dotnet nuget push "nuget/*.snupkg" --api-key "${{ steps.login.outputs.NUGET_API_KEY }}" --source https://api.nuget.org/v3/index.json --skip-duplicate
+          fi
 
   # ────────────────────────────────────────────────────────
   # GitHub Release へ公開（リリースノートはコミット履歴から自動生成）

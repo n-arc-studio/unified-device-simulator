@@ -40,7 +40,8 @@
     ],
     "output": "api-docs",
     "template": [
-      "default"
+      "default",
+      "templates/uds"
     ],
     "globalMetadata": {
       "_appName": "Unified Device Simulator API Reference",
