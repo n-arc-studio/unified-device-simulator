@@ -5,9 +5,12 @@
   "description": "docs 用画像（hero / architecture / スクリーンショット）の生成スクリプト",
   "scripts": {
     "graphics": "node prepare-images.mjs",
-    "screenshots": "node prepare-images.mjs --screenshots"
+    "screenshots": "node prepare-images.mjs --screenshots",
+    "icons": "node generate-icons.mjs"
   },
   "devDependencies": {
-    "playwright": "^1.57.0"
+    "playwright": "^1.57.0",
+    "png-to-ico": "^3.0.1",
+    "sharp": "^0.34.2"
   }
 }
