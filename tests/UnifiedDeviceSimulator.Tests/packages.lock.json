@@ -199,6 +199,14 @@
         "resolved": "10.0.16",
         "contentHash": "MTCvZDWqNy4bLfR2fHpndBnbBEz518Ptme0rpIZC1RFY1j5juGv8TLjk8JDlpF1s424bqza/50aGfPTOQqR/1g=="
       },
+      "Microsoft.Extensions.Hosting.WindowsServices": {
+        "type": "Transitive",
+        "resolved": "10.0.16",
+        "contentHash": "R9p+JGIbFyalZe1UPtDk6T+cT0r7KIvnBsMi94xZNrIr0nj6txlKyr52aCL2zXBxHkskxhH4q4p9Hg7IUQSV5w==",
+        "dependencies": {
+          "System.ServiceProcess.ServiceController": "10.0.16"
+        }
+      },
       "Microsoft.Extensions.Logging": {
         "type": "Transitive",
         "resolved": "11.0.1",
@@ -381,6 +389,11 @@
         "resolved": "11.0.1",
         "contentHash": "feMBVdqRSSusRELiA8eS5GTUUbo3nacQMsqlLteqQ1BLkHoW960jgcW8fSwYr483UWn2QL6cZfpp7FFqmvu1tw=="
       },
+      "System.ServiceProcess.ServiceController": {
+        "type": "Transitive",
+        "resolved": "10.0.16",
+        "contentHash": "EWa8OLhEQfLMfAfPlGvZZeahZCmNB4FMbXf75gpsZO1QX9w3V2v0sNujKkFB4Kh20qmhGCU0OeY4Vt4BqeMcMA=="
+      },
       "System.Text.Encodings.Web": {
         "type": "Transitive",
         "resolved": "11.0.1",
@@ -524,6 +537,7 @@
         "type": "Project",
         "dependencies": {
           "Microsoft.AspNetCore.OpenApi": "[10.0.16, )",
+          "Microsoft.Extensions.Hosting.WindowsServices": "[10.0.16, )",
           "UnifiedDeviceSimulator.Console": "[1.0.0, )",
           "UnifiedDeviceSimulator.Core": "[1.0.0, )",
           "UnifiedDeviceSimulator.Data": "[1.0.0, )",

@@ -18,4 +18,7 @@
     <String Id="PortLabel" Value="ポート番号(&amp;O):"/>
     <String Id="InvalidPortTitle" Value="入力エラー"/>
     <String Id="InvalidPortText" Value="ポート番号は 1 から 65535 の数字で入力してください。"/>
+<String Id="ShortcutHeading" Value="追加オプション"/>
+<String Id="ShortcutDescription" Value="デスクトップショートカットを作成するかどうかを選択します。"/>
+<String Id="ShortcutDesktopLabel" Value="デスクトップにショートカットを作成する(&amp;D)"/>
 </WixLocalization>

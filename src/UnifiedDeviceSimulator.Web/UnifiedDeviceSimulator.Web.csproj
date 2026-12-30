@@ -26,6 +26,8 @@
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.16">
       <PrivateAssets>all</PrivateAssets>
     </PackageReference>
+    <!-- Windows サービス実行対応 (#94)。バージョンは他の 10.0.x 参照と揃える。 -->
+    <PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" Version="10.0.16" />
   </ItemGroup>
 
   <ItemGroup>
@@ -53,9 +55,7 @@
     <ItemGroup>
       <SpaDistFiles Include="$(SpaDistDir)\**\*" />
     </ItemGroup>
-    <Copy SourceFiles="@(SpaDistFiles)"
-          DestinationFiles="@(SpaDistFiles->'$(SpaWwwrootDir)\%(RecursiveDir)%(Filename)%(Extension)')"
-          SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(SpaDistFiles)" DestinationFiles="@(SpaDistFiles->'$(SpaWwwrootDir)\%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
     <Message Importance="high" Text="SPA を wwwroot へ取り込みました ($(SpaDistDir))" />
   </Target>
 

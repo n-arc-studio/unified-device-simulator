@@ -65,4 +65,19 @@ public sealed class WebHostOptionsTests
 
         act.Should().Throw<ArgumentException>().WithMessage("*--bootstrap-file*");
     }
+
+    [Fact]
+    public void PathRoot_Is_Not_Marked_Specified_By_Default()
+    {
+        var o = WebHostOptions.Parse([]);
+
+        o.PathRootSpecified.Should().BeFalse();
+    }
+
+    [Fact]
+    public void PathRoot_Specified_Flag_Set_By_Explicit_Options()
+    {
+        WebHostOptions.Parse(["--path-root", @"D:\share"]).PathRootSpecified.Should().BeTrue();
+        WebHostOptions.Parse(["--allow-any-path"]).PathRootSpecified.Should().BeTrue();
+    }
 }

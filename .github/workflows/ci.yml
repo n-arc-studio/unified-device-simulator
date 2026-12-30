@@ -372,12 +372,13 @@ jobs:
         run: |
           dotnet tool restore
           mkdir -p release
-          # カスタムダイアログ (管理者アカウント / ポート) は別ファイルのフラグメント。
+          # カスタムダイアログ (管理者アカウント / ポート / ショートカット) は別ファイルのフラグメント。
           # UI / Util 拡張と .wxl を明示的に渡す。参照されない Fragment は MSI に含まれないため
-          # dialogs/*.wxs を必ずソースに含めること (#95)。
+          # dialogs/*.wxs を必ずソースに含めること (#95, #94)。
           dotnet wix build installer/Product.wxs \
             installer/dialogs/AdminAccount.wxs \
             installer/dialogs/Port.wxs \
+            installer/dialogs/Customize.wxs \
             -arch x64 \
             -ext WixToolset.UI.wixext \
             -ext WixToolset.Util.wixext \
@@ -415,6 +416,57 @@ jobs:
           if ($msiVersion -ne $expected) { throw "MSI ProductVersion ($msiVersion) != タグ ($expected)" }
           if ($fileVersion.TrimEnd('.0').Trim('.') -ne $expected.TrimEnd('.0').Trim('.') -and $fileVersion -ne $expected -and $fileVersion -ne "$expected.0") { throw "exe FileVersion ($fileVersion) != タグ ($expected)" }
           if ($productVersion -ne $expected) { throw "exe ProductVersion ($productVersion) != タグ ($expected)" }
+
+      # Windows サービス化の配線を検証 (#94)。ServiceInstall が LocalService で自動起動として
+      # 含まれ、ServiceControl が停止→起動導線を持つこと、デスクトップショートカット機能が
+      # 存在することを MSI テーブルから確認する。
+      - name: Verify Windows service wiring (MSI)
+        if: matrix.rid == 'win-x64'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $msiPath = (Get-ChildItem release/*.msi | Select-Object -First 1).FullName
+          function Get-Rows($db, $sql) {
+            $view = $db.GetType().InvokeMember('OpenView', 'InvokeMethod', $null, $db, @($sql))
+            $null = $view.GetType().InvokeMember('Execute', 'InvokeMethod', $null, $view, $null)
+            $rows = @()
+            while ($true) {
+              $rec = $view.GetType().InvokeMember('Fetch', 'InvokeMethod', $null, $view, $null)
+              if ($null -eq $rec) { break }
+              $rows += ,@((1..($rec.GetType().InvokeMember('FieldCount', 'GetProperty', $null, $rec, 1))) |
+                ForEach-Object { [string]$rec.GetType().InvokeMember('StringData', 'GetProperty', $null, $rec, $_) })
+            }
+            $null = $view.GetType().InvokeMember('Close', 'InvokeMethod', $null, $view, $null)
+            ,$rows
+          }
+          $wi = New-Object -ComObject WindowsInstaller.Installer
+          $db = $wi.GetType().InvokeMember('OpenDatabase', 'InvokeMethod', $null, $wi, @($msiPath, 0))
+
+          $svc = Get-Rows $db "SELECT ``Name``, ``StartType``, ``StartName`` FROM ServiceInstall"
+          if ($svc.Count -ne 1) { throw "ServiceInstall が 1 件ではありません: $($svc.Count)" }
+          if ($svc[0][0] -ne 'UnifiedDeviceSimulatorWeb') { throw "サービス名が不一致: $($svc[0][0])" }
+          if ($svc[0][1] -ne '2') { throw "StartType が自動(2)ではありません: $($svc[0][1])" }
+          if ($svc[0][2] -ne 'NT AUTHORITY\LocalService') { throw "サービスアカウントが不正: $($svc[0][2])" }
+
+          # ServiceControl.Event ビット (MSI SDK): 1=インストール時起動, 2=インストール時停止
+          # (アップグレードの再適用), 32=アンインストール時停止, 128=アンインストール時削除。
+          $ctl = Get-Rows $db "SELECT ``Name``, ``Event``, ``Wait`` FROM ServiceControl"
+          if ($ctl.Count -ne 1) { throw "ServiceControl が 1 件ではありません: $($ctl.Count)" }
+          if ($ctl[0][0] -ne 'UnifiedDeviceSimulatorWeb') { throw "ServiceControl のサービス名が不一致: $($ctl[0][0])" }
+          $event = [int]$ctl[0][1]
+          if (-not ($event -band 1))   { throw 'ServiceControl にインストール時起動がありません' }
+          if (-not ($event -band 2))   { throw 'ServiceControl にインストール (アップグレード) 時停止がありません' }
+          if (-not ($event -band 32))  { throw 'ServiceControl にアンインストール時停止がありません' }
+          if (-not ($event -band 128)) { throw 'ServiceControl にアンインストール時削除がありません' }
+
+          $feat = Get-Rows $db "SELECT ``Feature`` FROM Feature WHERE ``Feature``='DesktopShortcuts'"
+          if ($feat.Count -ne 1) { throw 'DesktopShortcuts 機能が存在しません' }
+
+          $sc = Get-Rows $db "SELECT ``Shortcut``, ``Name`` FROM Shortcut"
+          # Name 列は「短縮名|表示名」形式。表示名部分で照合する。
+          $names = $sc | ForEach-Object { if ($_.Count -gt 1) { ($_[-1] -split '\|')[-1] } }
+          if ($names -notcontains 'Unified Device Simulator') { throw 'デスクトップショートカットが Shortcuts テーブルにありません' }
+          Write-Host "サービス配線 OK: $($svc[0] -join ' / ')"
 
       - name: Create archive
         if: matrix.rid != 'win-x64'

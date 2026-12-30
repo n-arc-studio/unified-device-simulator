@@ -68,6 +68,10 @@ public sealed class WebHostOptions
     /// </summary>
     public string? AllowedPathRoot { get; set; } = Directory.GetCurrentDirectory();
 
+    /// <summary><c>--path-root</c> / <c>--allow-any-path</c> が明示指定されたか (#94)。
+    /// サービス実行時は未指定の既定 (カレントディレクトリ = System32) を ProgramData に切り替える。</summary>
+    public bool PathRootSpecified { get; set; }
+
     /// <summary>起動完了後に既定のブラウザで UI を開くかどうか。</summary>
     public bool OpenBrowser { get; set; }
 
@@ -157,10 +161,12 @@ public sealed class WebHostOptions
                     break;
                 case "--path-root":
                     o.AllowedPathRoot = RequireValue(args, i, "--path-root");
+                    o.PathRootSpecified = true;
                     i++;
                     break;
                 case "--allow-any-path":
                     o.AllowedPathRoot = null;
+                    o.PathRootSpecified = true;
                     break;
                 case "--open":
                     o.OpenBrowser = true;
