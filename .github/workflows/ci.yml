@@ -135,6 +135,34 @@ jobs:
           retention-days: 7
 
   # ────────────────────────────────────────────────────────
+  # アイコン (#93)
+  #   正典 assets/brand/app-icon.svg から全成果物 (app.ico / favicon / PWA / NuGet PNG) を
+  #   再生成し、チェックイン済みの成果物と一致することを検証する。
+  #   画像編集を手作業で行うとデザイン変更時に各所が取り残されるため、生成は必ずスクリプト経由。
+  # ────────────────────────────────────────────────────────
+  icons:
+    name: Icons up to date
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: tools/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+        working-directory: tools
+
+      - name: Regenerate icons from app-icon.svg
+        run: node tools/generate-icons.mjs
+
+      - name: Verify checked-in artifacts match
+        run: git diff --exit-code -- assets/brand frontend/public
+
+  # ────────────────────────────────────────────────────────
   # DocFX ドキュメント
   #   ブランチの push / PR : ビルド検証のみ
   #   master の push       : GitHub Pages へ公開
@@ -388,6 +416,7 @@ jobs:
             -loc installer/dialogs/dialogs.wxl \
             -d Version="${VERSION#v}" \
             -bindpath publish="$GITHUB_WORKSPACE/publish" \
+            -bindpath assets="$GITHUB_WORKSPACE/assets/brand" \
             -o "release/unified-device-simulator-${VERSION}-win-x64.msi"
           # .wixpdb は WiX のデバッグ情報。配布物ではないためアップロードしない。
           rm -f release/*.wixpdb
