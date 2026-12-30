@@ -24,6 +24,11 @@ export interface SimProfile {
 export interface WatchEntry {
   /** `D100` のような正規化済みアドレス */
   addr: string
+  /**
+   * 監視対象シミュレーターのサーバー側 ID（表示名ではない安定 ID）。
+   * 未設定は空文字。行単位で持つため、複数シミュレーターを同時監視できる (#98)。
+   */
+  simulatorId: string
   format: ReadFormat
   /** 読み出す語数。`int` / `uint` / `float` は 2 が既定だが手動上書きできる */
   size: number
@@ -114,11 +119,11 @@ export interface AppState {
 
   /** デバイスモニタの監視エントリ。ブラウザに保存し、クライアント画面からも共有する (#74) */
   watch: WatchEntry[]
-  /** 監視エントリを追加する。既に監視済みのアドレスの場合は false を返す。書式等を省略すると既定値 (#74)。 */
-  addWatch: (addr: string, format?: ReadFormat, size?: number, byteOrder?: ByteOrderName) => boolean
-  /** 監視エントリの書式・語数・語順をアドレス単位で変更する (#74)。 */
-  updateWatch: (addr: string, patch: Partial<Omit<WatchEntry, 'addr'>>) => void
-  removeWatch: (addr: string) => void
+  /** 監視エントリを追加する。同一 (simulatorId, addr) が既存なら false を返す。書式等を省略すると既定値 (#74, #98)。 */
+  addWatch: (addr: string, simulatorId: string, format?: ReadFormat, size?: number, byteOrder?: ByteOrderName) => boolean
+  /** 監視エントリの対象・書式・語数・語順を変更する。行のキーは (simulatorId, addr) (#74, #98)。 */
+  updateWatch: (simulatorId: string, addr: string, patch: Partial<Omit<WatchEntry, 'addr'>>) => void
+  removeWatch: (simulatorId: string, addr: string) => void
 
   refreshLogs: () => Promise<void>
   clearLogs: () => Promise<number>
