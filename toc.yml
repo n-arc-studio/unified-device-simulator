@@ -1,7 +1,7 @@
 - name: Home
   href: index.md
-- name: API リファレンス
-  href: docs/api-reference.md
+- name: アーキテクチャ
+  href: docs/architecture.md
 - name: ログレベルの基準
   href: docs/logging.md
 - name: リリース情報
