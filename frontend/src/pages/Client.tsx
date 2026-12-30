@@ -195,10 +195,10 @@ export default function Client() {
     }
   }, [addr, format, kind, number, pushExecution, serverId, t, toast, writeVal, words])
 
-  /** 監視対象はダッシュボードのデバイスモニタと共通の一覧を使う。選択中の書式・語数をそのまま引き渡す (#74)。 */
+  /** 監視対象はダッシュボードのデバイスモニタと共通の一覧を使う。選択中のシミュレーター・書式・語数をそのまま引き渡す (#74, #98)。 */
   const addToMonitor = () => {
     const size = Number(words) || 1
-    if (!addWatch(addr, format, size)) {
+    if (!addWatch(addr, serverId, format, size)) {
       toast.push(t('client.toast.monExists', { addr }), 'warn')
       return
     }

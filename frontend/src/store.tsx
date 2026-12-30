@@ -21,16 +21,16 @@ const OUTPUT_LEN = 10_000
 /** 構成保存の trailing デバウンス。連続編集を 1 回の PUT にまとめる (#71)。 */
 const PROFILE_PERSIST_DELAY_MS = 400
 
-/** 監視エントリの既定書式。ビットデバイスらしいアドレスは `bool` にする (#74)。 */
-function watchEntry(addr: string, format: ReadFormat = 'ushort'): WatchEntry {
-  return { addr, format, size: defaultSizeFor(format), byteOrder: 'little' }
+/** 監視エントリの既定書式。ビットデバイスらしいアドレスは `bool` にする (#74)。対象シミュレーターは行単位 (#98)。 */
+function watchEntry(addr: string, simulatorId = '', format: ReadFormat = 'ushort'): WatchEntry {
+  return { addr, simulatorId, format, size: defaultSizeFor(format), byteOrder: 'little' }
 }
 
 const defaultWatch: WatchEntry[] = [
   watchEntry('D100'),
   watchEntry('D101'),
-  watchEntry('M0', 'bool'),
-  watchEntry('M1', 'bool'),
+  watchEntry('M0', '', 'bool'),
+  watchEntry('M1', '', 'bool'),
 ]
 
 /**
@@ -52,7 +52,9 @@ function loadWatch(): WatchEntry[] {
       const format = readFormats.includes(e.format as ReadFormat) ? (e.format as ReadFormat) : 'ushort'
       const size = typeof e.size === 'number' && e.size >= 1 && e.size <= 8 ? Math.trunc(e.size) : defaultSizeFor(format)
       const byteOrder = byteOrders.includes(e.byteOrder as ByteOrderName) ? (e.byteOrder as ByteOrderName) : 'little'
-      list.push({ addr: e.addr.trim().toUpperCase(), format, size, byteOrder })
+      // 旧形式（行単位 simulatorId なし）は未設定のまま許容する (#98)
+      const simulatorId = typeof e.simulatorId === 'string' ? e.simulatorId : ''
+      list.push({ addr: e.addr.trim().toUpperCase(), simulatorId, format, size, byteOrder })
     }
     return list.length > 0 ? list : defaultWatch
   } catch {
@@ -542,21 +544,22 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const addWatch = useCallback(
-    (addr: string, format: ReadFormat = 'ushort', size?: number, byteOrder: ByteOrderName = 'little') => {
+    (addr: string, simulatorId: string, format: ReadFormat = 'ushort', size?: number, byteOrder: ByteOrderName = 'little') => {
       const normalized = addr.trim().toUpperCase()
-      if (normalized === '' || watchRef.current.some((w) => w.addr === normalized)) return false
+      // キーは (simulatorId, addr)。同一アドレスの複数シミュレーター監視を許容する (#98)
+      if (normalized === '' || watchRef.current.some((w) => w.addr === normalized && w.simulatorId === simulatorId)) return false
       const resolvedSize = size && size >= 1 ? Math.trunc(size) : defaultSizeFor(format)
-      setWatchSync((prev) => [{ addr: normalized, format, size: resolvedSize, byteOrder }, ...prev])
+      setWatchSync((prev) => [{ addr: normalized, simulatorId, format, size: resolvedSize, byteOrder }, ...prev])
       return true
     },
     [setWatchSync],
   )
 
   const updateWatch = useCallback(
-    (addr: string, patch: Partial<Omit<WatchEntry, 'addr'>>) =>
+    (simulatorId: string, addr: string, patch: Partial<Omit<WatchEntry, 'addr'>>) =>
       setWatchSync((prev) =>
         prev.map((w) => {
-          if (w.addr !== addr) return w
+          if (w.addr !== addr || w.simulatorId !== simulatorId) return w
           const format = patch.format ?? w.format
           // 書式を変えたら語数を自動決定し直す（呼び出し側が明示的に size を渡せば上書きできる）(#74)
           const size = patch.size !== undefined ? Math.max(1, Math.trunc(patch.size)) : patch.format ? defaultSizeFor(format) : w.size
@@ -567,7 +570,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   )
 
   const removeWatch = useCallback(
-    (addr: string) => setWatchSync((prev) => prev.filter((x) => x.addr !== addr)),
+    (simulatorId: string, addr: string) => setWatchSync((prev) => prev.filter((x) => !(x.addr === addr && x.simulatorId === simulatorId))),
     [setWatchSync],
   )
 
