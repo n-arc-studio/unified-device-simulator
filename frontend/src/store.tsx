@@ -556,7 +556,14 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   )
 
   const updateWatch = useCallback(
-    (simulatorId: string, addr: string, patch: Partial<Omit<WatchEntry, 'addr'>>) =>
+    (simulatorId: string, addr: string, patch: Partial<Omit<WatchEntry, 'addr'>>) => {
+      // 対象変更先が同一アドレスを既に見ている場合は無視（行キー (simulatorId, addr) の重複を防ぐ）(#98)
+      if (
+        patch.simulatorId !== undefined &&
+        patch.simulatorId !== simulatorId &&
+        watchRef.current.some((w) => w.addr === addr && w.simulatorId === patch.simulatorId)
+      )
+        return
       setWatchSync((prev) =>
         prev.map((w) => {
           if (w.addr !== addr || w.simulatorId !== simulatorId) return w
@@ -565,7 +572,8 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
           const size = patch.size !== undefined ? Math.max(1, Math.trunc(patch.size)) : patch.format ? defaultSizeFor(format) : w.size
           return { ...w, ...patch, format, size }
         }),
-      ),
+      )
+    },
     [setWatchSync],
   )
 
