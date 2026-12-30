@@ -1,4 +1,4 @@
-using System.Collections.Concurrent;
+﻿using System.Collections.Concurrent;
 
 namespace UnifiedDeviceSimulator.Web;
 
@@ -53,7 +53,8 @@ internal sealed class ServiceFileLoggerProvider : ILoggerProvider
                     var path = Path.Combine(directory, $"uds-{today}.log");
                     writer = new StreamWriter(
                         new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.Read),
-                        System.Text.Encoding.UTF8) { AutoFlush = true };
+                        System.Text.Encoding.UTF8)
+                    { AutoFlush = true };
                     currentDate = today;
                 }
 
