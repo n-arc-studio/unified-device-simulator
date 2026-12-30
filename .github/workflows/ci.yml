@@ -372,13 +372,49 @@ jobs:
         run: |
           dotnet tool restore
           mkdir -p release
+          # カスタムダイアログ (管理者アカウント / ポート) は別ファイルのフラグメント。
+          # UI / Util 拡張と .wxl を明示的に渡す。参照されない Fragment は MSI に含まれないため
+          # dialogs/*.wxs を必ずソースに含めること (#95)。
           dotnet wix build installer/Product.wxs \
+            installer/dialogs/AdminAccount.wxs \
+            installer/dialogs/Port.wxs \
             -arch x64 \
+            -ext WixToolset.UI.wixext \
+            -ext WixToolset.Util.wixext \
+            -loc installer/dialogs/dialogs.wxl \
             -d Version="${VERSION#v}" \
             -bindpath publish="$GITHUB_WORKSPACE/publish" \
             -o "release/unified-device-simulator-${VERSION}-win-x64.msi"
           # .wixpdb は WiX のデバッグ情報。配布物ではないためアップロードしない。
           rm -f release/*.wixpdb
+
+      # MSI の ProductVersion（アプリと機能の DisplayVersion の元）、exe の FileVersion、
+      # exe の ProductVersion（Web GUI のバージョン表記の元）がタグと一致することを検証する (#95)。
+      # どれか 1 つでもズレると「アプリと機能」と GUI で異なるバージョンが表示される。
+      - name: Verify version consistency (MSI / exe / GUI)
+        if: matrix.rid == 'win-x64'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $expected = ${env:VERSION}.TrimStart('v')
+          $msiPath = (Get-ChildItem release/*.msi | Select-Object -First 1).FullName
+
+          $wi = New-Object -ComObject WindowsInstaller.Installer
+          $db = $wi.GetType().InvokeMember('OpenDatabase', 'InvokeMethod', $null, $wi, @($msiPath, 0))
+          $view = $db.GetType().InvokeMember('OpenView', 'InvokeMethod', $null, $db, @("SELECT Value FROM Property WHERE Property='ProductVersion'"))
+          $null = $view.GetType().InvokeMember('Execute', 'InvokeMethod', $null, $view, $null)
+          $rec = $view.GetType().InvokeMember('Fetch', 'InvokeMethod', $null, $view, $null)
+          if ($null -eq $rec) { throw 'MSI に ProductVersion がありません' }
+          $msiVersion = [string]$rec.GetType().InvokeMember('StringData', 'GetProperty', $null, $rec, 1)
+          $null = $view.GetType().InvokeMember('Close', 'InvokeMethod', $null, $view, $null)
+
+          $fileVersion = [System.Diagnostics.FileVersionInfo]::GetVersionInfo("$PWD/publish/app/UnifiedDeviceSimulator.Web.exe").FileVersion
+          $productVersion = ([System.Diagnostics.FileVersionInfo]::GetVersionInfo("$PWD/publish/app/UnifiedDeviceSimulator.Web.exe").ProductVersion).Split('+')[0]
+
+          Write-Host "tag=$expected msi=$msiVersion file=$fileVersion product=$productVersion"
+          if ($msiVersion -ne $expected) { throw "MSI ProductVersion ($msiVersion) != タグ ($expected)" }
+          if ($fileVersion.TrimEnd('.0').Trim('.') -ne $expected.TrimEnd('.0').Trim('.') -and $fileVersion -ne $expected -and $fileVersion -ne "$expected.0") { throw "exe FileVersion ($fileVersion) != タグ ($expected)" }
+          if ($productVersion -ne $expected) { throw "exe ProductVersion ($productVersion) != タグ ($expected)" }
 
       - name: Create archive
         if: matrix.rid != 'win-x64'

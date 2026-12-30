@@ -12,9 +12,12 @@
        Windows のファイルプロパティへ正しい製品名・バージョン・著作権が出るようにする。 -->
   <PropertyGroup>
     <Product>Unified Device Simulator</Product>
-    <Company>UnifiedDeviceSimulator</Company>
-    <Authors>UnifiedDeviceSimulator</Authors>
-    <Copyright>Copyright © UnifiedDeviceSimulator Contributors</Copyright>
+    <!-- 作成者を n-arc-studio に統一 (#95)。exe のファイルプロパティ・NuGet・アプリと機能に反映される。
+         NOTE: MSI の Manufacturer も同時に n-arc-studio へ変更したため、本変更を含むリリースでは
+         「先に旧版をアンインストール」すること (docs/release-info.md)。 -->
+    <Company>n-arc-studio</Company>
+    <Authors>n-arc-studio</Authors>
+    <Copyright>Copyright © n-arc-studio</Copyright>
     <Version>1.0.0</Version>
   </PropertyGroup>
 

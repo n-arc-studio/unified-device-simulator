@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  初期管理者アカウント入力ダイアログ (#95)。
+
+  WixUI_InstallDir の Welcome の直後に差し込む:
+      Welcome, AdminAccount, Port, License, InstallDir, VerifyReady, Progress
+
+  セキュリティ前提:
+    - UDS_ADMIN_PASSWORD / UDS_ADMIN_PASSWORD_CONFIRM は Secure="yes" プロパティのみ。
+      Secure プロパティの値は Windows Installer がログへ出さず、レジストリへも書かない。
+      値はメモリ上のプロパティにだけ存在し、インストール時に MSI の IniValues テーブル
+      (IniFile 要素) 経由で %ProgramData%\Unified Device Simulator\bootstrap.txt へ一度だけ
+      書き出される。初回起動時に AdminUserBootstrapper が読んで即削除する。
+    - MSI 本体 (cab 内テンプレート) はプレースホルダーのみで、平文パスワードを含まない。
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+
+
+  <Fragment>
+    <UI Id="AdminAccountUI">
+      <Dialog Id="AdminAccountDlg" Width="370" Height="271" Title="[ProductName] セットアップ">
+        <Control Id="Title" Type="Text" X="15" Y="12" Width="340" Height="16" Text="!(loc.AdminAccountTitle)"/>
+        <Control Id="Heading" Type="Text" X="15" Y="30" Width="340" Height="16" Text="!(loc.AdminAccountHeading)"/>
+        <Control Id="Description" Type="Text" X="15" Y="48" Width="340" Height="30" Text="!(loc.AdminAccountDescription)"/>
+
+        <Control Id="UserLabel" Type="Text" X="15" Y="96" Width="90" Height="14" Text="!(loc.AdminUserLabel)"/>
+        <Control Id="UserEdit" Type="Edit" X="110" Y="94" Width="240" Height="18" Property="UDS_ADMIN_USER" Text="{80}"/>
+
+        <Control Id="PasswordLabel" Type="Text" X="15" Y="126" Width="90" Height="14" Text="!(loc.AdminPasswordLabel)"/>
+        <Control Id="PasswordEdit" Type="Edit" X="110" Y="124" Width="240" Height="18" Property="UDS_ADMIN_PASSWORD" Password="yes" Text="{80}"/>
+
+        <Control Id="PasswordConfirmLabel" Type="Text" X="15" Y="156" Width="90" Height="14" Text="!(loc.AdminPasswordConfirmLabel)"/>
+        <Control Id="PasswordConfirmEdit" Type="Edit" X="110" Y="154" Width="240" Height="18" Property="UDS_ADMIN_PASSWORD_CONFIRM" Password="yes" Text="{80}"/>
+
+        <Control Id="Hint" Type="Text" X="15" Y="186" Width="340" Height="40" Text="!(loc.AdminAccountHint)"/>
+
+        <Control Id="Back" Type="PushButton" X="180" Y="243" Width="56" Height="17" Text="!(loc.ButtonBack)"/>
+        <Control Id="Next" Type="PushButton" X="236" Y="243" Width="56" Height="17" Default="yes" Text="!(loc.ButtonNext)"/>
+        <Control Id="Cancel" Type="PushButton" X="304" Y="243" Width="56" Height="17" Cancel="yes" Text="!(loc.ButtonCancel)">
+          <Publish Event="SpawnDialog" Value="CancelDlg"/>
+        </Control>
+      </Dialog>
+
+      <Dialog Id="PasswordMismatchDlg" Width="280" Height="100" Title="[ProductName] !(loc.PasswordMismatchTitle)">
+        <Control Id="Text" Type="Text" X="20" Y="20" Width="240" Height="40" Text="!(loc.PasswordMismatchText)"/>
+        <Control Id="OK" Type="PushButton" X="204" Y="68" Width="56" Height="17" Default="yes" Text="!(loc.ButtonOK)">
+          <Publish Event="EndDialog" Value="Return"/>
+        </Control>
+      </Dialog>
+
+      <!-- Welcome, AdminAccount (WixUI_InstallDir の既定遷移を上書き。Order が大きいほど優先)。
+           NOT Installed 限定にしないとパッチ適用 (Installed AND PATCH) の導線を踏む。 -->
+      <Publish Dialog="WelcomeDlg" Control="Next" Event="NewDialog" Value="AdminAccountDlg" Order="99" Condition="NOT Installed"/>
+      <Publish Dialog="AdminAccountDlg" Control="Back" Event="NewDialog" Value="WelcomeDlg"/>
+      <Publish Dialog="AdminAccountDlg" Control="Next" Event="SpawnDialog" Value="PasswordMismatchDlg" Order="1" Condition="UDS_ADMIN_PASSWORD&lt;&gt;UDS_ADMIN_PASSWORD_CONFIRM"/>
+      <Publish Dialog="AdminAccountDlg" Control="Next" Event="NewDialog" Value="PortDlg" Order="2" Condition="1"/>
+    </UI>
+  </Fragment>
+</Wix>

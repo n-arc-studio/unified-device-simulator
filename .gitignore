@@ -46,3 +46,9 @@ src/UnifiedDeviceSimulator.Web/wwwroot/
 # CI の docs ジョブが Pages ビルド前に自動生成するため、コミットしない。
 /images/
 tools/node_modules/
+
+# WiX ビルド時に dotnet wix が生成する拡張スナップショット (#95)
+.wix/
+
+# エージェント作業用 (.agents)
+.agents/

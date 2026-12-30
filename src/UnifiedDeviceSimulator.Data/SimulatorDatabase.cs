@@ -10,10 +10,27 @@ namespace UnifiedDeviceSimulator.Data;
 /// </summary>
 public static class SimulatorDatabase
 {
-    /// <summary>データベースファイルの既定の保存先（<c>~/.unified-device-simulator/device-simulator.db</c>）。</summary>
+    /// <summary>データベースファイルの既定の保存先（<c>~/.unified-device-simulator/device-simulator.db</c>）。対話実行向け (#70)。</summary>
     public static string DefaultPath { get; } = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
         ".unified-device-simulator",
+        "device-simulator.db");
+
+    /// <summary>
+    /// Windows が推奨するプログラムデータ保存先配下のアプリディレクトリ
+    /// （<c>%ProgramData%\Unified Device Simulator</c>）(#95)。
+    /// </summary>
+    public static string ProgramDataDirectory { get; } = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
+        "Unified Device Simulator");
+
+    /// <summary>
+    /// サービス自動起動構成でのデータベース既定パス（<c>%ProgramData%\Unified Device Simulator\device-simulator.db</c>）(#95)。
+    /// <c>NT AUTHORITY\SYSTEM</c> 等は <c>%USERPROFILE%</c> にアクセスできないため、
+    /// サービスとして動かす構成ではこちらを既定にする。インストール時はサービス起動引数に <c>--db</c> として埋め込む。
+    /// </summary>
+    public static string DefaultServicePath { get; } = Path.Combine(
+        ProgramDataDirectory,
         "device-simulator.db");
 
     /// <summary>
