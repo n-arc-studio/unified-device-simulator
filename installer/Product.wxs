@@ -167,7 +167,9 @@
   </Fragment>
 
   <!-- スタートメニューショートカット（Web GUI とコンソールアプリ）。
-       Web GUI にはブラウザを開く引数を添えて起動し、ホストの起動後に既定ブラウザで UI が開く。
+       Web GUI はデスクトップと同じくフロントエンドの URL ショートカット (.url)。
+       ホストは Windows サービス (#120) として常時起動しているため、exe を起動すると
+       サービスが占めるポートと衝突する。コンソールアプリは据えて exe 起動のまま。
        HKCU のレジストリ値でインストール状態を追跡し、アンインストール時に
        ショートカットフォルダごと削除する。 -->
   <Fragment>
@@ -175,9 +177,7 @@
       <Component>
         <Shortcut Id="WebGuiShortcut"
                   Name="Unified Device Simulator"
-                  Target="[INSTALLFOLDER]UnifiedDeviceSimulator.Web.exe"
-                  Arguments="--open --port [WEB_PORT]"
-                  WorkingDirectory="INSTALLFOLDER" />
+                  Target="http://localhost:[WEB_PORT]/" />
         <Shortcut Id="ConsoleShortcut"
                   Name="Unified Device Simulator (Console)"
                   Target="[INSTALLFOLDER]UnifiedDeviceSimulator.Console.exe"
