@@ -371,6 +371,9 @@ jobs:
         shell: bash
         run: |
           dotnet tool restore
+          # 拡張機能はユーザーごとのキャッシュに保存されるだけなので、新規ランナーでは
+          # -ext 指定が WIX0144 で失敗する。ツール本体 (6.0.2) と同じバージョンで明示的に追加する。
+          dotnet wix extension add WixToolset.UI.wixext/6.0.2 WixToolset.Util.wixext/6.0.2
           mkdir -p release
           # カスタムダイアログ (管理者アカウント / ポート / ショートカット) は別ファイルのフラグメント。
           # UI / Util 拡張と .wxl を明示的に渡す。参照されない Fragment は MSI に含まれないため
