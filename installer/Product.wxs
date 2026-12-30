@@ -57,13 +57,14 @@
     <!-- キャビネットを MSI に埋め込み（単一ファイル配布） -->
     <MediaTemplate EmbedCab="yes" />
 
-    <!-- 対話 UI: インストールフォルダ選択を有効化 (#95)。ライセンス文 (MIT) を表示する。
+    <!-- WixUI_Custom = WixUI_InstallDir + 機能選択ダイアログ (#94: デスクトップショートカットの on/off)。
          カスタムダイアログ (管理者アカウント / ポート) は名前付き UI フラグメントとして定義し、
-         UIRef で参照する。参照されない Fragment は WiX のリンカが MSI に取り込まない。 -->
+         UIRef で参照する。参照されない Fragment は MSI に取り込まない。 -->
     <ui:WixUI Id="WixUI_InstallDir" InstallDirectory="INSTALLFOLDER" />
     <UI>
       <UIRef Id="AdminAccountUI" />
       <UIRef Id="PortUI" />
+      <UIRef Id="ShortcutUI" />
     </UI>
     <WixVariable Id="WixUILicenseRtf" Value="installer/license.rtf" />
 
@@ -80,10 +81,21 @@
          Secure にしない = msiexec WEB_PORT=8080 /qn での自動インストールを許す（機密度なし）。 -->
     <Property Id="WEB_PORT" Value="5080" />
 
+    <!-- デスクトップショートカットの既定 ON (#94)。ShortcutDlg のチェックを外すと
+         RemoveLocal イベントで DesktopShortcuts 機能が対象から外れる。 -->
+    <Property Id="SHORTCUT_ON" Value="1" />
+
     <Feature Id="Complete" Level="1">
       <ComponentGroupRef Id="ApplicationFiles" />
       <ComponentGroupRef Id="StartMenuShortcuts" />
       <ComponentGroupRef Id="ProductData" />
+      <ComponentGroupRef Id="WebService" />
+    </Feature>
+
+    <!-- デスクトップショートカット (#94)。既定 ON。ShortcutDlg のチェックを外すと
+         SHORTCUT_LEVEL が未設定になり、Level が解決できず機能対象から外れる。 -->
+    <Feature Id="DesktopShortcuts" Title="デスクトップ ショートカット" Level="1" AllowAdvertise="no">
+      <ComponentGroupRef Id="DesktopShortcuts" />
     </Feature>
   </Package>
 
@@ -96,16 +108,22 @@
     </StandardDirectory>
     <!-- 永続ストレージ (#95): Windows 推奨の %ProgramData% 配下。
          サービスアカウントが %USERPROFILE% にアクセスできないため、インストール構成の既定はここ。 -->
+    <!-- デスクトップショートカット用 (#94)。 -->
+    <StandardDirectory Id="DesktopFolder" />
     <StandardDirectory Id="CommonAppDataFolder">
       <Directory Id="DATADIR" Name="Unified Device Simulator" />
     </StandardDirectory>
   </Fragment>
 
-  <!-- publish/app 配下を再帰的に取り込む（.pdb は同梱しない） -->
+  <!-- publish/app 配下を再帰的に取り込む（.pdb は同梱しない）。
+       Web exe は ServiceInstall の KeyPath に必要なため除外し、WebService フラグメントで
+       専用コンポーネントとして定義する (MSI は ServiceInstall のコンポーネント KeyPath を
+       File に要求する)。 -->
   <Fragment>
     <ComponentGroup Id="ApplicationFiles" Directory="INSTALLFOLDER">
       <Files Include="!(bindpath.publish)\app\**">
         <Exclude Files="!(bindpath.publish)\app\**\*.pdb" />
+        <Exclude Files="!(bindpath.publish)\app\UnifiedDeviceSimulator.Web.exe" />
       </Files>
     </ComponentGroup>
   </Fragment>
@@ -168,6 +186,63 @@
         <RegistryValue Root="HKCU"
                        Key="Software\UnifiedDeviceSimulator"
                        Name="installed"
+                       Type="integer"
+                       Value="1"
+                       KeyPath="yes" />
+      </Component>
+    </ComponentGroup>
+  </Fragment>
+  <!-- Windows サービス登録 (#94)。ログオンなしで自動起動し、REST API / Web GUI を常時提供する。
+       アカウントは LocalService: #95 で DATADIR に FullControl を付与済みのため、DB・ログへ
+       書き込める (LocalSystem より権限が小さい)。ポート・DB パスは #95 のプロパティから引き継ぐ。
+       ServiceControl により インストール時に起動、アップグレード / アンインストール時に停止し、
+       アンインストールでサービスは完全に削除される。
+       ※ デスクトップショートカットの Icon 指定は #93 (アプリアイコン) 待ち。 -->
+  <Fragment>
+    <ComponentGroup Id="WebService" Directory="INSTALLFOLDER">
+      <Component Id="WebServiceRegistration" Guid="082d12b9-5c09-4761-b5cd-0109e1042e65" Bitness="always64">
+        <!-- ServiceInstall は KeyPath が File のコンポーネントに付ける (MSI の制約)。
+             そのため Web exe 自体をこのコンポーネントで所有する。 -->
+        <File Id="WebHostExe" Source="!(bindpath.publish)\app\UnifiedDeviceSimulator.Web.exe" KeyPath="yes" />
+        <ServiceInstall Id="WebSvcInstall"
+                        Name="UnifiedDeviceSimulatorWeb"
+                        DisplayName="Unified Device Simulator (Web)"
+                        Description="産業デバイスシミュレータの Web GUI と REST API を提供します。"
+                        Type="ownProcess"
+                        Start="auto"
+                        ErrorControl="normal"
+                        Account="NT AUTHORITY\LocalService"
+                        Arguments="--port [WEB_PORT] --db &quot;[DATADIR]device-simulator.db&quot;">
+          <ServiceDependency Id="Tcpip" />
+        </ServiceInstall>
+        <ServiceControl Id="WebSvcControl"
+                        Name="UnifiedDeviceSimulatorWeb"
+                        Start="install"
+                        Stop="both"
+                        Remove="uninstall"
+                        Wait="yes" />
+        <RegistryValue Root="HKLM"
+                       Key="Software\n-arc-studio\UnifiedDeviceSimulator"
+                       Name="service"
+                       Type="integer"
+                       Value="1" />
+      </Component>
+    </ComponentGroup>
+  </Fragment>
+
+  <!-- デスクトップショートカット (#94)。ダブルクリックでホストを起動しブラウザを開く。
+       機能選択ダイアログ (WixUI_Custom) で on/off 可、既定 ON。 -->
+  <Fragment>
+    <ComponentGroup Id="DesktopShortcuts" Directory="DesktopFolder">
+      <Component Guid="dceb15d9-0498-4b2c-bd4c-1f35fd1d6047">
+        <Shortcut Id="DesktopWebGuiShortcut"
+                  Name="Unified Device Simulator"
+                  Target="[INSTALLFOLDER]UnifiedDeviceSimulator.Web.exe"
+                  Arguments="--open --port [WEB_PORT]"
+                  WorkingDirectory="INSTALLFOLDER" />
+        <RegistryValue Root="HKCU"
+                       Key="Software\n-arc-studio\UnifiedDeviceSimulator"
+                       Name="desktopShortcut"
                        Type="integer"
                        Value="1"
                        KeyPath="yes" />

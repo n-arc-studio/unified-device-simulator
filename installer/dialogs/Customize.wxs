@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  デスクトップショートカットの on/off (#94)。
+
+  WiX v4 の UI 拡張には WixUI_Custom (機能ツリー) が無いため、チェックボックス 1 個の
+  ダイアログを自作する。ON/OFF は MSI 標準の AddLocal / RemoveLocal イベントで
+  DesktopShortcuts 機能のインストール状態を切り替える (既定 ON、チェックを外すと RemoveLocal)。
+
+  導線: InstallDir → Shortcut → VerifyReady (既定遷移を上書き)。
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+
+  <Fragment>
+    <UI Id="ShortcutUI">
+      <Dialog Id="ShortcutDlg" Width="370" Height="271" Title="[ProductName] セットアップ">
+        <Control Id="Title" Type="Text" X="15" Y="12" Width="340" Height="16" Text="!(loc.ShortcutHeading)"/>
+        <Control Id="Description" Type="Text" X="15" Y="30" Width="340" Height="16" Text="!(loc.ShortcutDescription)"/>
+
+        <Control Id="DesktopCheck" Type="CheckBox" X="30" Y="80" Width="320" Height="18"
+                 Property="SHORTCUT_ON" Text="!(loc.ShortcutDesktopLabel)"/>
+
+        <Control Id="Back" Type="PushButton" X="180" Y="243" Width="56" Height="17" Text="!(loc.ButtonBack)"/>
+        <Control Id="Next" Type="PushButton" X="236" Y="243" Width="56" Height="17" Default="yes" Text="!(loc.ButtonNext)">
+          <!-- チェック OFF → 機能を対象外に。ON → 既定の状態へ戻す。 -->
+          <Publish Event="RemoveLocal" Value="DesktopShortcuts" Condition="NOT SHORTCUT_ON" Order="1"/>
+          <Publish Event="AddLocal" Value="DesktopShortcuts" Condition="SHORTCUT_ON" Order="2"/>
+        </Control>
+        <Control Id="Cancel" Type="PushButton" X="304" Y="243" Width="56" Height="17" Cancel="yes" Text="!(loc.ButtonCancel)">
+          <Publish Event="SpawnDialog" Value="CancelDlg"/>
+        </Control>
+      </Dialog>
+
+      <Publish Dialog="InstallDirDlg" Control="Next" Event="NewDialog" Value="ShortcutDlg" Order="99" Condition="1"/>
+      <Publish Dialog="ShortcutDlg" Control="Back" Event="NewDialog" Value="InstallDirDlg"/>
+      <Publish Dialog="ShortcutDlg" Control="Next" Event="NewDialog" Value="VerifyReadyDlg"/>
+      <!-- VerifyReady の「戻る」を Shortcut へ -->
+      <Publish Dialog="VerifyReadyDlg" Control="Back" Event="NewDialog" Value="ShortcutDlg" Order="99" Condition="1"/>
+    </UI>
+  </Fragment>
+</Wix>

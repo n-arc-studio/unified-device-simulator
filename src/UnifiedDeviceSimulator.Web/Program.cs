@@ -2,6 +2,8 @@
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Hosting.WindowsServices;
 using Microsoft.Extensions.Logging;
 using UnifiedDeviceSimulator.Data;
 using UnifiedDeviceSimulator.Hosting;
@@ -19,6 +21,9 @@ internal static class Program
     private const int DefaultPort = 5080;
     private const string DefaultBind = "localhost";
 
+    /// <summary>Windows サービス登録名 (#94)。ServiceInstall の Name / DisplayName と一致させる。</summary>
+    internal const string WindowsServiceName = "UnifiedDeviceSimulatorWeb";
+
     /// <summary>
     /// プログラムのメインエントリポイント。
     /// </summary>
@@ -33,11 +38,32 @@ internal static class Program
             return 0;
         }
 
+        // Windows サービスとしての起動判定 (#94)。サービスでは CWD が System32 になるため、
+        // コンテンツルートは常に exe の配置ディレクトリへ寄せる。
+        var isWindowsService = WindowsServiceHelpers.IsWindowsService();
+        if (isWindowsService)
+        {
+            // サービスではブラウザ起動が無意味 (--open を無視)。
+            options.OpenBrowser = false;
+
+            // サービスではカレントディレクトリが C:\Windows\System32 のため、
+            // --path-root 未指定時の既定を ProgramData 配下へ切り替える。
+            if (!options.PathRootSpecified)
+            {
+                options.AllowedPathRoot = SimulatorDatabase.ProgramDataDirectory;
+            }
+        }
+
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions
         {
             Args = args,
             ContentRootPath = AppContext.BaseDirectory
         });
+
+        if (isWindowsService)
+        {
+            builder.Services.AddWindowsService(o => o.ServiceName = WindowsServiceName);
+        }
 
         // SPA はプロジェクト直下の wwwroot に配置されるため、実行場所から検索して明示的に配信する。
         var spaWebRoot = ResolveWebRoot();
@@ -51,6 +77,13 @@ internal static class Program
             o.TimestampFormat = "HH:mm:ss ";
         });
         builder.Logging.SetMinimumLevel(logLevel);
+        // サービス実行時はコンソール出力が捨てられるため、ProgramData 配下の
+        // ファイルログを併用する (#94)。障害追跡の唯一の永続手段になる。
+        if (isWindowsService)
+        {
+            builder.Logging.AddProvider(new ServiceFileLoggerProvider(
+                Path.Combine(SimulatorDatabase.ProgramDataDirectory, "logs"), logLevel));
+        }
         // フレーム・SQL・リクエスト単位のログはログ画面のノイズになるため、既定では警告のみ残す (#99)。
         // EF Core の DbCommand は 1 操作ごとに Information を出すので、シミュレータの重要情報が埋まる。
         if (logLevel <= LogLevel.Information)
