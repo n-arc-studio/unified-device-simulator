@@ -6,6 +6,7 @@ import type { WatchEntry } from '../app-context'
 import { useI18n } from '../i18n/locale-context'
 import { api } from '../api/client'
 import { parseAddress } from '../api/address'
+import type { DeviceInfoDto } from '../api/types'
 import {
   byteOrderLabelKeys,
   byteOrders,
@@ -71,7 +72,10 @@ export function DeviceMonitor() {
   const [pref, setPref] = useState<Pref>(loadPref)
   const [values, setValues] = useState<Record<string, WatchValue>>({})
   const [query, setQuery] = useState('')
-  const [newAddr, setNewAddr] = useState('')
+  // 追加行も行と同じドロップダウン式 (#98 の流れ)。種別は接続プロトコルのカタログから選ぶ。
+  const [newSim, setNewSim] = useState('')
+  const [newKind, setNewKind] = useState('D')
+  const [newNumber, setNewNumber] = useState('')
   const reading = useRef(false)
   // 推移グラフの系列。state を待たずに追記できるよう ref でも保持する。
   // 書式が変わると系列の意味が変わるので、署名付きで持ち回って不一致時にリセットする (#74)。
@@ -79,9 +83,39 @@ export function DeviceMonitor() {
 
   const running = useMemo(() => sims.filter((s) => s.running), [sims])
   // 新規追加時の既定の対象。行で最後に選んだシミュレーター（無ければ最初の起動中）を使う (#98)。
-  const lastSimId = useRef('')
-  const defaultSimId = () =>
-    running.some((s) => (s.serverId ?? '') === lastSimId.current) ? lastSimId.current : (running[0]?.serverId ?? '')
+  const [lastSimId, setLastSimId] = useState('')
+  // 追加行で選んだシミュレーター。未選択なら lastSimId → 最初の起動中の順。
+  const addSimId = running.some((s) => (s.serverId ?? '') === newSim)
+    ? newSim
+    : running.some((s) => (s.serverId ?? '') === lastSimId)
+      ? lastSimId
+      : (running[0]?.serverId ?? '')
+  const defaultSimId = () => addSimId
+
+  // 追加行の種別選択肢。選択中のシミュレーターのプロトコルに対応するカタログを使用 (#98 のドロップダウン式)。
+  const addProtocol = running.find((s) => (s.serverId ?? '') === addSimId)?.protocol ?? ''
+  // プロトコル付きで保持し、描画時は一致するものだけを使う（切替直後の不一致カタログを防ぐ）。
+  const [catalog, setCatalog] = useState<{ protocol: string; devices: DeviceInfoDto[] }>({ protocol: '', devices: [] })
+  useEffect(() => {
+    if (!addProtocol) return
+    let cancelled = false
+    api
+      .devices(addProtocol)
+      .then((rows) => {
+        if (cancelled) return
+        setCatalog({ protocol: addProtocol, devices: rows })
+        if (!rows.some((d) => d.type === newKind)) setNewKind(rows[0]?.type ?? 'D')
+      })
+      .catch(() => {
+        if (!cancelled) setCatalog({ protocol: addProtocol, devices: [] })
+      })
+    return () => {
+      cancelled = true
+    }
+    // newKind は選択肢の整合にだけ使うので意図的に依存から外す
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [addProtocol])
+  const addDevices = catalog.protocol === addProtocol ? catalog.devices : []
 
   const patchPref = (p: Partial<Pref>) =>
     setPref((prev) => {
@@ -150,7 +184,7 @@ export function DeviceMonitor() {
   )
 
   const onAdd = () => {
-    const addr = newAddr.trim().toUpperCase()
+    const addr = `${newKind}${newNumber}`.trim().toUpperCase()
     if (!addr || !parseAddress(addr)) {
       toast.push(t('dash.toast.deviceRequired'), 'error')
       return
@@ -159,7 +193,7 @@ export function DeviceMonitor() {
       toast.push(t('dash.toast.deviceExists', { addr }), 'warn')
       return
     }
-    setNewAddr('')
+    setNewNumber('')
     toast.push(t('dash.toast.deviceAdded', { addr }), 'success')
   }
 
@@ -190,17 +224,49 @@ export function DeviceMonitor() {
       }
     >
       <div className="mb-3 flex flex-wrap items-end gap-2">
+        <span className="pb-2 text-xs text-slate-400">{t('dash.monitor.addLabel')}</span>
         <label className="text-xs text-slate-400">
-          {t('dash.monitor.addLabel')}
+          {t('dash.monitor.col.simulator')}
+          <select
+            className="field mt-1 block w-44"
+            value={addSimId}
+            onChange={(e) => setNewSim(e.target.value)}
+            aria-label={`${t('dash.monitor.addLabel')} ${t('dash.monitor.col.simulator')}`}
+          >
+            <option value="">-</option>
+            {running.map((s) => (
+              <option key={s.serverId ?? s.id} value={s.serverId ?? ''}>
+                {s.serverId} ({s.protocol})
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="text-xs text-slate-400">
+          {t('client.kind')}
+          <select
+            className="field mt-1 block w-24 font-mono"
+            value={newKind}
+            onChange={(e) => setNewKind(e.target.value)}
+            aria-label={`${t('dash.monitor.addLabel')} ${t('client.kind')}`}
+          >
+            {(addDevices.length > 0 ? addDevices.map((d) => d.type) : [newKind]).map((type) => (
+              <option key={type} value={type}>
+                {type}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="text-xs text-slate-400">
+          {t('client.number')}
           <input
-            className="field mt-1 block w-32 font-mono"
-            placeholder="D200"
-            value={newAddr}
-            onChange={(e) => setNewAddr(e.target.value)}
+            className="field mt-1 block w-24 font-mono"
+            placeholder="200"
+            value={newNumber}
+            onChange={(e) => setNewNumber(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === 'Enter') onAdd()
             }}
-            aria-label={t('dash.monitor.addAria')}
+            aria-label={`${t('dash.monitor.addLabel')} ${t('client.number')}`}
           />
         </label>
         <span className="pb-2 text-[11px] text-slate-500">{t('dash.monitor.addHint')}</span>
@@ -246,7 +312,7 @@ export function DeviceMonitor() {
                       className="field field-sm w-44"
                       value={entry.simulatorId}
                       onChange={(e) => {
-                        lastSimId.current = e.target.value
+                        setLastSimId(e.target.value)
                         updateWatch(entry.simulatorId, entry.addr, { simulatorId: e.target.value })
                       }}
                       aria-label={`${entry.addr} ${t('dash.monitor.col.simulator')}`}
