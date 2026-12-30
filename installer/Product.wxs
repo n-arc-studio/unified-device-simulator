@@ -6,18 +6,49 @@
   CI からのビルド例（.github/workflows/ci.yml の package ジョブ）:
     dotnet tool restore
     dotnet wix build installer/Product.wxs -arch x64 \
+      -ext WixToolset.UI.wixext -ext WixToolset.Util.wixext \
       -d Version=1.0.0 \
       -bindpath publish=<ワークスペース>/publish \
       -o release/unified-device-simulator-<version>-win-x64.msi
 
   publish/app に Console と Web ホスト（wwwroot 込み）の self-contained 出力を揃えておくと、
   それらがそのまま [Program Files]\Unified Device Simulator にインストールされる。
+
+  インストーラ UI (#95):
+    Welcome → AdminAccount → Port → License → InstallDir → VerifyReady → Progress
+    - WixUI_InstallDir でインストールフォルダを変更できる（ディスク容量チェック付き）。
+    - 初期管理者（ installer/dialogs/AdminAccount.wxs ）は Secure プロパティ経由のみで受け取り、
+      MSI の IniValues テーブルで %ProgramData%\Unified Device Simulator\bootstrap.txt
+      へ一度だけ書き出す。初回起動時に本製品が読んで即削除するため、
+      MSI 本体・ログ・レジストリに平文パスワードは残らない。
+    - ポートは WEB_PORT プロパティ（既定 5080、1-65535 を UI で検証）。
+    - データ保存用ディレクトリ %ProgramData%\Unified Device Simulator を作成し、
+      サービスアカウント（LocalService）と Administrators / SYSTEM / Users に権限を付与する。
+      #94 のサービス化はこのディレクトリと WEB_PORT / bootstrap.txt を消費する。
+
+  NOTE (Manufacturer を UnifiedDeviceSimulator → n-arc-studio に変更したリリース):
+    Manufacturer は Windows Installer の判別キーの一部ではないが、本変更を伴うリリースでは
+    「先に旧版をアンインストール」すること（UpgradeCode は変更しない）。
 -->
-<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui"
+     xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util">
+
+  <!-- WiX v4 のプリプロセッサは属性内の inline default を持たないため、既定値をここで定義する。
+       -d TestSecure=no で上書き可能 (テストビルドのみ)。 -->
+  <?ifndef TestSecure?>
+    <?define TestSecure=yes?>
+  <?endif?>
+
+  <!-- WiX 公式拡張。UI = WixUI_InstallDir の既定ダイアログ群、Util = PermissionEx。
+       CI とローカルビルドの両方で -ext WixToolset.UI.wixext -ext WixToolset.Util.wixext を渡す。 -->
+
   <Package Name="Unified Device Simulator"
-           Manufacturer="UnifiedDeviceSimulator"
+           Manufacturer="n-arc-studio"
            Version="$(var.Version)"
            UpgradeCode="d8f3a1c4-7e2b-4b9a-8c5d-6f1e0a9b2c3d"
+           Language="1041"
+           Codepage="932"
            Scope="perMachine">
 
     <!-- 同一 UpgradeCode の新版本へ自動アップグレード / ダウングレード防止 -->
@@ -26,9 +57,33 @@
     <!-- キャビネットを MSI に埋め込み（単一ファイル配布） -->
     <MediaTemplate EmbedCab="yes" />
 
+    <!-- 対話 UI: インストールフォルダ選択を有効化 (#95)。ライセンス文 (MIT) を表示する。
+         カスタムダイアログ (管理者アカウント / ポート) は名前付き UI フラグメントとして定義し、
+         UIRef で参照する。参照されない Fragment は WiX のリンカが MSI に取り込まない。 -->
+    <ui:WixUI Id="WixUI_InstallDir" InstallDirectory="INSTALLFOLDER" />
+    <UI>
+      <UIRef Id="AdminAccountUI" />
+      <UIRef Id="PortUI" />
+    </UI>
+    <WixVariable Id="WixUILicenseRtf" Value="installer/license.rtf" />
+
+    <!-- 初期管理者アカウント (#95)。
+         Secure="yes" により、この 2 つの値は msiexec /l*v ログへ出力されない。
+         値はメモリ上のプロパティのみで、bootstrap.txt のテンプレート展開にのみ使われ、
+         レジストリにも MSI 本体にも残らない。
+         テスト目的でのみ -d TestSecure=no で一時的に解除できる (通常のビルドでは常に Secure)。 -->
+    <Property Id="UDS_ADMIN_USER" Value="admin" />
+    <Property Id="UDS_ADMIN_PASSWORD" Secure="$(var.TestSecure)" />
+    <Property Id="UDS_ADMIN_PASSWORD_CONFIRM" Secure="$(var.TestSecure)" />
+
+    <!-- Web 待ち受けポート (#95)。既定 5080 = WebHostOptions.DefaultPort。UI で 1-65535 を検証。
+         Secure にしない = msiexec WEB_PORT=8080 /qn での自動インストールを許す（機密度なし）。 -->
+    <Property Id="WEB_PORT" Value="5080" />
+
     <Feature Id="Complete" Level="1">
       <ComponentGroupRef Id="ApplicationFiles" />
       <ComponentGroupRef Id="StartMenuShortcuts" />
+      <ComponentGroupRef Id="ProductData" />
     </Feature>
   </Package>
 
@@ -39,6 +94,11 @@
     <StandardDirectory Id="ProgramMenuFolder">
       <Directory Id="ApplicationProgramsFolder" Name="Unified Device Simulator" />
     </StandardDirectory>
+    <!-- 永続ストレージ (#95): Windows 推奨の %ProgramData% 配下。
+         サービスアカウントが %USERPROFILE% にアクセスできないため、インストール構成の既定はここ。 -->
+    <StandardDirectory Id="CommonAppDataFolder">
+      <Directory Id="DATADIR" Name="Unified Device Simulator" />
+    </StandardDirectory>
   </Fragment>
 
   <!-- publish/app 配下を再帰的に取り込む（.pdb は同梱しない） -->
@@ -47,6 +107,44 @@
       <Files Include="!(bindpath.publish)\app\**">
         <Exclude Files="!(bindpath.publish)\app\**\*.pdb" />
       </Files>
+    </ComponentGroup>
+  </Fragment>
+
+  <!-- データディレクトリと初期管理者シード (#95)。
+       ACL を明示しないとサービスアカウント (NT AUTHORITY\LocalService) が
+       SQLite を「unable to open database file」で開けない。
+       アンインストール時はブートストラップファイルと（空になった）ディレクトリだけ消す。
+       データベース本体は意図的に削除せず残す。 -->
+  <Fragment>
+    <ComponentGroup Id="ProductData" Directory="DATADIR">
+      <Component Id="DataDirectory" Guid="af3ac517-a926-43d6-98f7-d898ff1bacc3" Bitness="always64">
+        <CreateFolder>
+          <util:PermissionEx User="NT AUTHORITY\SYSTEM" GenericAll="yes" />
+          <util:PermissionEx User="Administrators" GenericAll="yes" />
+          <util:PermissionEx User="NT AUTHORITY\LocalService" GenericAll="yes" />
+          <util:PermissionEx User="Users" GenericRead="yes" GenericWrite="yes" GenericExecute="yes" DeleteChild="yes" />
+        </CreateFolder>
+        <RemoveFolder Id="RemoveDataDirectory" On="uninstall" />
+        <RegistryValue Root="HKLM"
+                       Key="Software\n-arc-studio\UnifiedDeviceSimulator"
+                       Name="datadir"
+                       Type="integer"
+                       Value="1"
+                       KeyPath="yes" />
+      </Component>
+      <!-- インストール時に [UDS_ADMIN_USER] / [UDS_ADMIN_PASSWORD] へ展開される 1 回限りのシード。
+           MSI はファイル「中身」のプロパティ展開をしないため、IniValues テーブル (IniFile 要素) で
+           書き出す。初回起動時に AdminUserBootstrapper が読んで即削除する。パスワードが空なら
+           シードなしとみなされ、環境変数 / コンソール入力の既定動作になる。
+           RemoveFile で、初回起動前にアンインストールされた場合の平文残置も防ぐ。 -->
+      <Component Id="AdminBootstrapSeed" Guid="62c4f13b-ad53-4ae8-a8df-fdb448900058" Bitness="always64">
+        <CreateFolder />
+        <IniFile Id="SeedAdminUser" Name="bootstrap.txt" Directory="DATADIR"
+                 Action="addLine" Section="seed" Key="user" Value="[UDS_ADMIN_USER]" />
+        <IniFile Id="SeedAdminPassword" Name="bootstrap.txt" Directory="DATADIR"
+                 Action="addLine" Section="seed" Key="password" Value="[UDS_ADMIN_PASSWORD]" />
+        <RemoveFile Id="RemoveBootstrapSeed" Name="bootstrap.txt" On="uninstall" />
+      </Component>
     </ComponentGroup>
   </Fragment>
 
@@ -60,7 +158,7 @@
         <Shortcut Id="WebGuiShortcut"
                   Name="Unified Device Simulator"
                   Target="[INSTALLFOLDER]UnifiedDeviceSimulator.Web.exe"
-                  Arguments="--open"
+                  Arguments="--open --port [WEB_PORT]"
                   WorkingDirectory="INSTALLFOLDER" />
         <Shortcut Id="ConsoleShortcut"
                   Name="Unified Device Simulator (Console)"

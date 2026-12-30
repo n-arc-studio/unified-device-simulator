@@ -136,6 +136,10 @@ internal static class Program
         }
 
         // --- データベース起動処理 (#70) ---
+        // インストール構成で既定（ProgramData）を指していて、旧 %USERPROFILE% 配下の DB しかない場合は
+        // 一度だけコピーしてから開く (#95)。
+        UserProfileDatabaseMigration.TryMigrate(options.DatabasePath, app.Logger);
+
         // マイグレーション適用と旧 settings.json の取り込み。失敗しても GUI / REST API は継続する
         // （現行 JSON ストアの「起動を失敗させない」方針を踏襲し、状態は /api/health に露出する）。
         var dbHealth = await DatabaseBootstrapper.PrepareAsync(
@@ -158,7 +162,9 @@ internal static class Program
         }
 
         // 管理者の作成 (#72)。既定パスワードを置かない方針のため、作成できない場合は起動を中止する。
-        var adminError = await AdminUserBootstrapper.EnsureAdminAsync(app.Services, app.Logger, CancellationToken.None);
+        // インストール時に設定したシードがあればコンソール入力は発生しない (#95)。
+        var adminError = await AdminUserBootstrapper.EnsureAdminAsync(
+            app.Services, app.Logger, CancellationToken.None, options.BootstrapFilePath);
         if (adminError is not null)
         {
             app.Logger.LogError("{AdminError}", adminError);
@@ -509,8 +515,10 @@ internal static class Program
               --port <n>          待ち受けポート (既定: 5080)
               --bind <addr>       待ち受けアドレス (既定: localhost。外部公開時は 0.0.0.0)
               --config <path>     起動時に読み込む JSON 設定
-              --db <path>         SQLite データベースの保存先 (既定: ~/.unified-device-simulator/device-simulator.db)
+              --db <path>         SQLite データベースの保存先 (既定: ~/.unified-device-simulator/device-simulator.db。サービス構成では %ProgramData%\Unified Device Simulator)
               --migrate-only      マイグレーションを適用して終了する (Docker 初期化用)
+              --bootstrap-file <path>
+                                  初期管理者シードのブートストラップファイル (既定: %ProgramData%\Unified Device Simulator\bootstrap.txt) (#95)
               --settings <path>   [廃止] 旧 settings.json。初回起動時の移行元としてのみ使用 (#70)
               --log-level <lvl>   Trace|Debug|Information|Warning|Error|Critical|None
               --no-cli-bridge     /api/cli を無効化する

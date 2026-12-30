@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<WixLocalization Culture="ja-jp" Codepage="932" xmlns="http://wixtoolset.org/schemas/v4/wxl">
+    <String Id="AdminAccountTitle" Value="初期管理者アカウント"/>
+    <String Id="AdminAccountHeading" Value="Web GUI にログインする初期管理者アカウントを設定します。"/>
+    <String Id="AdminAccountDescription" Value="この画面で設定したパスワードは、初回起動時に管理者を作成するためだけに使い、作成後すぐ削除します。インストール ログや MSI 本体に平文は残りません。"/>
+    <String Id="AdminUserLabel" Value="ユーザー名(&amp;U):"/>
+    <String Id="AdminPasswordLabel" Value="パスワード(&amp;P):"/>
+    <String Id="AdminPasswordConfirmLabel" Value="パスワード(確認)(&amp;C):"/>
+    <String Id="AdminAccountHint" Value="ポリシー: 8 文字以上で英大文字・小文字と数字を含めてください。未入力のまま次に進めるとこの場での作成はスキップされ、初回起動時に環境変数 UDS_ADMIN_PASSWORD かコンソール入力が必要になります。"/>
+    <String Id="ButtonBack" Value="戻る(&amp;B)"/>
+    <String Id="ButtonNext" Value="次へ(&amp;N)"/>
+    <String Id="ButtonCancel" Value="キャンセル"/>
+    <String Id="ButtonOK" Value="OK"/>
+    <String Id="PasswordMismatchTitle" Value="入力エラー"/>
+    <String Id="PasswordMismatchText" Value="パスワードと確認入力が一致しません。もう一度入力してください。"/>
+    <String Id="PortHeading" Value="Web GUI の待ち受けポート"/>
+    <String Id="PortDescription" Value="Unified Device Simulator の Web GUI と REST API が待ち受けるポート番号を指定します。既定は 5080 です。ポート競合はインストール時ではなく起動時に検出されます。"/>
+    <String Id="PortLabel" Value="ポート番号(&amp;O):"/>
+    <String Id="InvalidPortTitle" Value="入力エラー"/>
+    <String Id="InvalidPortText" Value="ポート番号は 1 から 65535 の数字で入力してください。"/>
+</WixLocalization>

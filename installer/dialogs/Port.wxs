@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Web 待ち受けポート選択ダイアログ (#95)。
+
+  AdminAccount の後ろ、License の前に挿入する。WEB_PORT はメモリ上のプロパティのみ。
+  サービス構成 (#94) では ServiceInstall の起動引数に埋め込み、コンソール運用では
+  ショートカットの引数または port オプションで引き継ぐ。
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+
+
+  <Fragment>
+    <UI Id="PortUI">
+      <Dialog Id="PortDlg" Width="370" Height="271" Title="[ProductName] セットアップ">
+        <Control Id="Title" Type="Text" X="15" Y="12" Width="340" Height="16" Text="!(loc.PortHeading)"/>
+        <Control Id="Description" Type="Text" X="15" Y="30" Width="340" Height="30" Text="!(loc.PortDescription)"/>
+
+        <Control Id="PortLabel" Type="Text" X="15" Y="96" Width="90" Height="14" Text="!(loc.PortLabel)"/>
+        <Control Id="PortEdit" Type="Edit" X="110" Y="94" Width="120" Height="18" Property="WEB_PORT" Text="{8}"/>
+
+        <Control Id="Back" Type="PushButton" X="180" Y="243" Width="56" Height="17" Text="!(loc.ButtonBack)"/>
+        <Control Id="Next" Type="PushButton" X="236" Y="243" Width="56" Height="17" Default="yes" Text="!(loc.ButtonNext)"/>
+        <Control Id="Cancel" Type="PushButton" X="304" Y="243" Width="56" Height="17" Cancel="yes" Text="!(loc.ButtonCancel)">
+          <Publish Event="SpawnDialog" Value="CancelDlg"/>
+        </Control>
+      </Dialog>
+
+      <Dialog Id="InvalidPortDlg" Width="280" Height="100" Title="[ProductName] !(loc.InvalidPortTitle)">
+        <Control Id="Text" Type="Text" X="20" Y="20" Width="240" Height="40" Text="!(loc.InvalidPortText)"/>
+        <Control Id="OK" Type="PushButton" X="204" Y="68" Width="56" Height="17" Default="yes" Text="!(loc.ButtonOK)">
+          <Publish Event="EndDialog" Value="Return"/>
+        </Control>
+      </Dialog>
+
+      <Publish Dialog="PortDlg" Control="Back" Event="NewDialog" Value="AdminAccountDlg"/>
+      <Publish Dialog="PortDlg" Control="Next" Event="SpawnDialog" Value="InvalidPortDlg" Order="1" Condition="WEB_PORT&lt;&lt;1 Or WEB_PORT&gt;&gt;65535"/>
+      <Publish Dialog="PortDlg" Control="Next" Event="NewDialog" Value="LicenseAgreementDlg" Order="2" Condition="1"/>
+
+      <!-- License の「戻る」を AdminAccount の後ろ (PortDlg) へ向きを変える -->
+      <Publish Dialog="LicenseAgreementDlg" Control="Back" Event="NewDialog" Value="PortDlg" Order="99" Condition="1"/>
+    </UI>
+  </Fragment>
+</Wix>

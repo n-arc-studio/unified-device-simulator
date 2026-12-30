@@ -47,6 +47,12 @@ public sealed class WebHostOptions
     /// <summary>マイグレーションを適用して終了するかどうか (Docker 初期化用) (#70)。</summary>
     public bool MigrateOnly { get; set; }
 
+    /// <summary>
+    /// インストーラが書き出した初期管理者シードのブートストラップファイルのパス (#95)。
+    /// 未指定なら <c>%ProgramData%\Unified Device Simulator\bootstrap.txt</c> を参照する。
+    /// </summary>
+    public string? BootstrapFilePath { get; set; }
+
     /// <summary>ログレベル名。</summary>
     public string LogLevel { get; set; } = "Information";
 
@@ -133,6 +139,10 @@ public sealed class WebHostOptions
                     break;
                 case "--migrate-only":
                     o.MigrateOnly = true;
+                    break;
+                case "--bootstrap-file":
+                    o.BootstrapFilePath = RequireValue(args, i, "--bootstrap-file");
+                    i++;
                     break;
                 case "--log-level":
                     o.LogLevel = RequireValue(args, i, "--log-level");
