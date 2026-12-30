@@ -30,7 +30,6 @@
           "api/**/*.{md,yml}"
         ],
         "exclude": [
-          "docs/upgrades/**",
           "docs/README.md"
         ]
       }

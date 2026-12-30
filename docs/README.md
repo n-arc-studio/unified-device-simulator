@@ -1,15 +1,19 @@
 # ドキュメント一覧
 
-DocFX ビルドの対象は `docs/` 直下と `api/` です（`docs/upgrades/` は対象外）。
+DocFX ビルドの対象は `docs/` 直下と `api/` です。
+
+`docs/` は**設計情報のみ**を置く。型・メンバー一覧や REST API の使用方法などの
+リファレンスは重複するため手編集しない —
+API ドキュメントは DocFX が `src/` から自動生成し（`api/`）、
+REST API の一次情報は Web ホストが返す OpenAPI 文書（`GET /openapi/v1.json`）である。
 
 | ファイル | 内容 | 更新方法 |
 | --- | --- | --- |
-| [api-reference.md](api-reference.md) | API リファレンス。コンポーネント構成、起動オプション、REST API、認証・認可、OPC UA、Docker | 手編集 |
+| [architecture.md](architecture.md) | アーキテクチャと設計方針。プロジェクト構成・永続化・認証と認可・パス制限・dynamics | 手編集 |
 | [logging.md](logging.md) | ログレベルの基準。レベル別の使い分け、既定値、出力先 | 手編集 |
 | [windows-service.md](windows-service.md) | Windows サービス運用（#94）。自動起動、ポート変更、アップグレード、ログ | 手編集 |
 | [anonymous-access-audit.md](anonymous-access-audit.md) | 匿名アクセスの棚卸し（#73）。4 経路の実測結果と是正方針 | 手編集（調査結果の記録） |
 | [release-info.md](release-info.md) | NuGet / Docker / GitHub Release の配布状況 | `tools/generate-release-info.sh` が生成 |
-| [upgrades/](upgrades/) | .NET アップグレード作業の成果物（監査・タスク記録） | アップグレードツールが生成 |
 
 ## ビルド
 
