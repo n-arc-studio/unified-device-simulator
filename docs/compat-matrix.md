@@ -17,14 +17,20 @@ UDS が話すプロトコルを、実在のサードパーティクライアン�
 | --- | --- | --- | --- | --- | --- | --- |
 | Modbus/TCP | pymodbus | 3.17.0 | ✅ | ✅ | ✅ | **適合** |
 | MELSEC MC/TCP | pymcprotocol | 0.3.0 | ✅ | ✅ | ✅ | **適合 (Ethernet 3E、#155)** |
-| オムロン FINS/TCP | fins | 1.0.5 | ❌ | — | — | **不適合 (レイアウト)** |
-| オムロン FINS/UDP | 生フレーム¹ | — | ✅ | — | ✅ | **適合 (標準準拠)** |
+| オムロン FINS/TCP | fins¹ | 1.0.5 | ✅² | ✅ | ✅ | **適合 (標準レイアウト、#156)** |
+| オムロン FINS/UDP | 生フレーム³ | — | ✅ | — | ✅ | **適合 (標準準拠)** |
 | SLMP (Keyence KV) | plc-comm-slmp | 5.2.0 | ❌ | — | — | **不適合 (ダイアレクト)** |
-| OPC UA | node-opcua | 2.159.0 | 部分² | — | — | **Browse 適合 / 購読・書込に欠陥** |
+| OPC UA | node-opcua | 2.159.0 | 部分⁴ | — | — | **Browse 適合 / 購読・書込に欠陥** |
 
-¹ `fins` ライブラリは UDP ハンドシェイク応答のノードアドレス解釈 (4 バイト化) で
-  `OverflowError` になるため、UDP は標準 FINS 生フレームで検証している。
-² 接続・Browse・ノード数整合は動作。購読通知と書込往復は下記参照。
+¹ `fins` 1.0.5 の `read()/write()` ハイレベル API は、`FinsResponseFrame` が応答に
+  コマンドコードのエコーがあると想定するバグ (データ開始が 2 バイト後ろへずれる) で
+  標準応答を解釈できない。そのため TCP 検証はライブラリのトランスポート
+  (`TCPFinsConnection.memory_area_read/write`) を使い、返された FINS 応答フレームを
+  標準オフセットで検査する**フレームレベル**でおこなう。
+² ハンドシェイク → メモリアクセス往復。例外コードは応答フレームの MRC/SRC を検査。
+³ `fins` の UDP ハイレベル API は上記¹のバグで不通 (UDP にハンドシェイクはない)。
+  UDP は標準 FINS 生フレームで検証している。
+⁴ 接続・Browse・ノード数整合は動作。購読通知と書込往復は下記参照。
 
 ## 既知の不適合 (UDS 側の事情で直せない / 直さない)
 
@@ -46,18 +52,28 @@ UDS が話すプロトコルを、実在のサードパーティクライアン�
 - pymcprotocol 往復 (word/bit/32bit 語順/ASCII) → `test_melsec_compat.py` の正式テスト。
 - MC の実機適合 (MELSOFT 等) は**手動項目**のまま (下記)。
 
-### FINS/TCP — コマンドが TCP フレームオフセット 26 の独自レイアウト
+### FINS/TCP — 標準レイアウトへ刷新 (#156・旧ハンドシェイク方言は廃止)
 
-UDS の FINS/TCP は要求フレーム全体で command を `request[26]/[27]`、area を `[28]`、
-アドレスを `[29..30]` に読む (TCP ヘッダ 16 + 10)。**標準 FINS/TCP は 8+10 バイト
-ヘッダでコマンドはオフセット 18** であり、`fins` ライブラリ (PyPI の Omron FINS
-Driver, Issue 本文の "pyfins" は PyPI 上に存在しないため本ライブラリで代替) とは
-フレームが一致しない。UDP 側は標準レイアウト (10 バイト FINS ヘッダ) で適合。
+かつて UDS の FINS/TCP は、データフレームの配置 (TCP ヘッダ 16 = FINS(4)+領域長(4)+
+コマンド(4)+エラー(4)、FINS フレーム @16) は標準準拠だったが、ノードアドレス自動獲得
+ハンドシェイクの応答だけ `ClientNode(1)+ServerNode(1)+Reserved(2)+MaxFrame(4)` の
+独自形状だった。PyPI `fins` (Omron FINS Driver, Issue 本文の "pyfins" は PyPI 上に
+存在しないため本ライブラリで代替) は応答のオフセット 16/20 に 4 バイトのノードアドレスを
+想定するため、ハンドシェイク成立後に巨大ノード値を 1 バイトへ詰めようとして
+`OverflowError` となり不通だった (#151 で確定)。#156 で応答を
+`ClientNode(4, BE)+ServerNode(4, BE)` の標準形状へ刷新した (breaking change、
+Release Notes に明記)。
 
-- fins クライアント経由の TCP/UDP 往復 → strict xfail
-- 標準 FINS/UDP 往復・32bit 語順・未設定=0 → ゴールデンフレーム化済み
-- FINS/TCP を標準準拠へ直すかは**設計判断として未決** (実機 FINS/TCP との接続
-  実績があれば Issue 化して検討)
+- 応答のノード 4 バイトは big-endian。オムロン公式仕様書は little-endian を示すが、
+  実在クライアント (`fins` 1.0.5) は big-endian で解釈するため、実測優先で big-endian にする。
+  実機接続で矛盾が出た場合は Issue で再検討。
+- TCP/UDP の FINS フレーム (ヘッダ 10 + コマンド) はバイト一致のため、解析・応答生成は
+  `ProcessFinsFrame` に一本化し、二重レイアウトを廃止した。
+- fins 経由 TCP 往復 (DM/W、32bit 語順 #85) → `test_fins_compat.py` の正式テスト
+  (フレームレベル、注¹参照)。ハンドシェイク・データフレームの固定オフセット →
+  `test_golden_frames.py`。
+- `fins` UDP のハイレベル API はライブラリ側の `FinsResponseFrame` バグ (注¹) で今も不通。
+  これは UDS 側では直せないため strict xfail で固定している。
 
 ### SLMP — KV は MC 互換モード (サブヘッダ 5000/D000)
 
@@ -95,9 +111,9 @@ node-opcua 2.159.0 での実測結果:
 | Modbus 往復 | `test_modbus_compat.py` | holding 読書・バッチ読込一致・线圈往復・不正 function / 範囲外 |
 | Modbus 32bit | 同上 | `word_order` big/little 両方の往復 (#85 回帰防止) |
 | MC 往復 (Ethernet 3E) | `test_melsec_compat.py` | pymcprotocol バイナリ/ASCII 往復 + Ethernet 3E・旧方言拒否のゴールデンフレーム |
-| FINS | `test_fins_compat.py` | fins 経由 strict xfail + 標準 FINS/UDP 生フレーム往復・32bit |
+| FINS | `test_fins_compat.py` | fins 経由 TCP 往復 (フレームレベル、#156) + 標準 FINS/UDP 生フレーム往復・32bit + fins 経由 UDP はライブラリ側バグで strict xfail |
 | SLMP 不適合固定 | `test_slmp_compat.py` | plc-comm-slmp strict xfail + KV (DM=0xA8) ゴールデンフレーム |
-| ゴールデンフレーム | `test_golden_frames.py` | MC/MC-ASCII/FINS ハンドシェイク/Modbus の固定オフセット・長さ・エラーコード |
+| ゴールデンフレーム | `test_golden_frames.py` | MC/MC-ASCII/FINS ハンドシェイク+FINS/TCP データフレーム/Modbus の固定オフセット・長さ・エラーコード |
 | OPC UA | `opcua/compat.test.mjs` | 接続・Browse・ノード数整合 (pass) / 購読通知・書込往復 (strict xfail) |
 | スタック | `conftest.py` + `run.sh` | 固定ポート compose → ヘルスチェック → テスト → `down -v` |
 

@@ -1,4 +1,5 @@
-﻿using System.Net.Sockets;
+﻿using System.Buffers.Binary;
+using System.Net.Sockets;
 using Microsoft.Extensions.Logging;
 using UnifiedDeviceSimulator.Core;
 using UnifiedDeviceSimulator.Protocols.Omron;
@@ -8,8 +9,19 @@ namespace UnifiedDeviceSimulator.Simulators;
 /// <summary>
 /// オムロンFINSプロトコルシミュレータ
 /// </summary>
+/// <remarks>
+/// FINS/TCP は標準レイアウト (#156): 「FINS(4) + 領域長(4, BE) + コマンド(4, BE) + エラー(4, BE)」の
+/// TCP ヘッダ 16 バイトの後ろに、FINS/UDP と同一の FINS フレーム (ヘッダ 10 + コマンド) が続く。
+/// ハンドシェイク (コマンド 0) の応答はクライアントノード / サーバノードをそれぞれ 4 バイト big-endian
+/// で返す (PyPI `fins` 1.0.5 の <c>TCPFinsConnection.node_address_data_send</c> がこの形状を要求する)。
+/// FINS フレーム自体は TCP/UDP でバイト一致のため、解析・応答生成は <see cref="ProcessFinsFrame"/> に一本化し、
+/// 二重レイアウトを持たない。
+/// </remarks>
 public class OmronFINSSimulator : DeviceSimulatorBase
 {
+    /// <summary>FINS/TCP ヘッダ長: "FINS"(4) + 領域長(4) + コマンド(4) + エラー(4)。</summary>
+    private const int TcpHeaderLength = 16;
+
     private readonly OmronFINSProtocol _protocol = new();
     private readonly Dictionary<NetworkStream, byte> _clientNodes = new();
     private byte _nextNodeAddress = 0x01;
@@ -24,18 +36,8 @@ public class OmronFINSSimulator : DeviceSimulatorBase
     {
         try
         {
-            // UDP接続では接続確立フェーズをスキップし、直接FINSコマンドを処理
-            byte[] response;
-
-            // UDP FINSの場合は通常のFINS応答フレームを返す
-            if (data.Length >= 12) // 最小FINS UDPフレーム長
-            {
-                response = ProcessFINSUdpRequest(data, data.Length);
-            }
-            else
-            {
-                response = CreateFINSErrorResponse(0x01, 0x01);
-            }
+            // UDP接続では接続確立フェーズをスキップし、FINS フレーム (オフセット 0) を直接処理する
+            var response = ProcessFinsFrame(data, 0, data.Length);
 
             if (response.Length > 0 && _udpListener != null)
             {
@@ -63,11 +65,11 @@ public class OmronFINSSimulator : DeviceSimulatorBase
 
             while (!cancellationToken.IsCancellationRequested && client.Connected)
             {
-                // Length フィールドに基づき 1 フレームを完全に読み取る（分割受信対応）
+                // 領域長フィールドに基づき 1 フレームを完全に読み取る（分割受信対応）
                 var frame = await ReadFinsTcpFrameAsync(stream, cancellationToken);
                 if (frame == null) break;
 
-                var response = ProcessFINSRequest(stream, frame, frame.Length);
+                var response = ProcessFinsTcpFrame(frame);
                 if (response.Length > 0)
                 {
                     await stream.WriteAsync(response, cancellationToken);
@@ -91,30 +93,34 @@ public class OmronFINSSimulator : DeviceSimulatorBase
     {
         try
         {
-            // 接続要求は 20 バイト固定。分割受信に備え完全に読み取る。
+            // 接続要求は 20 バイト固定 (#156):
+            // FINS(4) + 領域長=12(4, BE) + コマンド=0(4, BE) + エラー=0(4, BE) + クライアントノード(4, BE)
+            // 分割受信に備え完全に読み取る。
             var buffer = await ReadExactlyAsync(stream, 20, cancellationToken);
 
             if (buffer != null &&
                 buffer[0] == 0x46 && buffer[1] == 0x49 &&
                 buffer[2] == 0x4E && buffer[3] == 0x53) // "FINS"
             {
-                var clientNodeAddress = buffer[16]; // クライアントノードアドレス (byte 16)
+                // クライアントノードアドレスは 4 バイト big-endian（実体は下位 1 バイト）(#156)
+                var clientNodeAddress = buffer[19];
 
                 lock (_clientNodes)
                 {
                     _clientNodes[stream] = clientNodeAddress;
                 }
 
-                // FINS/TCP 接続応答 (24 バイト)
-                // FINS(4)+Length(0x10)+Command(0x01)+Error(0)+ClientNode(1)+ServerNode(1)+Reserved(2)+MaxFrame(4)
+                // FINS/TCP 接続応答 (24 バイト) (#156)
+                // FINS(4) + 領域長=16(4) + コマンド=1(4) + エラー=0(4) + クライアントノード(4, BE) + サーバノード(4, BE)
+                var serverNodeAddress = _nextNodeAddress;
                 var response = new byte[]
                 {
                     0x46, 0x49, 0x4E, 0x53, // "FINS"
-                    0x00, 0x00, 0x00, 0x10, // Length = Command(4)+Error(4)+Data(8)
-                    0x00, 0x00, 0x00, 0x01, // Command = 0x00000001 (connection)
+                    0x00, 0x00, 0x00, 0x10, // 領域長 = Command(4)+Error(4)+Data(8)
+                    0x00, 0x00, 0x00, 0x01, // Command = 0x00000001 (connection response)
                     0x00, 0x00, 0x00, 0x00, // Error code (success)
-                    clientNodeAddress, _nextNodeAddress, 0x00, 0x00, // ClientNode, ServerNode, Reserved
-                    0x00, 0x00, 0x0A, 0x00  // Max FINS frame length = 2560
+                    0x00, 0x00, 0x00, clientNodeAddress, // クライアントノード (4 バイト BE)
+                    0x00, 0x00, 0x00, serverNodeAddress  // サーバノード (4 バイト BE)
                 };
 
                 await stream.WriteAsync(response, cancellationToken);
@@ -133,7 +139,7 @@ public class OmronFINSSimulator : DeviceSimulatorBase
     }
 
     /// <summary>
-    /// FINS/TCP フレームを Length フィールドに基づいて完全に読み取る（分割受信対応）。
+    /// FINS/TCP フレームを領域長フィールドに基づいて完全に読み取る（分割受信対応）。
     /// </summary>
     private static async Task<byte[]?> ReadFinsTcpFrameAsync(NetworkStream stream, CancellationToken cancellationToken = default)
     {
@@ -171,47 +177,70 @@ public class OmronFINSSimulator : DeviceSimulatorBase
         return total == count ? buffer : null;
     }
 
-    private byte[] ProcessFINSRequest(NetworkStream stream, byte[] request, int length)
+    /// <summary>
+    /// TCP フレーム (TCP ヘッダ 16 + FINS フレーム) を処理し、TCP 応答フレームを返す (#156)。
+    /// FINS フレームの解析・応答生成は UDP と共通 (<see cref="ProcessFinsFrame"/>)。
+    /// </summary>
+    private byte[] ProcessFinsTcpFrame(byte[] request)
     {
         try
         {
-            if (length < 34) return CreateFINSErrorResponse(0x01, 0x01); // フレーム長異常
+            if (request.Length < TcpHeaderLength + 12)
+                return WrapFinsTcpFrame(CreateFinsErrorResponseFrame(0x01, 0x01)); // フレーム長異常
 
-            // FINSヘッダー確認
+            // TCP ヘッダの "FINS" マジック確認
             if (request[0] != 0x46 || request[1] != 0x49 ||
-                request[2] != 0x4E || request[3] != 0x53) // "FINS"
+                request[2] != 0x4E || request[3] != 0x53)
             {
-                return CreateFINSErrorResponse(0x01, 0x02); // フレーム異常
+                return WrapFinsTcpFrame(CreateFinsErrorResponseFrame(0x01, 0x02)); // フレーム異常
             }
 
-            // FINSコマンド解析
-            var commandCode1 = request[26];
-            var commandCode2 = request[27];
-
-            return (commandCode1, commandCode2) switch
-            {
-                (0x01, 0x01) => ProcessFINSReadRequest(request, length),
-                (0x01, 0x02) => ProcessFINSWriteRequest(request, length),
-                _ => CreateFINSErrorResponse(0x01, 0x01) // 未サポートコマンド
-            };
+            var finsResponse = ProcessFinsFrame(request, TcpHeaderLength, request.Length - TcpHeaderLength);
+            return WrapFinsTcpFrame(finsResponse);
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "FINS要求処理中にエラーが発生しました");
-            return CreateFINSErrorResponse(0x01, 0x03);
+            return WrapFinsTcpFrame(CreateFinsErrorResponseFrame(0x01, 0x03));
         }
     }
 
-    private byte[] ProcessFINSReadRequest(byte[] request, int length)
+    /// <summary>
+    /// FINS フレーム (ヘッダ 10 + コマンド + データ) を処理し、FINS 応答フレーム (12 + データ) を返す。
+    /// TCP (offset 16) / UDP (offset 0) 共通の単一パーサ (#156)。
+    /// </summary>
+    private byte[] ProcessFinsFrame(byte[] frame, int offset, int length)
     {
-        if (length < 34) return CreateFINSErrorResponse(0x01, 0x01);
+        try
+        {
+            if (length < 12) return CreateFinsErrorResponseFrame(0x01, 0x01);
+
+            var commandCode1 = frame[offset + 10];
+            var commandCode2 = frame[offset + 11];
+
+            return (commandCode1, commandCode2) switch
+            {
+                (0x01, 0x01) => ProcessFinsReadRequest(frame, offset, length),
+                (0x01, 0x02) => ProcessFinsWriteRequest(frame, offset, length),
+                _ => CreateFinsErrorResponseFrame(0x01, 0x01) // 未サポートコマンド
+            };
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "FINS フレーム処理中にエラーが発生しました");
+            return CreateFinsErrorResponseFrame(0x01, 0x03);
+        }
+    }
+
+    private byte[] ProcessFinsReadRequest(byte[] frame, int offset, int length)
+    {
+        if (length < 18) return CreateFinsErrorResponseFrame(0x01, 0x01);
 
         try
         {
-            var memoryAreaCode = request[28];
-            var address = (ushort)((request[29] << 8) | request[30]);
-            var bitPosition = request[31];
-            var itemCount = (ushort)((request[32] << 8) | request[33]);
+            var memoryAreaCode = frame[offset + 12];
+            var address = (ushort)((frame[offset + 13] << 8) | frame[offset + 14]);
+            var itemCount = (ushort)((frame[offset + 16] << 8) | frame[offset + 17]);
 
             var deviceType = GetDeviceTypeFromMemoryArea(memoryAreaCode);
             var responseData = new List<byte>();
@@ -225,47 +254,46 @@ public class OmronFINSSimulator : DeviceSimulatorBase
                 responseData.AddRange(SwapWords(data));
             }
 
-            return CreateFINSSuccessResponse(request, responseData.ToArray());
+            return CreateFinsSuccessResponseFrame(frame, offset, responseData.ToArray());
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "FINS読み取り処理中にエラーが発生しました");
-            return CreateFINSErrorResponse(0x01, 0x03);
+            return CreateFinsErrorResponseFrame(0x01, 0x03);
         }
     }
 
-    private byte[] ProcessFINSWriteRequest(byte[] request, int length)
+    private byte[] ProcessFinsWriteRequest(byte[] frame, int offset, int length)
     {
-        if (length < 34) return CreateFINSErrorResponse(0x01, 0x01);
+        if (length < 18) return CreateFinsErrorResponseFrame(0x01, 0x01);
 
         try
         {
-            var memoryAreaCode = request[28];
-            var address = (ushort)((request[29] << 8) | request[30]);
-            var bitPosition = request[31];
-            var itemCount = (ushort)((request[32] << 8) | request[33]);
+            var memoryAreaCode = frame[offset + 12];
+            var address = (ushort)((frame[offset + 13] << 8) | frame[offset + 14]);
+            var itemCount = (ushort)((frame[offset + 16] << 8) | frame[offset + 17]);
 
             var deviceType = GetDeviceTypeFromMemoryArea(memoryAreaCode);
-            var dataOffset = 34;
+            var dataOffset = offset + 18;
 
             // 指定されたメモリ領域にデータを書き込み
             for (int i = 0; i < itemCount; i++)
             {
-                if (dataOffset + 2 > length) break;
+                if (dataOffset + 2 > length + offset) break;
 
                 var plcAddress = new DeviceAddress(deviceType, address + i, 1);
                 // ワイヤ上の big-endian 語列をメモリ側 little-endian へ (#85)
-                var data = SwapWords(new byte[] { request[dataOffset], request[dataOffset + 1] });
+                var data = SwapWords(new byte[] { frame[dataOffset], frame[dataOffset + 1] });
                 SetDeviceValue(plcAddress, data);
                 dataOffset += 2;
             }
 
-            return CreateFINSSuccessResponse(request, Array.Empty<byte>());
+            return CreateFinsSuccessResponseFrame(frame, offset, Array.Empty<byte>());
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "FINS書き込み処理中にエラーが発生しました");
-            return CreateFINSErrorResponse(0x01, 0x03);
+            return CreateFinsErrorResponseFrame(0x01, 0x03);
         }
     }
 
@@ -294,177 +322,65 @@ public class OmronFINSSimulator : DeviceSimulatorBase
         };
     }
 
-    private byte[] CreateFINSSuccessResponse(byte[] originalRequest, byte[] data)
+    /// <summary>
+    /// 要求 FINS フレームのルーティングアドレスを交換してエコーした成功応答フレーム (12 + データ) を組み立てる。
+    /// </summary>
+    private static byte[] CreateFinsSuccessResponseFrame(byte[] originalRequest, int offset, byte[] data)
     {
-        var response = new List<byte>();
-
-        // FINSヘッダ
-        response.AddRange(new byte[] { 0x46, 0x49, 0x4E, 0x53 }); // "FINS"
-        response.AddRange(BitConverter.GetBytes(0x14 + data.Length).Reverse()); // Length = Command(4)+Error(4)+FINS応答ヘッダ(12)+data
-        response.AddRange(BitConverter.GetBytes((uint)0x02).Reverse()); // Command (big endian)
-        response.AddRange(BitConverter.GetBytes((uint)0x00).Reverse()); // Error code (big endian)
-
-        // FINS応答フレーム
-        response.Add(0xC0); // ICF (応答)
-        response.Add(0x00); // RSV
-        response.Add(0x02); // GCT
-        response.Add(originalRequest[22]); // DNA (元の送信元)
-        response.Add(originalRequest[23]); // DA1
-        response.Add(originalRequest[24]); // DA2
-        response.Add(originalRequest[19]); // SNA (元の宛先)
-        response.Add(originalRequest[20]); // SA1
-        response.Add(originalRequest[21]); // SA2
-        response.Add(originalRequest[25]); // SID
-        response.Add(0x00); // MRC (正常終了)
-        response.Add(0x00); // SRC (正常終了)
-
-        // データ
+        var response = new List<byte>(12 + data.Length);
+        BuildFinsResponseHeader(response, originalRequest, offset);
         response.AddRange(data);
-
         return response.ToArray();
     }
 
-    private byte[] CreateFINSErrorResponse(byte mainResponseCode, byte subResponseCode)
+    /// <summary>FINS 応答フレーム (12 バイト、MRC/SRC 指定) を組み立てる。</summary>
+    private static byte[] CreateFinsErrorResponseFrame(byte mainResponseCode, byte subResponseCode)
     {
-        return new byte[]
-        {
-            0x46, 0x49, 0x4E, 0x53, // "FINS"
-            0x00, 0x00, 0x00, 0x14, // Length = Command(4)+Error(4)+FINS応答ヘッダ(12)
-            0x00, 0x00, 0x00, 0x02, // Command
-            0x00, 0x00, 0x00, 0x00, // Error code
-            0xC0, 0x00, 0x02,       // ICF, RSV, GCT
-            0x00, 0x00, 0x00,       // DNA, DA1, DA2
-            0x01, 0x00, 0x00,       // SNA, SA1, SA2
-            0x00,                   // SID
-            mainResponseCode,       // MRC
-            subResponseCode         // SRC
-        };
-    }
-
-    private byte[] ProcessFINSUdpRequest(byte[] request, int length)
-    {
-        try
-        {
-            if (length < 12) return CreateFINSUdpErrorResponse(0x01, 0x01);
-
-            // UDP FINS フレーム解析（TCPヘッダなし）
-            var commandCode1 = request[10];
-            var commandCode2 = request[11];
-
-            return (commandCode1, commandCode2) switch
-            {
-                (0x01, 0x01) => ProcessFINSUdpReadRequest(request, length),
-                (0x01, 0x02) => ProcessFINSUdpWriteRequest(request, length),
-                _ => CreateFINSUdpErrorResponse(0x01, 0x01)
-            };
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "FINS UDP要求処理中にエラーが発生しました");
-            return CreateFINSUdpErrorResponse(0x01, 0x03);
-        }
-    }
-
-    private byte[] ProcessFINSUdpReadRequest(byte[] request, int length)
-    {
-        if (length < 18) return CreateFINSUdpErrorResponse(0x01, 0x01);
-
-        try
-        {
-            var memoryAreaCode = request[12];
-            var address = (ushort)((request[13] << 8) | request[14]);
-            var bitPosition = request[15];
-            var itemCount = (ushort)((request[16] << 8) | request[17]);
-
-            var deviceType = GetDeviceTypeFromMemoryArea(memoryAreaCode);
-            var responseData = new List<byte>();
-
-            for (int i = 0; i < itemCount; i++)
-            {
-                var plcAddress = new DeviceAddress(deviceType, address + i, 1);
-                var data = GetDeviceValue(plcAddress) ?? new byte[] { 0x00, 0x00 };
-                // メモリ側 little-endian をワイヤ用 big-endian 語列へ (#85)
-                responseData.AddRange(SwapWords(data));
-            }
-
-            return CreateFINSUdpSuccessResponse(request, responseData.ToArray());
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "FINS UDP読み取り処理中にエラーが発生しました");
-            return CreateFINSUdpErrorResponse(0x01, 0x03);
-        }
-    }
-
-    private byte[] ProcessFINSUdpWriteRequest(byte[] request, int length)
-    {
-        if (length < 18) return CreateFINSUdpErrorResponse(0x01, 0x01);
-
-        try
-        {
-            var memoryAreaCode = request[12];
-            var address = (ushort)((request[13] << 8) | request[14]);
-            var bitPosition = request[15];
-            var itemCount = (ushort)((request[16] << 8) | request[17]);
-
-            var deviceType = GetDeviceTypeFromMemoryArea(memoryAreaCode);
-            var dataOffset = 18;
-
-            for (int i = 0; i < itemCount; i++)
-            {
-                if (dataOffset + 2 > length) break;
-
-                var plcAddress = new DeviceAddress(deviceType, address + i, 1);
-                // ワイヤ上の big-endian 語列をメモリ側 little-endian へ (#85)
-                var data = SwapWords(new byte[] { request[dataOffset], request[dataOffset + 1] });
-                SetDeviceValue(plcAddress, data);
-                dataOffset += 2;
-            }
-
-            return CreateFINSUdpSuccessResponse(request, Array.Empty<byte>());
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "FINS UDP書き込み処理中にエラーが発生しました");
-            return CreateFINSUdpErrorResponse(0x01, 0x03);
-        }
-    }
-
-    private byte[] CreateFINSUdpSuccessResponse(byte[] originalRequest, byte[] data)
-    {
-        var response = new List<byte>();
-
-        // FINS UDPフレーム（TCPヘッダなし）
+        var response = new List<byte>(12);
         response.Add(0xC0); // ICF (応答)
         response.Add(0x00); // RSV
         response.Add(0x02); // GCT
-        response.Add(originalRequest[6]); // DNA (元の送信元)
-        response.Add(originalRequest[7]); // DA1
-        response.Add(originalRequest[8]); // DA2
-        response.Add(originalRequest[3]); // SNA (元の宛先)
-        response.Add(originalRequest[4]); // SA1
-        response.Add(originalRequest[5]); // SA2
-        response.Add(originalRequest[9]); // SID
-        response.Add(0x00); // MRC (正常終了)
-        response.Add(0x00); // SRC (正常終了)
-
-        // データ
-        response.AddRange(data);
-
+        response.AddRange(new byte[] { 0x00, 0x00, 0x00 });       // DNA, DA1, DA2
+        response.AddRange(new byte[] { 0x01, 0x00, 0x00 });       // SNA, SA1, SA2
+        response.Add(0x00);                                       // SID
+        response.Add(mainResponseCode);                           // MRC
+        response.Add(subResponseCode);                            // SRC
         return response.ToArray();
     }
 
-    private byte[] CreateFINSUdpErrorResponse(byte mainResponseCode, byte subResponseCode)
+    /// <summary>
+    /// FINS 応答フレームヘッダ (12 バイト) を要求からエコーして組み立てる。
+    /// 要求の SNA/SA1/SA2 を DNA/DA1/DA2 に、DNA/DA1/DA2 を SNA/SA1/SA2 に交換し、SID を返す。
+    /// </summary>
+    private static void BuildFinsResponseHeader(List<byte> response, byte[] originalRequest, int offset)
     {
-        return new byte[]
-        {
-            0xC0, 0x00, 0x02,       // ICF, RSV, GCT
-            0x00, 0x00, 0x00,       // DNA, DA1, DA2
-            0x01, 0x00, 0x00,       // SNA, SA1, SA2
-            0x00,                   // SID
-            mainResponseCode,       // MRC
-            subResponseCode         // SRC
-        };
+        response.Add(0xC0); // ICF (応答)
+        response.Add(0x00); // RSV
+        response.Add(0x02); // GCT
+        response.Add(originalRequest[offset + 6]); // DNA (元の送信元)
+        response.Add(originalRequest[offset + 7]); // DA1
+        response.Add(originalRequest[offset + 8]); // DA2
+        response.Add(originalRequest[offset + 3]); // SNA (元の宛先)
+        response.Add(originalRequest[offset + 4]); // SA1
+        response.Add(originalRequest[offset + 5]); // SA2
+        response.Add(originalRequest[offset + 9]); // SID
+        response.Add(0x00); // MRC (正常終了)
+        response.Add(0x00); // SRC (正常終了)
+    }
+
+    /// <summary>
+    /// FINS フレームを標準 FINS/TCP ヘッダでくるむ (#156):
+    /// "FINS"(4) + 領域長(4, BE) + コマンド=2(4, BE) + エラー=0(4, BE) + FINS フレーム。
+    /// </summary>
+    private static byte[] WrapFinsTcpFrame(byte[] finsFrame)
+    {
+        var response = new byte[TcpHeaderLength + finsFrame.Length];
+        response[0] = 0x46; response[1] = 0x49; response[2] = 0x4E; response[3] = 0x53; // "FINS"
+        BinaryPrimitives.WriteUInt32BigEndian(response.AsSpan(4, 4), (uint)(8 + finsFrame.Length)); // 領域長 = Command(4)+Error(4)+FINS フレーム
+        BinaryPrimitives.WriteUInt32BigEndian(response.AsSpan(8, 4), 2); // Command = FINS フレーム送受信
+        // response[12..16] はエラーコード 0（正常）
+        finsFrame.CopyTo(response, TcpHeaderLength);
+        return response;
     }
 
     /// <summary>

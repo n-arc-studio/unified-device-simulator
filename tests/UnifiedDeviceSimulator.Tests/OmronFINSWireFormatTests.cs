@@ -250,10 +250,10 @@ public class OmronFINSWireFormatTests : TestBase
         [
             0x46, 0x49, 0x4E, 0x53, // "FINS"
             0x00, 0x00, 0x00, 0x10, // Length
-            0x00, 0x00, 0x00, 0x01, // Command = 接続
+            0x00, 0x00, 0x00, 0x01, // Command = 接続応答
             0x00, 0x00, 0x00, 0x00, // Error
-            clientNode, 0x01, 0x00, 0x00,
-            0x00, 0x00, 0x0A, 0x00  // Max frame = 2560
+            0x00, 0x00, 0x00, clientNode, // クライアントノード (4 バイト BE) (#156)
+            0x00, 0x00, 0x00, 0x0A  // サーバノード (4 バイト BE) (#156)
         ];
 
         private static async Task<byte[]?> ReadFinsTcpFrameAsync(NetworkStream stream, CancellationToken cancellationToken)

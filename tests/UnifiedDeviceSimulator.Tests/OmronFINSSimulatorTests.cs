@@ -77,6 +77,52 @@ public class OmronFINSSimulatorTests : TestBase
     }
 
     [Fact]
+    public async Task Tcp_Node_Handshake_Should_Return_FourByte_BigEndian_Node_Addresses()
+    {
+        // #156: ハンドシェイク応答はクライアント/サーバノードを 4 バイト big-endian で返す
+        // (PyPI fins 1.0.5 の TCPFinsConnection.node_address_data_send がこの形状を要求する)。
+        using var simulator = new OmronFINSSimulator();
+        await simulator.StartAsync(9085);
+
+        try
+        {
+            using var client = new TcpClient();
+            await client.ConnectAsync("127.0.0.1", 9085);
+            var stream = client.GetStream();
+
+            // 接続要求 20 バイト: FINS + 領域長=12 + コマンド=0 + エラー=0 + クライアントノード(4, BE)
+            await stream.WriteAsync(new byte[]
+            {
+                0x46, 0x49, 0x4E, 0x53,
+                0x00, 0x00, 0x00, 0x0C,
+                0x00, 0x00, 0x00, 0x00,
+                0x00, 0x00, 0x00, 0x00,
+                0x00, 0x00, 0x00, 0x07
+            });
+
+            var response = new byte[24];
+            var total = 0;
+            while (total < 24)
+            {
+                var read = await stream.ReadAsync(response.AsMemory(total, 24 - total));
+                read.Should().BePositive("ハンドシェイク応答は 24 バイト続くはず");
+                total += read;
+            }
+
+            response[0..4].Should().Equal(0x46, 0x49, 0x4E, 0x53); // "FINS"
+            response[4..8].Should().Equal(0x00, 0x00, 0x00, 0x10); // 領域長 = Command(4)+Error(4)+Data(8)
+            response[8..12].Should().Equal(0x00, 0x00, 0x00, 0x01); // Command = 接続応答
+            response[12..16].Should().Equal(0x00, 0x00, 0x00, 0x00); // エラー = 正常
+            response[16..20].Should().Equal(0x00, 0x00, 0x00, 0x07); // クライアントノードを 4 バイト BE で返す
+            response[20..24].Should().Equal(0x00, 0x00, 0x00, 0x01); // サーバノード
+        }
+        finally
+        {
+            await simulator.StopAsync();
+        }
+    }
+
+    [Fact]
     public void OmronFINSSimulator_Should_Get_Supported_Device_List()
     {
         // Arrange
