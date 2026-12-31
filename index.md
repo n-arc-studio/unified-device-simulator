@@ -25,18 +25,36 @@ Web GUI・REST API・OPC UA から読み書きできる産業デバイスシミ�
 
 Web GUI は React + Vite 製の SPA で、REST API と SignalR を **1 ポート**（既定 `5080`）で配信します。
 ダッシュボード・クライアント・ログ・HTTP ランナーを 1 つの画面から操作できます。
+クリックでフルサイズ（1920×1080）を別タブで開きます。
 
-| ダッシュボード — 4 プロトコル同時稼働と OPC UA 公開状況 | クライアント — 実機と同じ手順で接続・読み書き |
-| --- | --- |
-| ![ダッシュボード](images/screenshot-dashboard.png) | ![クライアント](images/screenshot-client.png) |
+<div class="uds-shots">
 
-| デバイスモニタ — 値の自動変化とトレンドグラフ | ログ — サーバー側リングバッファをライブ検索 |
-| --- | --- |
-| ![デバイスモニタ](images/screenshot-monitor.png) | ![ログ](images/screenshot-logs.png) |
+<a href="images/screenshot-dashboard.png" target="_blank" rel="noopener" title="フルサイズで開く (1920×1080)">
+  <img src="images/screenshot-dashboard.png" alt="ダッシュボード — 4 プロトコル同時稼働と OPC UA 公開状況" loading="lazy">
+  <span>ダッシュボード — 4 プロトコル同時稼働と OPC UA 公開状況</span>
+</a>
 
-| HTTP ランナー — OpenAPI から自動生成した 40 エンドポイントをその場で実行 |
-| --- |
-| ![HTTP ランナー](images/screenshot-http.png) |
+<a href="images/screenshot-client.png" target="_blank" rel="noopener" title="フルサイズで開く (1920×1080)">
+  <img src="images/screenshot-client.png" alt="クライアント — 実機と同じ手順で接続・読み書き" loading="lazy">
+  <span>クライアント — 実機と同じ手順で接続・読み書き</span>
+</a>
+
+<a href="images/screenshot-monitor.png" target="_blank" rel="noopener" title="フルサイズで開く (1920×1080)">
+  <img src="images/screenshot-monitor.png" alt="デバイスモニタ — 値の自動変化とトレンドグラフ" loading="lazy">
+  <span>デバイスモニタ — 値の自動変化とトレンドグラフ</span>
+</a>
+
+<a href="images/screenshot-logs.png" target="_blank" rel="noopener" title="フルサイズで開く (1920×1080)">
+  <img src="images/screenshot-logs.png" alt="ログ — サーバー側リングバッファをライブ検索" loading="lazy">
+  <span>ログ — サーバー側リングバッファをライブ検索</span>
+</a>
+
+<a href="images/screenshot-http.png" target="_blank" rel="noopener" title="フルサイズで開く (1920×1080)">
+  <img src="images/screenshot-http.png" alt="HTTP ランナー — OpenAPI から自動生成した 40 エンドポイントをその場で実行" loading="lazy">
+  <span>HTTP ランナー — OpenAPI から自動生成した 40 エンドポイントをその場で実行</span>
+</a>
+
+</div>
 
 ## できること
 

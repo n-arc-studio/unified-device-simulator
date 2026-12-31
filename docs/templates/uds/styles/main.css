@@ -231,6 +231,42 @@ table tr:hover td {
   background: rgb(34 211 238 / 0.05);
 }
 
+/* ── スクリーンショットギャラリー (index.md) ─────────── */
+/* サムネイルはコンテンツ幅を最大限度に使い、クリックでフルサイズ
+   (1920×1080 の原本) を別タブで開く。原本を縮小表示するだけで、
+   拡大版を別途生成はしない (docs/README の画像生成方針)。 */
+.uds-shots {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 16px;
+  margin: 16px 0 24px;
+}
+.uds-shots a {
+  display: block;
+  border: 1px solid var(--uds-line);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--uds-ink-800);
+  transition: border-color .15s ease;
+}
+.uds-shots a:hover {
+  border-color: var(--uds-accent);
+}
+.uds-shots img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  object-position: top left;
+}
+.uds-shots a > span {
+  display: block;
+  padding: 8px 12px;
+  font-size: 13px;
+  color: var(--uds-text-muted);
+}
+
 /* ── コード ──────────────────────────────────────────── */
 code,
 kbd,
