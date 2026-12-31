@@ -113,60 +113,67 @@ public class MitsubishiMCSimulator : DeviceSimulatorBase
 
     private byte[] ProcessBinaryRequest(byte[] request, int length)
     {
+        // Ethernet 3E: 要求はヘッダ 9 + コマンド領域 12 = 21 バイト以上 (#155)
         if (length < 21)
         {
             _logger.LogWarning("MC要求データ長が不足しています: 期待 21 bytes以上, 実際 {Length} bytes", length);
             return CreateMCErrorResponse(0xC059); // データ長異常
         }
 
-        // MCプロトコルヘッダー解析
-        var subHeader = Encoding.ASCII.GetString(request, 0, 4);
-        if (subHeader != "5000")
+        // ヘッダー解析 (#155): Ethernet 3E (サブヘッダ D0 00, cmd@9) と
+        // pymcprotocol 系シリアル 3E バイナリ (サブヘッダ 50 00, timer@9, cmd@11) の両方を受理。
+        // 応答は常に Ethernet 3E 標準形 (D0 01) を返す ( pymcprotocol は応答サブヘッダを検査しない)。
+        var ethernet3E = request[0] == 0xD0 && request[1] == 0x00;
+        var pmcFraming = request[0] == 0x50 && request[1] == 0x00;
+        if (!ethernet3E && !pmcFraming)
         {
-            _logger.LogWarning("MC要求フレーム異常: サブヘッダー {SubHeader} (期待: 5000)", subHeader);
-            return CreateMCErrorResponse(0xC050); // フレーム異常
+            _logger.LogWarning("MC要求フレーム異常: サブヘッダー {SubHeader:X2} {SubHeader2:X2} (期待: D0 00 / 50 00)", request[0], request[1]);
+            return CreateMCErrorResponse(request, 0xC050); // フレーム異常
         }
 
-        var command = BitConverter.ToUInt16(request, 11);
-        var subCommand = BitConverter.ToUInt16(request, 13);
+        var command = BitConverter.ToUInt16(request, ethernet3E ? 9 : 11);
+        var subCommand = BitConverter.ToUInt16(request, ethernet3E ? 11 : 13);
 
-        _logger.LogDebug("MCコマンドを解析しました: コマンド 0x{Command:X4}, サブコマンド 0x{SubCommand:X4}", command, subCommand);
+        _logger.LogDebug("MCコマンドを解析しました: フレーミング {Framing}, コマンド 0x{Command:X4}, サブコマンド 0x{SubCommand:X4}",
+            ethernet3E ? "Ethernet 3E" : "シリアル 3E (pymcprotocol)", command, subCommand);
 
         return command switch
         {
-            0x0401 => ProcessReadRequest(request, length),   // バッチ読み出し
-            0x1401 => ProcessWriteRequest(request, length),  // バッチ書き込み
-            _ => CreateMCErrorResponse(0xC05C) // コマンド異常
+            0x0401 => ProcessReadRequest(request, length, pmcFraming),   // バッチ読み出し
+            0x1401 => ProcessWriteRequest(request, length, pmcFraming),  // バッチ書き込み
+            _ => CreateMCErrorResponse(request, 0xC05C) // コマンド異常
         };
     }
 
     private byte[] ProcessAsciiRequest(byte[] request, int length)
     {
-        if (!MitsubishiAsciiCodec.TryParseRequest(request, length, out var command, out var subCommand, out var deviceNumber, out var deviceCode, out var count, out var data))
+        if (!MitsubishiAsciiCodec.TryParseRequest(request, length, out var command, out var subCommand, out var deviceNumber, out var deviceCodeByte, out var count, out var data, out var header))
         {
             _logger.LogWarning("MC ASCII 要求フレームの解析に失敗しました: {Length} bytes", length);
             return MitsubishiAsciiCodec.BuildErrorResponse(0xC050); // フレーム異常
         }
 
-        _logger.LogDebug("MC ASCII 要求を解析しました: コマンド 0x{Command:X4}, サブコマンド 0x{SubCommand:X4}, デバイス {DeviceCode}{DeviceNumber}, カウント {Count}",
-            command, subCommand, deviceCode, deviceNumber, count);
+        var deviceCode = GetDeviceTypeFromCode(deviceCodeByte);
+
+        _logger.LogDebug("MC ASCII 要求を解析しました: コマンド 0x{Command:X4}, サブコマンド 0x{SubCommand:X4}, デバイスコード 0x{DeviceCodeByte:X2}({DeviceCode}), アドレス {DeviceNumber}, カウント {Count}",
+            command, subCommand, deviceCodeByte, deviceCode ?? "?", deviceNumber, count);
 
         // サポートされていないデバイスの場合はエラーを返す
-        if (!_seriesInfo.SupportedDevices.ContainsKey(deviceCode))
+        if (deviceCode == null)
         {
-            _logger.LogWarning("未サポートデバイスコードです: {DeviceCode} ({SeriesDescription})", deviceCode, _seriesInfo.Description);
-            return MitsubishiAsciiCodec.BuildErrorResponse(0xC058); // 指定デバイスなし
+            _logger.LogWarning("未サポートデバイスコードです: 0x{DeviceCodeByte:X2} ({SeriesDescription})", deviceCodeByte, _seriesInfo.Description);
+            return MitsubishiAsciiCodec.BuildErrorResponse(0xC058, header); // 指定デバイスなし
         }
 
         return command switch
         {
-            0x0401 => ProcessAsciiReadRequest(subCommand, deviceCode, deviceNumber, count),
-            0x1401 => ProcessAsciiWriteRequest(subCommand, deviceCode, deviceNumber, count, data),
-            _ => MitsubishiAsciiCodec.BuildErrorResponse(0xC05C) // コマンド異常
+            0x0401 => ProcessAsciiReadRequest(subCommand, deviceCode, deviceNumber, count, header),
+            0x1401 => ProcessAsciiWriteRequest(subCommand, deviceCode, deviceNumber, count, data, header),
+            _ => MitsubishiAsciiCodec.BuildErrorResponse(0xC05C, header) // コマンド異常
         };
     }
 
-    private byte[] ProcessAsciiReadRequest(ushort subCommand, string deviceType, int deviceNumber, int count)
+    private byte[] ProcessAsciiReadRequest(ushort subCommand, string deviceType, int deviceNumber, int count, MitsubishiAsciiCodec.RequestHeader header)
     {
         var responseData = new List<byte>();
 
@@ -199,10 +206,10 @@ public class MitsubishiMCSimulator : DeviceSimulatorBase
             }
         }
 
-        return MitsubishiAsciiCodec.BuildSuccessResponse(responseData.ToArray());
+        return MitsubishiAsciiCodec.BuildSuccessResponse(responseData.ToArray(), header);
     }
 
-    private byte[] ProcessAsciiWriteRequest(ushort subCommand, string deviceType, int deviceNumber, int count, byte[] data)
+    private byte[] ProcessAsciiWriteRequest(ushort subCommand, string deviceType, int deviceNumber, int count, byte[] data, MitsubishiAsciiCodec.RequestHeader header)
     {
         var dataOffset = 0;
 
@@ -243,10 +250,10 @@ public class MitsubishiMCSimulator : DeviceSimulatorBase
             }
         }
 
-        return MitsubishiAsciiCodec.BuildSuccessResponse(Array.Empty<byte>());
+        return MitsubishiAsciiCodec.BuildSuccessResponse(Array.Empty<byte>(), header);
     }
 
-    private byte[] ProcessReadRequest(byte[] request, int length)
+    private byte[] ProcessReadRequest(byte[] request, int length, bool pmcFraming)
     {
         if (length < 21)
         {
@@ -256,13 +263,26 @@ public class MitsubishiMCSimulator : DeviceSimulatorBase
 
         try
         {
-            // デバイス情報を取得
-            var subCommand = BitConverter.ToUInt16(request, 13);
-            var deviceAddress = BitConverter.ToInt32(request, 15) & 0xFFFFFF; // 3バイト
-            var deviceCode = request[18];
-            var deviceCount = BitConverter.ToUInt16(request, 19);
+            // デバイス情報を取得 (#155):
+            //  Ethernet 3E: subCmd@11 / series@13 / count@15 / code@17 / headNo@18(3B LE)
+            //  pymcprotocol 系: subCmd@13 / headNo@15(3B LE) / code@18 / count@19
+            int subCommand, deviceCount, deviceCode, deviceAddress;
+            if (pmcFraming)
+            {
+                subCommand = BitConverter.ToUInt16(request, 13);
+                deviceAddress = request[15] | (request[16] << 8) | (request[17] << 16);
+                deviceCode = request[18];
+                deviceCount = BitConverter.ToUInt16(request, 19);
+            }
+            else
+            {
+                subCommand = BitConverter.ToUInt16(request, 11);
+                deviceCount = BitConverter.ToUInt16(request, 15);
+                deviceCode = request[17];
+                deviceAddress = request[18] | (request[19] << 8) | (request[20] << 16);
+            }
 
-            var deviceType = GetDeviceTypeFromCode(deviceCode);
+            var deviceType = GetDeviceTypeFromCode((byte)deviceCode);
 
             _logger.LogDebug("MC読み取り要求を解析しました: サブコマンド 0x{SubCommand:X4}, デバイスコード 0x{DeviceCode:X2}, アドレス {DeviceAddress}, カウント {DeviceCount}",
                 subCommand, deviceCode, deviceAddress, deviceCount);
@@ -271,12 +291,30 @@ public class MitsubishiMCSimulator : DeviceSimulatorBase
             if (deviceType == null)
             {
                 _logger.LogWarning("未サポートデバイスコードです: 0x{DeviceCode:X2} ({SeriesDescription})", deviceCode, _seriesInfo.Description);
-                return CreateMCErrorResponse(0xC058); // 指定デバイスなし
+                return CreateMCErrorResponse(request, 0xC058); // 指定デバイスなし
             }
 
             var responseData = new List<byte>();
 
-            if (subCommand == 0x0001)
+            if (subCommand == 0x0001 && pmcFraming)
+            {
+                // ビット単位アクセス (pymcprotocol 系): headNo はビットアドレス、count はビット数。
+                // 応答は 2ビット=1バイト にパック (要求の先頭ビットは上位ニブル) (#155)。
+                for (int i = 0; i < deviceCount; i += 2)
+                {
+                    byte packed = 0;
+                    for (int j = 0; j < 2 && i + j < deviceCount; j++)
+                    {
+                        var bitData = GetDeviceValue(new DeviceAddress(deviceType, deviceAddress + i + j, 1));
+                        if (bitData != null && bitData.Length > 0 && bitData[0] != 0)
+                        {
+                            packed |= (byte)(j == 0 ? 0x10 : 0x01);
+                        }
+                    }
+                    responseData.Add(packed);
+                }
+            }
+            else if (subCommand == 0x0001)
             {
                 // ビットデバイス（16ビット単位アクセス）: deviceAddress はワードアドレス、deviceCount はワード数 (#21)
                 for (int w = 0; w < deviceCount; w++)
@@ -309,7 +347,7 @@ public class MitsubishiMCSimulator : DeviceSimulatorBase
                 }
             }
 
-            var response = CreateMCSuccessResponse(responseData.ToArray());
+            var response = CreateMCSuccessResponse(request, responseData.ToArray());
             _logger.LogDebug("MC読み取り要求を正常に処理しました: {DeviceCount} ワード, レスポンスサイズ {ResponseSize} bytes",
                 deviceCount, response.Length);
             return response;
@@ -317,11 +355,11 @@ public class MitsubishiMCSimulator : DeviceSimulatorBase
         catch (Exception ex)
         {
             _logger.LogError(ex, "MC読み取り要求処理中にエラーが発生しました");
-            return CreateMCErrorResponse(0xC070);
+            return CreateMCErrorResponse(request, 0xC070);
         }
     }
 
-    private byte[] ProcessWriteRequest(byte[] request, int length)
+    private byte[] ProcessWriteRequest(byte[] request, int length, bool pmcFraming)
     {
         if (length < 21)
         {
@@ -332,13 +370,26 @@ public class MitsubishiMCSimulator : DeviceSimulatorBase
         try
         {
             _logger.LogDebug("MC書き込み要求処理を開始します: データサイズ {Length} bytes", length);
-            // デバイス情報を取得
-            var subCommand = BitConverter.ToUInt16(request, 13);
-            var deviceAddress = BitConverter.ToInt32(request, 15) & 0xFFFFFF; // 3バイト
-            var deviceCode = request[18];
-            var deviceCount = BitConverter.ToUInt16(request, 19);
+            // デバイス情報を取得 (#155):
+            //  Ethernet 3E: subCmd@11 / series@13 / count@15 / code@17 / headNo@18(3B LE)
+            //  pymcprotocol 系: subCmd@13 / headNo@15(3B LE) / code@18 / count@19
+            int subCommand, deviceCount, deviceCode, deviceAddress;
+            if (pmcFraming)
+            {
+                subCommand = BitConverter.ToUInt16(request, 13);
+                deviceAddress = request[15] | (request[16] << 8) | (request[17] << 16);
+                deviceCode = request[18];
+                deviceCount = BitConverter.ToUInt16(request, 19);
+            }
+            else
+            {
+                subCommand = BitConverter.ToUInt16(request, 11);
+                deviceCount = BitConverter.ToUInt16(request, 15);
+                deviceCode = request[17];
+                deviceAddress = request[18] | (request[19] << 8) | (request[20] << 16);
+            }
 
-            var deviceType = GetDeviceTypeFromCode(deviceCode);
+            var deviceType = GetDeviceTypeFromCode((byte)deviceCode);
 
             _logger.LogDebug("MC書き込み要求を解析しました: サブコマンド 0x{SubCommand:X4}, デバイスコード 0x{DeviceCode:X2}, アドレス {DeviceAddress}, カウント {DeviceCount}",
                 subCommand, deviceCode, deviceAddress, deviceCount);
@@ -347,12 +398,33 @@ public class MitsubishiMCSimulator : DeviceSimulatorBase
             if (deviceType == null)
             {
                 _logger.LogWarning("未サポートデバイスコードです: 0x{DeviceCode:X2} ({SeriesDescription})", deviceCode, _seriesInfo.Description);
-                return CreateMCErrorResponse(0xC058); // 指定デバイスなし
+                return CreateMCErrorResponse(request, 0xC058); // 指定デバイスなし
             }
 
+            // データ部はコマンド領域 (12) の後ろ、ヘッダ 9 + 12 = 21 バイト目から (#155)
             var dataOffset = 21;
 
-            if (subCommand == 0x0001)
+            if (subCommand == 0x0001 && pmcFraming)
+            {
+                // ビット単位アクセス (pymcprotocol 系): 要求データは 2ビット=1バイト packed (先頭ビットは上位ニブル) (#155)。
+                for (int i = 0; i < deviceCount; i += 2)
+                {
+                    if (dataOffset + 1 > length)
+                    {
+                        _logger.LogWarning("MC書き込み要求データが不足しています: オフセット {DataOffset}, 要求長 {Length}", dataOffset, length);
+                        break;
+                    }
+
+                    var packed = request[dataOffset];
+                    for (int j = 0; j < 2 && i + j < deviceCount; j++)
+                    {
+                        var bitVal = (packed & (j == 0 ? 0x10 : 0x01)) != 0;
+                        SetDeviceValue(new DeviceAddress(deviceType, deviceAddress + i + j, 1), bitVal ? new byte[] { 0x01, 0x00 } : new byte[] { 0x00, 0x00 });
+                    }
+                    dataOffset += 1;
+                }
+            }
+            else if (subCommand == 0x0001)
             {
                 // ビットデバイス（16ビット単位アクセス）: 各ワードを unpack しビットごとに保存 (#21)
                 for (int w = 0; w < deviceCount; w++)
@@ -395,14 +467,14 @@ public class MitsubishiMCSimulator : DeviceSimulatorBase
                 }
             }
 
-            var response = CreateMCSuccessResponse(Array.Empty<byte>());
+            var response = CreateMCSuccessResponse(request, Array.Empty<byte>());
             _logger.LogDebug("MC書き込み要求を正常に処理しました: {DeviceCount} ワード", deviceCount);
             return response;
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "MC書き込み要求処理中にエラーが発生しました");
-            return CreateMCErrorResponse(0xC070);
+            return CreateMCErrorResponse(request, 0xC070);
         }
     }
 
@@ -456,18 +528,40 @@ public class MitsubishiMCSimulator : DeviceSimulatorBase
         return _seriesInfo.Description;
     }
 
-    private byte[] CreateMCSuccessResponse(byte[] data)
+    /// <summary>
+    /// Ethernet 3E 応答ヘッダ (9 バイト) を生成します。サブヘッダ <c>D0 01</c> に、
+    /// 要求ヘッダのネットワーク / 局 / ユニットI/O / CPU 番号をエコーバックします (#155)。
+    /// 要求が短すぎて読めない場合は既定値を使用します。
+    /// </summary>
+    private static IEnumerable<byte> BuildResponseHeader(byte[]? request)
+    {
+        yield return 0xD0; // サブヘッダ (応答)
+        yield return 0x01;
+        if (request != null && request.Length >= 7)
+        {
+            for (var i = 2; i < 7; i++)
+            {
+                yield return request[i];
+            }
+        }
+        else
+        {
+            yield return 0x00; // 応答元ネットワーク番号
+            yield return 0xFF; // 応答元局番号
+            yield return 0xFF; // 応答元ユニットI/O番号 (LE)
+            yield return 0x03;
+            yield return 0x00; // 応答元CPU番号
+        }
+    }
+
+    private byte[] CreateMCSuccessResponse(byte[] request, byte[] data)
     {
         var response = new List<byte>();
 
-        // 応答ヘッダ
-        response.AddRange(Encoding.ASCII.GetBytes("D000")); // サブヘッダ
-        response.Add(0x00); // 応答元ネットワーク番号
-        response.Add(0xFF); // 応答元局番号
-        response.AddRange(BitConverter.GetBytes((ushort)0x03FF)); // 応答元ユニットI/O番号
-        response.Add(0x00); // 応答元マルチドロップ局番号
+        // Ethernet 3E 応答ヘッダ (サブヘッダ D0 01 + 要求エコー)
+        response.AddRange(BuildResponseHeader(request));
         response.AddRange(BitConverter.GetBytes((ushort)(2 + data.Length))); // 応答データ長
-        response.AddRange(BitConverter.GetBytes((ushort)0x0000)); // エラーコード（正常）
+        response.AddRange(BitConverter.GetBytes((ushort)0x0000)); // 終了コード（正常）
 
         // データ
         response.AddRange(data);
@@ -477,16 +571,17 @@ public class MitsubishiMCSimulator : DeviceSimulatorBase
 
     private byte[] CreateMCErrorResponse(ushort errorCode)
     {
+        return CreateMCErrorResponse(null, errorCode);
+    }
+
+    private byte[] CreateMCErrorResponse(byte[]? request, ushort errorCode)
+    {
         var response = new List<byte>();
 
-        // 応答ヘッダ
-        response.AddRange(Encoding.ASCII.GetBytes("D000")); // サブヘッダ
-        response.Add(0x00); // 応答元ネットワーク番号
-        response.Add(0xFF); // 応答元局番号
-        response.AddRange(BitConverter.GetBytes((ushort)0x03FF)); // 応答元ユニットI/O番号
-        response.Add(0x00); // 応答元マルチドロップ局番号
+        // Ethernet 3E 応答ヘッダ (サブヘッダ D0 01 + 要求エコー)
+        response.AddRange(BuildResponseHeader(request));
         response.AddRange(BitConverter.GetBytes((ushort)2)); // 応答データ長
-        response.AddRange(BitConverter.GetBytes(errorCode)); // エラーコード
+        response.AddRange(BitConverter.GetBytes(errorCode)); // 終了コード
 
         return response.ToArray();
     }
@@ -501,9 +596,9 @@ public class MitsubishiMCSimulator : DeviceSimulatorBase
     /// <returns>読み取った 1 フレーム。接続が切断された場合は null。</returns>
     private static async Task<byte[]?> ReadMcTcpFrameAsync(Stream stream, bool isBinary, CancellationToken cancellationToken)
     {
-        // MC バイナリフレーム: サブヘッダ(4) + 固定長(5) + データ長(2, オフセット9) = 11 バイトのヘッダ。総長 = 11 + データ長。
-        // MC ASCII フレーム: 固定ヘッダ 18 文字（オフセット14 の 4 文字がデータ長）。総長 = 18 + データ長 (#26)。
-        var headerSize = isBinary ? 11 : MitsubishiAsciiCodec.ResponseHeaderLength;
+        // Ethernet 3E バイナリフレーム: サブヘッダ(2) + 固定長(5) + データ長(2, オフセット7) = 9 バイトのヘッダ。総長 = 9 + データ長 (#155)。
+        // Ethernet 3E ASCII フレーム: 固定ヘッダ 18 文字（オフセット14 の 4 文字がデータ長）。総長 = 18 + データ長 (#26)。
+        var headerSize = isBinary ? 9 : MitsubishiAsciiCodec.ResponseHeaderLength;
 
         var header = await ReadExactlyAsync(stream, headerSize, cancellationToken);
         if (header == null)
@@ -514,7 +609,7 @@ public class MitsubishiMCSimulator : DeviceSimulatorBase
         int dataLength;
         if (isBinary)
         {
-            dataLength = BitConverter.ToUInt16(header, 9);
+            dataLength = BitConverter.ToUInt16(header, 7);
         }
         else if (!MitsubishiAsciiCodec.TryParseDataLength(header, header.Length, out dataLength))
         {

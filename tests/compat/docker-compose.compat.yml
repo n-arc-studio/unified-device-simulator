@@ -8,7 +8,8 @@
 #
 #   web      : http://127.0.0.1:15080  (SPA + REST + SignalR / 永続 uds とは別ポート)
 #   modbus   : 127.0.0.1:15020/tcp     (pymodbus)
-#   melsec   : 127.0.0.1:14999/tcp     (pymcprotocol バイナリ/ASCII)
+#   melsec   : 127.0.0.1:14999/tcp     (pymcprotocol バイナリ)
+#   melsecA  : 127.0.0.1:14998/tcp     (pymcprotocol ASCII / MC ASCII 3E)
 #   fins     : 127.0.0.1:19600/tcp+udp (fins / fins-driver)
 #   slmp     : 127.0.0.1:15100/tcp     (plc-comm-slmp / Keyence KV)
 #   opcua    : 127.0.0.1:14840/tcp     (node-opcua)
@@ -33,7 +34,8 @@ services:
     ports:
       - '127.0.0.1:15080:5080'  # SPA / REST API (永続インストールの uds とは別ポートで共存)
       - '127.0.0.1:15020:15020' # Modbus TCP
-      - '127.0.0.1:14999:14999' # MC 3E バイナリ + ASCII
+      - '127.0.0.1:14999:14999' # MC 3E バイナリ
+      - '127.0.0.1:14998:14998' # MC 3E ASCII (#155)
       - '127.0.0.1:19600:19600' # FINS/TCP
       - '127.0.0.1:19600:19600/udp' # FINS/UDP
       - '127.0.0.1:15100:15100' # SLMP (Keyence KV)

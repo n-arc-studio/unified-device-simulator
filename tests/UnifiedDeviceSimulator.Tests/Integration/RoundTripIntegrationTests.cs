@@ -482,13 +482,14 @@ public class RoundTripIntegrationTests : TestBase
     private static byte[] BuildBinaryErrorResponse(ushort errorCode)
     {
         var frame = new List<byte>();
-        frame.AddRange(Encoding.ASCII.GetBytes("D000")); // サブヘッダ
+        frame.Add(0xD0); // サブヘッダ（応答）
+        frame.Add(0x01);
         frame.Add(0x00); // 応答元ネットワーク番号
         frame.Add(0xFF); // 応答元局番号
         frame.AddRange(BitConverter.GetBytes((ushort)0x03FF)); // 応答元ユニットI/O番号
-        frame.Add(0x00); // 応答元マルチドロップ局番号
-        frame.AddRange(BitConverter.GetBytes((ushort)2)); // 応答データ長（エラーコードのみ）
-        frame.AddRange(BitConverter.GetBytes(errorCode)); // エラーコード
+        frame.Add(0x00); // 応答元CPU番号
+        frame.AddRange(BitConverter.GetBytes((ushort)2)); // 応答データ長（終了コードのみ）
+        frame.AddRange(BitConverter.GetBytes(errorCode)); // 終了コード
         return frame.ToArray();
     }
 

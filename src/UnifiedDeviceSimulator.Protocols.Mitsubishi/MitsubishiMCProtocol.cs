@@ -298,16 +298,17 @@ public class MitsubishiMCProtocol : DeviceProtocolBase
 
     private byte[] CreateBinaryReadRequest(DeviceAddress address)
     {
-        // MCプロトコル バイナリ バッチ読み出し要求フレーム
+        // Ethernet 3E バイナリ バッチ読み出し要求フレーム (#155)
         var frame = new List<byte>();
 
-        // フレームヘッダ
-        frame.AddRange(Encoding.ASCII.GetBytes("5000")); // サブヘッダ
+        // フレームヘッダ (9 バイト)
+        frame.Add(0xD0); // サブヘッダ (要求)
+        frame.Add(0x00);
         frame.Add(_seriesInfo.NetworkNumber); // 要求先ネットワーク番号
         frame.Add(_seriesInfo.StationNumber); // 要求先局番号
         frame.AddRange(BitConverter.GetBytes(_seriesInfo.ModuleIONumber)); // 要求先ユニットI/O番号
         frame.Add(_seriesInfo.MultiDropStationNumber); // 要求先マルチドロップ局番号
-        frame.AddRange(BitConverter.GetBytes((ushort)10)); // 要求データ長
+        frame.AddRange(BitConverter.GetBytes((ushort)12)); // 要求データ長
 
         // コマンド
         frame.AddRange(BitConverter.GetBytes((ushort)0x0401)); // バッチ読み出し
@@ -316,20 +317,24 @@ public class MitsubishiMCProtocol : DeviceProtocolBase
         var plan = GetAccessPlan(address);
         frame.AddRange(BitConverter.GetBytes(plan.SubCommand));
 
-        // デバイスコードとアドレス（ビットデバイスはワードアドレスへ変換）(#21)
+        // ブロック順 number（3E では常に 0）
+        frame.AddRange(BitConverter.GetBytes((ushort)0x0000));
+
+        // 点数・デバイスコード・先頭デバイス番号（ビットデバイスはワードアドレスへ変換）(#21)
         var deviceInfo = GetDeviceInfo(address.DeviceType);
-        frame.AddRange(BitConverter.GetBytes(plan.DeviceNumber).Take(3).ToArray()); // 先頭デバイス番号(3バイト)
-        frame.Add(deviceInfo.Code); // デバイスコード
         frame.AddRange(BitConverter.GetBytes((ushort)plan.Count)); // 点数（ワード単位）
+        frame.Add(deviceInfo.Code); // デバイスコード
+        frame.AddRange(BitConverter.GetBytes(plan.DeviceNumber).Take(3).ToArray()); // 先頭デバイス番号(3バイト)
 
         return frame.ToArray();
     }
 
     private byte[] CreateASCIIReadRequest(DeviceAddress address)
     {
-        // MCプロトコル ASCII バッチ読み出し要求フレーム（#20 でコーデックに共通化）
+        // MCプロトコル ASCII バッチ読み出し要求フレーム（#20 でコーデックに共通化、#155 で Ethernet 3E ASCII へ）
         var plan = GetAccessPlan(address);
-        return MitsubishiAsciiCodec.BuildReadRequest(_seriesInfo, plan.SubCommand, plan.DeviceNumber, address.DeviceType, plan.Count);
+        var deviceInfo = GetDeviceInfo(address.DeviceType);
+        return MitsubishiAsciiCodec.BuildReadRequest(_seriesInfo, plan.SubCommand, plan.DeviceNumber, deviceInfo.Code, plan.Count);
     }
 
     private byte[] CreateWriteRequest(DeviceAddress address, byte[] data)
@@ -346,16 +351,17 @@ public class MitsubishiMCProtocol : DeviceProtocolBase
 
     private byte[] CreateBinaryWriteRequest(DeviceAddress address, byte[] data)
     {
-        // MCプロトコル バイナリ バッチ書き込み要求フレーム
+        // Ethernet 3E バイナリ バッチ書き込み要求フレーム (#155)
         var frame = new List<byte>();
 
-        // フレームヘッダ
-        frame.AddRange(Encoding.ASCII.GetBytes("5000")); // サブヘッダ
+        // フレームヘッダ (9 バイト)
+        frame.Add(0xD0); // サブヘッダ (要求)
+        frame.Add(0x00);
         frame.Add(_seriesInfo.NetworkNumber); // 要求先ネットワーク番号
         frame.Add(_seriesInfo.StationNumber); // 要求先局番号
         frame.AddRange(BitConverter.GetBytes(_seriesInfo.ModuleIONumber)); // 要求先ユニットI/O番号
         frame.Add(_seriesInfo.MultiDropStationNumber); // 要求先マルチドロップ局番号
-        frame.AddRange(BitConverter.GetBytes((ushort)(10 + data.Length))); // 要求データ長
+        frame.AddRange(BitConverter.GetBytes((ushort)(12 + data.Length))); // 要求データ長
 
         // コマンド
         frame.AddRange(BitConverter.GetBytes((ushort)0x1401)); // バッチ書き込み
@@ -364,11 +370,14 @@ public class MitsubishiMCProtocol : DeviceProtocolBase
         var plan = GetAccessPlan(address);
         frame.AddRange(BitConverter.GetBytes(plan.SubCommand));
 
-        // デバイスコードとアドレス（ビットデバイスはワードアドレスへ変換）(#21)
+        // ブロック順 number（3E では常に 0）
+        frame.AddRange(BitConverter.GetBytes((ushort)0x0000));
+
+        // 点数・デバイスコード・先頭デバイス番号（ビットデバイスはワードアドレスへ変換）(#21)
         var deviceInfo = GetDeviceInfo(address.DeviceType);
-        frame.AddRange(BitConverter.GetBytes(plan.DeviceNumber).Take(3).ToArray()); // 先頭デバイス番号(3バイト)
-        frame.Add(deviceInfo.Code); // デバイスコード
         frame.AddRange(BitConverter.GetBytes((ushort)plan.Count)); // 点数（ワード単位）
+        frame.Add(deviceInfo.Code); // デバイスコード
+        frame.AddRange(BitConverter.GetBytes(plan.DeviceNumber).Take(3).ToArray()); // 先頭デバイス番号(3バイト)
 
         // データ
         frame.AddRange(data);
@@ -378,44 +387,39 @@ public class MitsubishiMCProtocol : DeviceProtocolBase
 
     private byte[] CreateASCIIWriteRequest(DeviceAddress address, byte[] data)
     {
-        // MCプロトコル ASCII バッチ書き込み要求フレーム（#20 でコーデックに共通化）
+        // MCプロトコル ASCII バッチ書き込み要求フレーム（#20 でコーデックに共通化、#155 で Ethernet 3E ASCII へ）
         var plan = GetAccessPlan(address);
-        return MitsubishiAsciiCodec.BuildWriteRequest(_seriesInfo, plan.SubCommand, plan.DeviceNumber, address.DeviceType, plan.Count, data);
+        var deviceInfo = GetDeviceInfo(address.DeviceType);
+        return MitsubishiAsciiCodec.BuildWriteRequest(_seriesInfo, plan.SubCommand, plan.DeviceNumber, deviceInfo.Code, plan.Count, data);
     }
 
     /// <summary>
-    /// MC プロトコル応答から PLC が返したエラーコードを取得します（0 は正常）(#22)。
-    /// サブヘッダ "D000" の場合はオフセット 11 のエラーコード、それ以外は末尾付近をフォールバックとして参照します。
+    /// Ethernet 3E 応答フレームから PLC が返した終了コードを取得します (0 は正常) (#22/#155)。
+    /// サブヘッダ <c>D0 01</c>・固定ヘッダ 9 バイトの直後 (オフセット 9) が終了コード。
     /// フレームが短すぎる場合は不明エラーとして 0xFFFF を返します。
     /// </summary>
     private static ushort GetResponseErrorCode(byte[] response, int length)
     {
-        if (length < 13)
+        if (length < 11)
         {
             return 0xFFFF; // 不正フレーム → 不明エラー
         }
 
-        // サブヘッダ確認
-        if (length >= 4)
+        // サブヘッダ確認 (応答: D0 01)
+        if (response[0] == 0xD0 && response[1] == 0x01)
         {
-            var subHeader = Encoding.ASCII.GetString(response, 0, Math.Min(4, length));
-            if (subHeader == "D000")
-            {
-                // 応答データ長(9-10)の後にエラーコード(11-12)
-                return BitConverter.ToUInt16(response, 11);
-            }
+            return BitConverter.ToUInt16(response, 9);
         }
 
-        // フォールバック: 旧実装との互換
-        var fallbackOffset = Math.Min(11, Math.Max(0, length - 2));
-        return BitConverter.ToUInt16(response, fallbackOffset);
+        return 0xFFFF;
     }
 
     /// <summary>
-    /// 応答フレームが解析可能な長さかを判定する（バイナリ/ASCII で閾値が異なる）(#20)。
+    /// 応答フレームが解析可能な長さかを判定する（バイナリ/ASCII で閾値が異なる）(#20/#155)。
+    /// バイナリ Ethernet 3E: ヘッダ 9 + 終了コード 2 = 11 バイト以上。
     /// </summary>
     private bool IsResponseFrameValid(int length)
-        => _seriesInfo.IsBinaryProtocol ? length >= 13 : length >= 22;
+        => _seriesInfo.IsBinaryProtocol ? length >= 11 : length >= MitsubishiAsciiCodec.RespMinLengthPublic;
 
     /// <summary>
     /// プロトコル（バイナリ/ASCII）に応じた応答エラーコードを取得する (#20/#22)。
@@ -452,8 +456,8 @@ public class MitsubishiMCProtocol : DeviceProtocolBase
 
     private byte[] ExtractDataFromResponse(byte[] response, int length, int dataSize)
     {
-        // データ部分はエラーコードの後(13バイト目)から開始
-        var dataStart = 13;
+        // Ethernet 3E 応答: データ部は終了コード (オフセット 9-10) の後、11 バイト目から開始 (#155)
+        var dataStart = 11;
         var data = new byte[dataSize];
         if (length > dataStart)
         {
@@ -581,9 +585,9 @@ public class MitsubishiMCProtocol : DeviceProtocolBase
     /// <returns>読み取った 1 フレーム。接続が切断された場合は null。</returns>
     private static async Task<byte[]?> ReadMcTcpFrameAsync(Stream stream, bool isBinary, CancellationToken cancellationToken)
     {
-        // MC バイナリフレーム: サブヘッダ(4) + 固定長(5) + データ長(2, オフセット9) = 11 バイトのヘッダ。総長 = 11 + データ長。
-        // MC ASCII フレーム: 固定ヘッダ 18 文字（オフセット14 の 4 文字がデータ長）。総長 = 18 + データ長 (#26)。
-        var headerSize = isBinary ? 11 : MitsubishiAsciiCodec.ResponseHeaderLength;
+        // Ethernet 3E バイナリフレーム: サブヘッダ(2) + 固定長(5) + データ長(2, オフセット7) = 9 バイトのヘッダ。総長 = 9 + データ長 (#155)。
+        // Ethernet 3E ASCII フレーム: 固定ヘッダ 18 文字（オフセット14 の 4 文字がデータ長）。総長 = 18 + データ長 (#26)。
+        var headerSize = isBinary ? 9 : MitsubishiAsciiCodec.ResponseHeaderLength;
 
         var header = await ReadExactlyAsync(stream, headerSize, cancellationToken);
         if (header == null)
@@ -594,7 +598,7 @@ public class MitsubishiMCProtocol : DeviceProtocolBase
         int dataLength;
         if (isBinary)
         {
-            dataLength = BitConverter.ToUInt16(header, 9);
+            dataLength = BitConverter.ToUInt16(header, 7);
         }
         else if (!MitsubishiAsciiCodec.TryParseDataLength(header, header.Length, out dataLength))
         {

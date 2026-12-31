@@ -27,6 +27,7 @@ ADMIN_PASSWORD = os.environ.get("UDS_ADMIN_PASSWORD", "Compat!Test1")
 # ホスト側固定ポート (compose のポート公開と必ず一致させること)。
 MODBUS_PORT = int(os.environ.get("UDS_COMPAT_MODBUS_PORT", "15020"))
 MELSEC_PORT = int(os.environ.get("UDS_COMPAT_MELSEC_PORT", "14999"))
+MELSEC_ASCII_PORT = int(os.environ.get("UDS_COMPAT_MELSEC_ASCII_PORT", "14998"))
 FINS_PORT = int(os.environ.get("UDS_COMPAT_FINS_PORT", "19600"))
 SLMP_PORT = int(os.environ.get("UDS_COMPAT_SLMP_PORT", "15100"))
 OPCUA_PORT = int(os.environ.get("UDS_COMPAT_OPCUA_PORT", "14840"))
@@ -62,6 +63,12 @@ def modbus_sim(stack: UdsRest) -> str:
 @pytest.fixture(scope="session")
 def melsec_sim(stack: UdsRest) -> str:
     return stack.ensure_simulator("mitsubishi", MELSEC_PORT)
+
+
+@pytest.fixture(scope="session")
+def melsec_ascii_sim(stack: UdsRest) -> str:
+    return stack.ensure_simulator("mitsubishi", MELSEC_ASCII_PORT,
+                                  series="QJ71E71_ASCII_Station1")
 
 
 @pytest.fixture(scope="session")
