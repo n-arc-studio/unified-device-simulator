@@ -6,7 +6,7 @@
 # プロトコルシミュレータは conftest.py が REST (POST /api/simulators) で起動するが、
 # Docker のポート公開はコンテナ生成時にしか決まらないため、ここで先読みして公開する。
 #
-#   web      : http://127.0.0.1:5080   (SPA + REST + SignalR)
+#   web      : http://127.0.0.1:15080  (SPA + REST + SignalR / 永続 uds とは別ポート)
 #   modbus   : 127.0.0.1:15020/tcp     (pymodbus)
 #   melsec   : 127.0.0.1:14999/tcp     (pymcprotocol バイナリ/ASCII)
 #   fins     : 127.0.0.1:19600/tcp+udp (fins / fins-driver)
