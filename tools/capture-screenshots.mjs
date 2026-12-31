@@ -112,7 +112,8 @@ try {
   await seed();
 
   const browser = await chromium.launch();
-  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  // フル HD で撮影する (ドキュメントのサムネイルからクリックで 1:1 相当で開けるように)。
+  const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
 
   await page.goto(base, { waitUntil: 'networkidle' });
   await page.locator('input').nth(0).fill(user);
