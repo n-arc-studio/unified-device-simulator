@@ -122,6 +122,20 @@ DB に管理者が 1 人もいない状態で起動すると管理者を作成�
 - 語順は `Core.ByteOrder` に対応。シミュレータ内部は常にリトルエンディアン保存のため、
   `little` が実データそのまま、他は実機側の並びに読み替えるための指定。
 
+## バルク読みの設計 (#131)
+
+`POST /api/devices/{id}/bulk-read` は要求本文 `items: [{type, address, size}]` を
+**要求と同じ順序・同じ件数**の `DeviceSnapshot` 一覧で返す。項目の `size` はワード数で、
+連続範囲は 1 項目（`size=N`）、離散アドレスは N 項目で表す。監視ポーリングと
+メモリマップビューのウィンドウ読み（#138: type + start + count）を同じ形で共用する。
+
+- 個別失敗は返さない。読み取れなかった項目は 1 件読みと同じく `bytes: []` /
+  `word: null` / `bit: null` になり、SPA 側が索引で行へ戻す (#74 の設計思想)。
+- 項目数は `SimulatorManager.MaxBulkReadItems`（5000）まで、ワード数は項目ごとに
+  `MaxAccessWords`（256）で丸める。
+- メソッドは POST だが意味的には読み取りなので、`AuditEndpointFilter.SkipAuditItemKey` を
+  設定して監査ログへ残さない（監視の間隔で自作用の読み取りが積み上がるため、#72）。
+
 ## 値の自動変化（dynamics）の設計 (#50, #75, #76)
 
 - **モード**: `increment` / `decrement` / `random` / `sine` / `toggle` / `sequence`。

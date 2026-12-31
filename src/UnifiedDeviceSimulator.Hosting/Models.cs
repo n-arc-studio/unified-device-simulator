@@ -191,6 +191,38 @@ public sealed record DeviceSnapshot(
     }
 }
 
+/// <summary>
+/// バルク読みの要求項目 (#131)。`type` + `address` + `size`（ワード数）で 1 件の読み取り範囲を表す。
+/// メモリマップビューのウィンドウ読み（#138 で予定している type + start + count）と同じ形なので、
+/// 連続アドレスの大きな読み取りもそのまま表現できる。
+/// </summary>
+public sealed class DeviceReadRequest
+{
+    /// <summary>デバイスタイプ（例: "D"）。</summary>
+    [JsonPropertyName("type")]
+    public string Type { get; set; } = string.Empty;
+
+    /// <summary>先頭アドレス。</summary>
+    [JsonPropertyName("address")]
+    public int Address { get; set; }
+
+    /// <summary>読み取るワード数。既定は 1。</summary>
+    [JsonPropertyName("size")]
+    public int Size { get; set; } = 1;
+}
+
+/// <summary>バルク読み要求 DTO (#131)。1 往復で複数の読み取り範囲をまとめて解決する。</summary>
+public sealed class DeviceBulkReadRequest
+{
+    /// <summary>読み取り範囲の一覧。結果はこの順序で返る。</summary>
+    [JsonPropertyName("items")]
+    public List<DeviceReadRequest> Items { get; set; } = [];
+}
+
+/// <summary>バルク読み応答 DTO (#131)。<see cref="Items"/> は要求と同じ順序・同じ件数。</summary>
+public sealed record DeviceBulkReadResponse(
+    [property: JsonPropertyName("items")] IReadOnlyList<DeviceSnapshot> Items);
+
 /// <summary>デバイス値の設定要求 DTO (#29)。word / bit / bytes のいずれか 1 つを指定する。</summary>
 public sealed class DeviceWriteRequest
 {

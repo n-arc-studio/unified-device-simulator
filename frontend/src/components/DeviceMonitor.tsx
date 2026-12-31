@@ -6,7 +6,8 @@ import type { WatchEntry } from '../app-context'
 import { useI18n } from '../i18n/locale-context'
 import { api } from '../api/client'
 import { parseAddress } from '../api/address'
-import type { DeviceInfoDto } from '../api/types'
+import type { DeviceInfoDto, DeviceSnapshotDto } from '../api/types'
+import { useVirtualRows } from '../use-virtual-rows'
 import {
   byteOrderLabelKeys,
   byteOrders,
@@ -59,6 +60,17 @@ function signature(e: WatchEntry): string {
   return `${e.format}|${e.size}|${e.byteOrder}`
 }
 
+/** 1 tick の読み取り単位。バルク読みでは「要求項目」と「行」を対応付けて戻す (#131)。 */
+interface TickRow {
+  key: string
+  entry: WatchEntry
+  type: string
+  address: number
+}
+
+/** 監視行の 1 行の高さ（px）。仮想スクロールの表示範囲計算に使う (#131)。 */
+const ROW_HEIGHT = 44
+
 /**
  * 監視アドレスの値を一定間隔で読み続ける一覧。
  * ダッシュボードに 1 つだけ置き、クライアント画面の「監視に追加」はここと同じ一覧を共有する。
@@ -76,7 +88,14 @@ export function DeviceMonitor() {
   const [newSim, setNewSim] = useState('')
   const [newKind, setNewKind] = useState('D')
   const [newNumber, setNewNumber] = useState('')
-  const reading = useRef(false)
+  // 進行中の tick。新しい tick を始める前と、コンポーネントのアンマウント時に中止する (#131)。
+  const tickAbort = useRef<AbortController | null>(null)
+  const tickGen = useRef(0)
+  // tick 中に監視対象が変わっても参照できるよう、最新の監視一覧を ref でも持つ (#131)。
+  const watchRef = useRef<WatchEntry[]>(watch)
+  useEffect(() => {
+    watchRef.current = watch
+  }, [watch])
   // 推移グラフの系列。state を待たずに追記できるよう ref でも保持する。
   // 書式が変わると系列の意味が変わるので、署名付きで持ち回って不一致時にリセットする (#74)。
   const trendRef = useRef<Record<string, { sig: string; trend: number[] }>>({})
@@ -129,47 +148,91 @@ export function DeviceMonitor() {
     })
 
   const readAll = useCallback(async () => {
-    if (reading.current) return
-    reading.current = true
+    // 前 tick が走っていれば中止する。監視対象を減らしたときに古い tick が走り続けないようにするため (#131)。
+    tickAbort.current?.abort()
+    const ctrl = new AbortController()
+    tickAbort.current = ctrl
+    const gen = ++tickGen.current
+
     const stamp = new Date().toLocaleTimeString(intl, { hour12: false })
     const next: Record<string, WatchValue> = {}
-    try {
-      for (const entry of watch) {
-        const key = watchKey(entry)
-        const sig = signature(entry)
-        const prevTrend = trendRef.current[key]
-        const base = prevTrend && prevTrend.sig === sig ? prevTrend.trend : []
-        const parsed = parseAddress(entry.addr)
-        if (!parsed || !entry.simulatorId || !running.some((s) => (s.serverId ?? '') === entry.simulatorId)) {
-          // 対象未設定 / 対象が起動していない行は読まずに「—」(#98)
-          next[key] = { display: '—', updatedAt: stamp, unset: true, trend: base }
-          continue
-        }
-        try {
-          const snap = await api.readDevice(entry.simulatorId, parsed.type, parsed.address, entry.size)
-          const r = interpretBytes(snap.bytes, entry.format, entry.size, entry.byteOrder)
-          const trend = r.value === null ? base : [...base, r.value].slice(-TREND_LEN)
-          trendRef.current[key] = { sig, trend }
-          next[key] = {
-            display:
-              r.state === 'ok'
-                ? r.text
-                : r.state === 'short'
-                  ? t('dash.monitor.short', { have: snap.bytes.length, need: requiredBytes(entry.format, entry.size) })
-                  : t('dash.toast.unset'),
-            updatedAt: stamp,
-            unset: r.state !== 'ok',
-            trend,
-          }
-        } catch {
-          next[key] = { display: '—', updatedAt: stamp, unset: true, trend: base }
-        }
-      }
-      setValues((prev) => ({ ...prev, ...next }))
-    } finally {
-      reading.current = false
+    const baseTrend = (entry: WatchEntry): number[] => {
+      const prev = trendRef.current[watchKey(entry)]
+      return prev && prev.sig === signature(entry) ? prev.trend : []
     }
-  }, [intl, running, t, watch])
+
+    // シミュレーター単位にグループ化し、1 シミュレーター 1 往復でまとめて読む (#131)。
+    // アドレスを 1 件ずつ await すると、20 行でも 1 tick が往復分の合計時間になってしまう。
+    const groups = new Map<string, TickRow[]>()
+    for (const entry of watchRef.current) {
+      const parsed = parseAddress(entry.addr)
+      if (!parsed || !entry.simulatorId || !running.some((s) => (s.serverId ?? '') === entry.simulatorId)) {
+        // 対象未設定 / 対象が起動していない行は読まずに「—」(#98)
+        next[watchKey(entry)] = { display: '—', updatedAt: stamp, unset: true, trend: baseTrend(entry) }
+        continue
+      }
+      const list = groups.get(entry.simulatorId) ?? []
+      list.push({ key: watchKey(entry), entry, type: parsed.type, address: parsed.address })
+      groups.set(entry.simulatorId, list)
+    }
+
+    // シミュレーターごとに並列。1 群の失敗が他群の結果を巻き込まないよう allSettled を使う (#131)。
+    const settled = await Promise.allSettled(
+      [...groups.entries()].map(([simulatorId, rows]) =>
+        api
+          .bulkRead(
+            simulatorId,
+            rows.map((r) => ({ type: r.type, address: r.address, size: r.entry.size })),
+            ctrl.signal,
+          )
+          .then((res) => ({ rows, snapshots: res.items }))
+          .catch((e: unknown) => ({ rows, snapshots: [] as DeviceSnapshotDto[], error: String(e) })),
+      ),
+    )
+
+    // 中止された tick の結果は適用しない (#131)
+    if (gen !== tickGen.current) return
+
+    for (const outcome of settled) {
+      if (outcome.status !== 'fulfilled') continue
+      const { rows, snapshots, error } = outcome.value as {
+        rows: TickRow[]
+        snapshots: DeviceSnapshotDto[]
+        error?: string
+      }
+      rows.forEach((row, i) => {
+        const snap = snapshots[i]
+        if (error || !snap) {
+          // 1 往復にまとめたぶん、失敗はそのシミュレーターの全行に響く (#131)
+          next[row.key] = { display: '—', updatedAt: stamp, unset: true, trend: baseTrend(row.entry) }
+          return
+        }
+        const r = interpretBytes(snap.bytes, row.entry.format, row.entry.size, row.entry.byteOrder)
+        const trend = r.value === null ? baseTrend(row.entry) : [...baseTrend(row.entry), r.value].slice(-TREND_LEN)
+        trendRef.current[row.key] = { sig: signature(row.entry), trend }
+        next[row.key] = {
+          display:
+            r.state === 'ok'
+              ? r.text
+              : r.state === 'short'
+                ? t('dash.monitor.short', { have: snap.bytes.length, need: requiredBytes(row.entry.format, row.entry.size) })
+                : t('dash.toast.unset'),
+          updatedAt: stamp,
+          unset: r.state !== 'ok',
+          trend,
+        }
+      })
+    }
+
+    // tick 中に削除された行は書き戻さない (#131)
+    const live = new Set(watchRef.current.map(watchKey))
+    setValues((prev) => {
+      const merged: Record<string, WatchValue> = {}
+      for (const [k, v] of Object.entries(prev)) if (live.has(k)) merged[k] = v
+      for (const [k, v] of Object.entries(next)) if (live.has(k)) merged[k] = v
+      return merged
+    })
+  }, [intl, running, t])
 
   useEffect(() => {
     if (!pref.auto) return
@@ -178,10 +241,16 @@ export function DeviceMonitor() {
     return () => clearInterval(id)
   }, [pref.auto, pref.intervalMs, readAll])
 
+  // 画面を離れるときも進行中の読み取りを取り消す (#131)。
+  useEffect(() => () => tickAbort.current?.abort(), [])
+
   const shown = useMemo(
     () => watch.filter((w) => query === '' || w.addr.toUpperCase().includes(query.toUpperCase())),
     [query, watch],
   )
+
+  // 行を全部 DOM に載せると数百行で重くなるため、表示範囲だけを描く (#131)。
+  const { containerRef, onScroll, startIndex, endIndex, topPad, bottomPad } = useVirtualRows(shown.length, ROW_HEIGHT)
 
   const onAdd = () => {
     const addr = `${newKind}${newNumber}`.trim().toUpperCase()
@@ -285,7 +354,7 @@ export function DeviceMonitor() {
           aria-label={t('dash.monitor.filterAria')}
         />
       </label>
-      <div className="scroll-thin max-h-80 overflow-auto">
+      <div ref={containerRef} onScroll={onScroll} className="scroll-thin max-h-80 overflow-auto">
         <table className="tbl">
           <thead className="sticky top-0 bg-ink-850">
             <tr>
@@ -301,11 +370,17 @@ export function DeviceMonitor() {
             </tr>
           </thead>
           <tbody>
-            {shown.map((entry) => {
+            {/* 表示範囲の上側: 描画しない行のぶんだけ高さを確保する (#131) */}
+            {topPad > 0 && (
+              <tr aria-hidden="true" style={{ height: topPad }}>
+                <td colSpan={7} style={{ padding: 0, border: 0 }} />
+              </tr>
+            )}
+            {shown.slice(startIndex, endIndex).map((entry) => {
               const key = watchKey(entry)
               const v = values[key]
               return (
-                <tr key={key}>
+                <tr key={key} style={{ height: ROW_HEIGHT }}>
                   <td className="font-mono font-semibold text-accent-400">{entry.addr}</td>
                   <td>
                     <select
@@ -383,6 +458,12 @@ export function DeviceMonitor() {
                 </tr>
               )
             })}
+            {/* 表示範囲の下側: 描画しない行のぶんだけ高さを確保する (#131) */}
+            {bottomPad > 0 && (
+              <tr aria-hidden="true" style={{ height: bottomPad }}>
+                <td colSpan={7} style={{ padding: 0, border: 0 }} />
+              </tr>
+            )}
             {shown.length === 0 && (
               <tr>
                 <td colSpan={7} className="py-10 text-center text-slate-500">

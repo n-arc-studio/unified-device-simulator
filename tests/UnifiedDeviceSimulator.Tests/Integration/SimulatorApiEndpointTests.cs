@@ -460,6 +460,133 @@ public class SimulatorApiEndpointTests
         get.Bit.Should().BeNull();
     }
 
+    [Fact]
+    public async Task Devices_BulkRead_ReturnsOneSnapshotPerItemInRequestOrder()
+    {
+        await using var manager = new SimulatorManager(NullLoggerFactory.Instance);
+        await using var host = await RestApiTestHost.CreateAsync(manager);
+        var id = await host.StartSimulatorAsync();
+
+        await host.Client.PutAsJsonAsync($"/api/devices/{id}/D/200", new DeviceWriteRequest { Word = 1234 });
+        await host.Client.PutAsJsonAsync($"/api/devices/{id}/M/7", new DeviceWriteRequest { Bit = true });
+
+        var response = await host.Client.PostAsJsonAsync(
+            $"/api/devices/{id}/bulk-read",
+            new DeviceBulkReadRequest
+            {
+                Items =
+                [
+                    new DeviceReadRequest { Type = "D", Address = 200 },
+                    new DeviceReadRequest { Type = "M", Address = 7 },
+                    new DeviceReadRequest { Type = "D", Address = 201 },
+                ],
+            });
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        var items = (await response.Content.ReadFromJsonAsync<DeviceBulkReadResponse>())!.Items;
+
+        // 要求と同じ順序・同じ件数。未取得の行は 1 件読みと同じく空バイト列 (#131)。
+        items.Should().HaveCount(3);
+        items[0].Address.Should().Be(200);
+        items[0].Word.Should().Be(1234);
+        items[1].Type.Should().Be("M");
+        items[1].Bit.Should().BeTrue();
+        items[2].Bytes.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Devices_BulkRead_WindowItem_ReadsConsecutiveWords()
+    {
+        await using var manager = new SimulatorManager(NullLoggerFactory.Instance);
+        await using var host = await RestApiTestHost.CreateAsync(manager);
+        var id = await host.StartSimulatorAsync();
+
+        for (var i = 0; i < 3; i++)
+        {
+            await host.Client.PutAsJsonAsync($"/api/devices/{id}/D/{300 + i}", new DeviceWriteRequest { Word = 100 + i });
+        }
+
+        var response = await host.Client.PostAsJsonAsync(
+            $"/api/devices/{id}/bulk-read",
+            new DeviceBulkReadRequest { Items = [new DeviceReadRequest { Type = "D", Address = 300, Size = 3 }] });
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        var items = (await response.Content.ReadFromJsonAsync<DeviceBulkReadResponse>())!.Items;
+
+        // size=N のウィンドウ読み。メモリマップビュー（#138）の type + start + count をそのまま表せる (#131)。
+        items.Should().HaveCount(1);
+        items[0].Size.Should().Be(3);
+        items[0].Bytes.Should().Equal(0x64, 0x00, 0x65, 0x00, 0x66, 0x00);
+    }
+
+    [Fact]
+    public async Task Devices_BulkRead_EmptyItems_ReturnsBadRequest()
+    {
+        await using var manager = new SimulatorManager(NullLoggerFactory.Instance);
+        await using var host = await RestApiTestHost.CreateAsync(manager);
+        var id = await host.StartSimulatorAsync();
+
+        var response = await host.Client.PostAsJsonAsync(
+            $"/api/devices/{id}/bulk-read", new DeviceBulkReadRequest());
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        var body = await ReadJsonAsync(response);
+        body.GetProperty("error").GetString().Should().Contain("items");
+    }
+
+    [Fact]
+    public async Task Devices_BulkRead_TooManyItems_ReturnsBadRequest()
+    {
+        await using var manager = new SimulatorManager(NullLoggerFactory.Instance);
+        await using var host = await RestApiTestHost.CreateAsync(manager);
+        var id = await host.StartSimulatorAsync();
+
+        var request = new DeviceBulkReadRequest();
+        for (var i = 0; i <= SimulatorManager.MaxBulkReadItems; i++)
+        {
+            request.Items.Add(new DeviceReadRequest { Type = "D", Address = i });
+        }
+
+        var response = await host.Client.PostAsJsonAsync($"/api/devices/{id}/bulk-read", request);
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        var body = await ReadJsonAsync(response);
+        body.GetProperty("error").GetString().Should().Contain("items");
+    }
+
+    [Fact]
+    public async Task Devices_BulkRead_UnknownSimulator_ReturnsNotFoundWithError()
+    {
+        await using var manager = new SimulatorManager(NullLoggerFactory.Instance);
+        await using var host = await RestApiTestHost.CreateAsync(manager);
+
+        var response = await host.Client.PostAsJsonAsync(
+            "/api/devices/no-such-sim/bulk-read",
+            new DeviceBulkReadRequest { Items = [new DeviceReadRequest { Type = "D", Address = 0 }] });
+
+        response.StatusCode.Should().Be(HttpStatusCode.NotFound);
+        var body = await ReadJsonAsync(response);
+        body.GetProperty("error").GetString().Should().Contain("no-such-sim");
+    }
+
+    [Fact]
+    public async Task Devices_BulkRead_IsNotRecordedInAuditLog()
+    {
+        var audit = new InMemoryAuditLog();
+        await using var manager = new SimulatorManager(NullLoggerFactory.Instance);
+        await using var host = await RestApiTestHost.CreateAsync(manager, audit: audit);
+        var id = await host.StartSimulatorAsync();
+
+        var response = await host.Client.PostAsJsonAsync(
+            $"/api/devices/{id}/bulk-read",
+            new DeviceBulkReadRequest { Items = [new DeviceReadRequest { Type = "D", Address = 10 }] });
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        // メソッドは POST でも中身は読み取り。監視ポーリングごとに走るので監査へ残さない (#131)。
+        audit.Query().Should().NotContain(e => e.Action.Contains("bulk-read", StringComparison.Ordinal));
+    }
+
     #endregion
 
     #region /api/simulators/{id}/snapshot

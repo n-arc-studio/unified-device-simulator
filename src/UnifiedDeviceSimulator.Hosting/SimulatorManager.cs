@@ -239,6 +239,12 @@ public sealed class SimulatorManager : IAsyncDisposable
     public const int MaxAccessWords = 256;
 
     /// <summary>
+    /// バルク読み 1 回で許す項目数。監視アドレス一覧やメモリマップのウィンドウ読みは
+    /// 数百〜数千件になるため、1 往復で解決できる程度に上限を設ける (#131)。
+    /// </summary>
+    public const int MaxBulkReadItems = 5000;
+
+    /// <summary>
     /// デバイス値を読み取る。
     /// </summary>
     /// <param name="id">シミュレータ ID</param>
@@ -254,14 +260,50 @@ public sealed class SimulatorManager : IAsyncDisposable
         }
 
         var words = Math.Clamp(size, 1, MaxAccessWords);
+        return DeviceSnapshot.From(id, type, address, words, ReadBytes(entry.Simulator, type, address, words));
+    }
+
+    /// <summary>
+    /// 複数の読み取り範囲を 1 回の呼び出しで解決する (#131)。
+    /// 監視ポーリングは監視アドレスぶん、メモリマップのウィンドウ読み（#138）はページぶんを
+    /// 1 往復で読むため、両方で共用する。結果は要求と同じ順序・同じ件数で返り、
+    /// 未設定の範囲は <see cref="DeviceSnapshot"/> の <c>bytes</c> が空になる（1 件読みと同じ意味）。
+    /// </summary>
+    /// <param name="id">シミュレータ ID</param>
+    /// <param name="items">読み取り範囲の一覧（要求順で結果を返す）</param>
+    /// <returns>読み取り結果。シミュレータが見つからない場合は null</returns>
+    public IReadOnlyList<DeviceSnapshot>? BulkRead(string id, IReadOnlyList<DeviceReadRequest> items)
+    {
+        ArgumentNullException.ThrowIfNull(items);
+
+        if (!_running.TryGetValue(id, out var entry))
+        {
+            return null;
+        }
+
+        var results = new List<DeviceSnapshot>(items.Count);
+        foreach (var item in items)
+        {
+            var words = Math.Clamp(item.Size, 1, MaxAccessWords);
+            var bytes = ReadBytes(entry.Simulator, item.Type, item.Address, words);
+            results.Add(DeviceSnapshot.From(id, item.Type, item.Address, words, bytes));
+        }
+
+        return results;
+    }
+
+    /// <summary>
+    /// 1 件の読み取り範囲を実シミュレータからバイト列として取り出す (#131 で読み 1 件とバルク読みで共用)。
+    /// </summary>
+    private static byte[]? ReadBytes(IDeviceSimulator simulator, string type, int address, int words)
+    {
         // size > 1 のとき GetDeviceValue だと先頭ワードしか返らず 32bit 値が潰れるため、
         // 語単位アクセスへ切り替える (#74)。語単位非対応の実装は従来どおり先頭語のみ。
-        var bytes = words == 1
-            ? entry.Simulator.GetDeviceValue(new DeviceAddress(type, address, words))
-            : entry.Simulator is DeviceSimulatorBase worded
+        return words == 1
+            ? simulator.GetDeviceValue(new DeviceAddress(type, address, words))
+            : simulator is DeviceSimulatorBase worded
                 ? worded.GetDeviceWords(type, address, words)
-                : entry.Simulator.GetDeviceValue(new DeviceAddress(type, address, words));
-        return DeviceSnapshot.From(id, type, address, words, bytes);
+                : simulator.GetDeviceValue(new DeviceAddress(type, address, words));
     }
 
     /// <summary>

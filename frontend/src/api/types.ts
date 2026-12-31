@@ -251,6 +251,18 @@ export interface DeviceWriteBody {
   bytes?: number[]
 }
 
+/** POST /api/devices/{id}/bulk-read の要求項目。`size` はワード数で、連続範囲（ウィンドウ）読みも表せる (#131) */
+export interface DeviceReadRequest {
+  type: string
+  address: number
+  size?: number
+}
+
+/** POST /api/devices/{id}/bulk-read の結果。items は要求と同じ順序・同じ件数 (#131) */
+export interface DeviceBulkReadResult {
+  items: DeviceSnapshotDto[]
+}
+
 /** POST /api/cli の要求本文 */
 export interface CliRunRequestDto {
   command: string
