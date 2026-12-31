@@ -90,7 +90,7 @@ public sealed class DeviceNodeManager : CustomNodeManager2
         ApplicationConfiguration configuration,
         IReadOnlyList<SimulatorDeviceSource> sources,
         bool writeAccess = false)
-        : base(server, configuration, NamespaceUri, PlcOpenNamespaceUri)
+        : base(server, configuration, useSamplingGroups: true, NamespaceUri, PlcOpenNamespaceUri)
     {
         ArgumentNullException.ThrowIfNull(sources);
         _pendingSources = new List<SimulatorDeviceSource>(sources);
