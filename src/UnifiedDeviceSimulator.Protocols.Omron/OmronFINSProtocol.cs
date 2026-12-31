@@ -276,7 +276,7 @@ public class OmronFINSProtocol : DeviceProtocolBase
 
         try
         {
-            // FINS/TCP 接続要求フレーム (Command = 0x00000001, #156)
+            // FINS/TCP 接続要求フレーム (Command = 0x00000000, #156)
             // FINS(4) + 領域長=12(4, BE) + Command(4, BE) + Error(4, BE) + クライアントノード(4, BE)
             var connectionFrame = new byte[]
             {
