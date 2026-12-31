@@ -35,6 +35,10 @@ const PAGE_SIZES = [128, 256, 512, 1024, 2048, 4096] as const
 const DENSITIES = [8, 16, 32] as const
 /** 1 行（セル列）の高さ。仮想スクロールの範囲計算に使う (#138)。 */
 const ROW_HEIGHT = 30
+/** 行頭ラベル（開始アドレス）の幅 (#138)。 */
+const LABEL_W = 56
+/** セル最小幅。密度 32 でも 16 進 4 桁（10 進 5 桁）が読める幅を確保し、はみ出したら横スクロール (#138)。 */
+const CELL_MIN_W = 34
 
 type CellState = 'unset' | 'written' | 'rule' | 'changed'
 
@@ -73,6 +77,8 @@ export function MemoryMap() {
   const [jump, setJump] = useState('')
   const [pageSize, setPageSize] = useState<number>(512)
   const [cellsPerRow, setCellsPerRow] = useState<number>(16)
+  // 値の表記。16 進と 10 進の両方をサポート (#138)。
+  const [base, setBase] = useState<'hex' | 'dec'>('hex')
   const [auto, setAuto] = useState(true)
   const intervalMs = useRef(0)
   useEffect(() => {
@@ -205,13 +211,12 @@ export function MemoryMap() {
   const rows = Math.ceil(cells.length / cellsPerRow)
   const { containerRef, onScroll, startIndex, endIndex, topPad, bottomPad } = useVirtualRows(rows, ROW_HEIGHT)
 
+  const wordValue = (c: Cell): number => (c.bytes[1] ?? 0) * 256 + (c.bytes[0] ?? 0)
   const cellText = (c: Cell): string => {
     if (c.bytes.length === 0) return '—'
     if (kind === 'bit') return c.bytes[0] !== 0 ? '1' : '0'
-    if (cellsPerRow > 16) return ''
-    const lo = c.bytes[0] ?? 0
-    const hi = c.bytes[1] ?? 0
-    return (hi * 256 + lo).toString(16).toUpperCase().padStart(4, '0')
+    // 密度 32 でも値を出す。表記はトグルで 16 進 / 10 進を切り替え (#138)。
+    return base === 'hex' ? wordValue(c).toString(16).toUpperCase().padStart(4, '0') : String(wordValue(c))
   }
   const cellTitle = (c: Cell): string => {
     const value = c.bytes.length === 0 ? t('map.cell.unset') : kind === 'bit' ? String(c.bytes[0] !== 0) : String((c.bytes[1] ?? 0) * 256 + (c.bytes[0] ?? 0))
@@ -391,6 +396,25 @@ export function MemoryMap() {
               ))}
             </select>
           </label>
+          {/* 表記トグル: 16 進 / 10 進 (#138) */}
+          <div className="flex rounded-md border border-line p-0.5" role="radiogroup" aria-label={t('map.base')}>
+            {(
+              [
+                ['hex', '16進'],
+                ['dec', '10進'],
+              ] as const
+            ).map(([b, label]) => (
+              <button
+                key={b}
+                role="radio"
+                aria-checked={base === b}
+                className={`rounded px-2 py-1 text-xs ${base === b ? 'bg-accent-600/20 text-accent-400' : 'text-slate-400'}`}
+                onClick={() => setBase(b)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
           <label className="text-xs text-slate-400">
             {t('map.jump')}
             <input
@@ -439,18 +463,33 @@ export function MemoryMap() {
           <p className="py-8 text-center text-sm text-warn">{t('client.noSim')}</p>
         ) : (
           <div ref={containerRef} onScroll={onScroll} className="scroll-thin max-h-[60vh] overflow-auto" aria-label={t('map.title')}>
+            {/* 列ヘッダー: オフセット番号。行は開始アドレスを左に示す (#138)。 */}
+            <div className="sticky top-0 z-10 flex items-stretch bg-ink-900" style={{ height: 18 }}>
+              <div style={{ width: LABEL_W }} className="shrink-0" />
+              {Array.from({ length: cellsPerRow }, (_, o) => (
+                <div key={o} className="map-gridlabel m-px w-0 grow font-mono text-[9px] leading-none" style={{ minWidth: CELL_MIN_W }}>
+                  {base === 'hex' ? o.toString(16).toUpperCase() : String(o)}
+                </div>
+              ))}
+            </div>
             {topPad > 0 && <div aria-hidden="true" style={{ height: topPad }} />}
             {Array.from({ length: endIndex - startIndex }, (_, i) => {
               const r = startIndex + i
               const row = cells.slice(r * cellsPerRow, r * cellsPerRow + cellsPerRow)
               return (
                 <div key={r} className="flex items-stretch" style={{ height: ROW_HEIGHT }}>
+                  <div style={{ width: LABEL_W }} className="map-gridlabel m-px flex shrink-0 items-center justify-end pr-1 font-mono text-[9px] leading-none">
+                    {type}
+                    {start + r * cellsPerRow}
+                  </div>
                   {/* w-0 で flex-basis を 0 に揃える。basis auto だと 16 進文字列と '—' の内容幅が
-                      基準になり、色付きセルだけ幅が広がってグリッドがずれる (#138)。 */}
+                      基準になり、色付きセルだけ幅が広がってグリッドがずれる (#138)。
+                      密度 32 では CELL_MIN_W で横スクロールさせても値を出す (#138)。 */}
                   {row.map((c) => (
                     <button
                       key={c.addr}
                       className={`map-cell map-cell--${c.state} m-px w-0 grow cursor-pointer font-mono text-[10px] leading-none`}
+                      style={{ minWidth: CELL_MIN_W }}
                       title={cellTitle(c)}
                       onClick={(e) => onCellClick(e, c.addr)}
                     >

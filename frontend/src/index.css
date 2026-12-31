@@ -121,6 +121,10 @@ body {
  
 /* ---- メモリマップビュー (#138) ----
    4 階調は CSS カスタムプロパティから色を取り、ライト / ダークどちらでも読めるようにする。 */
+.map-gridlabel {
+  color: var(--color-slate-mid, #64748b);
+  user-select: none;
+}
 .map-cell {
   display: flex;
   align-items: center;
