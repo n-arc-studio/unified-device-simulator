@@ -1,0 +1,13 @@
+{
+  "name": "uds-compat-opcua",
+  "private": true,
+  "version": "1.0.0",
+  "description": "OPC UA 公開層のサードパーティ互換テスト (#151) — UaExpert の自動化可能な部分相当",
+  "type": "module",
+  "scripts": {
+    "test": "node --test compat.test.mjs"
+  },
+  "dependencies": {
+    "node-opcua": "2.159.0"
+  }
+}

@@ -10,5 +10,7 @@
   href: SECURITY.md
 - name: 匿名アクセスの棚卸し
   href: docs/anonymous-access-audit.md
+- name: サードパーティ互換マトリクス
+  href: docs/compat-matrix.md
 - name: API
   href: api/

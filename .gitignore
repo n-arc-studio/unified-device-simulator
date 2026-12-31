@@ -52,3 +52,10 @@ tools/node_modules/
 
 # エージェント作業用 (.agents)
 .agents/
+
+# compat テストのローカル依存 (#151)
+tests/compat/.venv/
+tests/compat/.pytest_cache/
+tests/compat/__pycache__/
+tests/compat/**/__pycache__/
+!.github/workflows/*.yml
