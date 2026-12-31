@@ -20,7 +20,7 @@ UDS が話すプロトコルを、実在のサードパーティクライアン�
 | オムロン FINS/TCP | fins¹ | 1.0.5 | ✅² | ✅ | ✅ | **適合 (標準レイアウト、#156)** |
 | オムロン FINS/UDP | 生フレーム³ | — | ✅ | — | ✅ | **適合 (標準準拠)** |
 | SLMP (Keyence KV) | plc-comm-slmp | 5.2.0 | ✅ | ✅ | ✅ | **適合 (SLMP 3E1/4E1、#157)** |
-| OPC UA | node-opcua | 2.159.0 | ✅⁴ | — | — | **Browse・書込往復 適合 / 購読に欠陥 (#153)** |
+| OPC UA | node-opcua | 2.159.0 | ✅⁴ | — | — | **適合 (Browse・購読・書込往復、#153/#154)** |
 
 ¹ `fins` 1.0.5 の `read()/write()` ハイレベル API は、`FinsResponseFrame` が応答に
   コマンドコードのエコーがあると想定するバグ (データ開始が 2 バイト後ろへずれる) で
@@ -30,7 +30,7 @@ UDS が話すプロトコルを、実在のサードパーティクライアン�
 ² ハンドシェイク → メモリアクセス往復。例外コードは応答フレームの MRC/SRC を検査。
 ³ `fins` の UDP ハイレベル API は上記¹のバグで不通 (UDP にハンドシェイクはない)。
   UDP は標準 FINS 生フレームで検証している。
-⁴ 接続・Browse・ノード数整合・書込往復は動作 (#154)。購読通知は下記参照。
+⁴ 接続・Browse・ノード数整合・購読通知 (#153)・書込往復 (#154) いずれも動作。
 
 ## 既知の不適合 (UDS 側の事情で直せない / 直さない)
 
@@ -101,17 +101,19 @@ MC 方言で動作し、plc-comm-slmp は接続後に読み取りがタイムア
 - KV 実機適合 (KV Studio 等) は**手動項目**のまま (下記)。KV の MC 互換モード
   (KV Studio 設定) は未サポート — 要求が出たら別チケット (#157 実装案 3)。
 
-### OPC UA — 購読通知が機能しない (#153) / 書込往復は #154 で適合
+### OPC UA — 購読通知 (#153)・書込往復 (#154)、いずれも適合へ
 
 node-opcua 2.159.0 での実測結果:
 
 - **Browse / ノード数整合**: 正常。`Objects/DeviceSet/SimulatorConfiguration/Resources/
   <simId>/GlobalVars` 配下のデバイスノード "<TYPE><addr>" が range と一致。
-- **購読通知**: monitored item の**初期値は配信されるが、REST 書き込み後の変更が
-  5s 以内に来ない**。`session.readVariableValue` では新値が見えるため、値の正典
-  同期自体は生きており、MonitoredItem の再サンプリングが `DeviceNodeManager` の
-  `OnReadValue` を呼んでいない (呼んでも差分検知していない) 可能性が高い。
-  → strict xfail のまま (#153)。
+- **購読通知** (#153・解決): 当初は monitored item の初期値のみ配信され、REST 書き込み
+  後の変更が 5s 以内に来なかった。原因は `DeviceNodeManager` が `CustomNodeManager2` の
+ 既定 (`useSamplingGroups: false`) で構築されており、監視項目が MonitoredNode 起点の
+  プッシュ経路に載っていたこと。サンプリング側はアドレス空間のキャッシュ値を見るだ
+  けで `OnReadValue` が呼ばれない (ログで実測: 作成時 1 回のみ)。`useSamplingGroups: true`
+  で SDK の SamplingGroup がサンプリング周期ごとに Read → `OnReadValue` 経由で正典へ
+  引き直すようになり、REST 書き込みが通知されることを compat で正式テスト化。
 - **書込往復** (#154・解決): 当初「Good を返すが REST 正典に反映されない」と観測
   されたが、実測の切り分けで原因は二重だった。
   1. **テスト側の罠**: node-opcua 2.x の Variant オプションキーは `dataType`。
@@ -134,7 +136,7 @@ node-opcua 2.159.0 での実測結果:
 | FINS | `test_fins_compat.py` | fins 経由 TCP 往復 (フレームレベル、#156) + 標準 FINS/UDP 生フレーム往復・32bit + fins 経由 UDP はライブラリ側バグで strict xfail |
 | SLMP 往復 (本家 SLMP) | `test_slmp_compat.py` | plc-comm-slmp 語/ビット/32bit 往復 + 3E1/4E1/ビットアクセス/旧方言拒否のゴールデンフレーム (#157) |
 | ゴールデンフレーム | `test_golden_frames.py` | MC/MC-ASCII/FINS ハンドシェイク+FINS/TCP データフレーム/Modbus の固定オフセット・長さ・エラーコード |
-| OPC UA | `opcua/compat.test.mjs` | 接続・Browse・ノード数整合・書込往復 (語/ビット)・不正書き込み拒否 (pass) / 購読通知 (strict xfail、#153) |
+| OPC UA | `opcua/compat.test.mjs` | 接続・Browse・ノード数整合・購読通知 (#153)・書込往復 (語/ビット)・不正書き込み拒否 (pass) |
 | スタック | `conftest.py` + `run.sh` | 固定ポート compose → ヘルスチェック → テスト → `down -v` |
 
 ### 手動項目のまま (自動化しない / できない)

@@ -176,54 +176,53 @@ test("接続とノード数整合", async (t) => {
 
 // ------------------------------------------------------------------ 購読 --
 
-test("購読: REST 書き込みが monitored item に通知されるか", async (t) => {
-  const xfail = xfails(t, "UDS の MonitoredItem が OnReadValue を再サンプリングしない");
-  await xfail(async () => {
-    const session = await newSession(t);
-    const d5 = nodeopcua.coerceNodeId(`ns=2;s=${context.simId}/D5`);
+// #153: 購読はサンプリング時に OnReadValue 経由で正典へ引き直す
+// (DeviceNodeManager は useSamplingGroups: true)。REST 書き込みが通知されること。
+test("購読: REST 書き込みが monitored item に通知される", async (t) => {
+  const session = await newSession(t);
+  const d5 = nodeopcua.coerceNodeId(`ns=2;s=${context.simId}/D5`);
 
-    // 購読開始前の初期値
-    await rest.call("PUT", `/api/devices/${context.simId}/D/5?size=1`, { bytes: [0x00, 0x09] });
+  // 購読開始前の初期値
+  await rest.call("PUT", `/api/devices/${context.simId}/D/5?size=1`, { bytes: [0x00, 0x09] });
 
-    // node-opcua 2.159 の createSubscription2 は publishingEnabled を false で
-    // 初期化し自動では有効化しない (client_subscription_impl.js) ので明示指定する。
-    const subscription = await new Promise((resolve, reject) =>
-      session.createSubscription2(
-        {
-          requestedPublishingInterval: 200,
-          requestedLifetimeCount: 100,
-          requestedMaxKeepAliveCount: 10,
-          publishingEnabled: true,
-        },
-        (err, sub) => (err ? reject(err) : resolve(sub)),
-      ));
-    t.after(() => subscription.terminate());
-    const monitored = await subscription.monitor(
-      { nodeId: d5, attributeId: AttributeIds.Value },
-      { samplingInterval: 200, discardOldest: true, queueSize: 1 },
-      TimestampsToReturn.Both,
+  // node-opcua 2.159 の createSubscription2 は publishingEnabled を false で
+  // 初期化し自動では有効化しない (client_subscription_impl.js) ので明示指定する。
+  const subscription = await new Promise((resolve, reject) =>
+    session.createSubscription2(
+      {
+        requestedPublishingInterval: 200,
+        requestedLifetimeCount: 100,
+        requestedMaxKeepAliveCount: 10,
+        publishingEnabled: true,
+      },
+      (err, sub) => (err ? reject(err) : resolve(sub)),
+    ));
+  t.after(() => subscription.terminate());
+  const monitored = await subscription.monitor(
+    { nodeId: d5, attributeId: AttributeIds.Value },
+    { samplingInterval: 200, discardOldest: true, queueSize: 1 },
+    TimestampsToReturn.Both,
+  );
+
+  const restValue = 0x2468;
+  const changed = new Promise((resolve, reject) => {
+    const timer = setTimeout(
+      () => reject(new Error("REST 書き込みの購読通知が 5s 来ない (初期値のみ配信)")),
+      5000,
     );
-
-    const restValue = 0x2468;
-    const changed = new Promise((resolve, reject) => {
-      const timer = setTimeout(
-        () => reject(new Error("REST 書き込みの購読通知が 5s 来ない (初期値のみ配信)")),
-        5000,
-      );
-      monitored.on("changed", (dataValue) => {
-        if (dataValue?.value?.value === restValue) {
-          clearTimeout(timer);
-          resolve();
-        }
-      });
+    monitored.on("changed", (dataValue) => {
+      if (dataValue?.value?.value === restValue) {
+        clearTimeout(timer);
+        resolve();
+      }
     });
-    await rest.call(
-      "PUT",
-      `/api/devices/${context.simId}/D/5?size=1`,
-      { bytes: [restValue & 0xff, (restValue >> 8) & 0xff] },
-    );
-    await changed;
   });
+  await rest.call(
+    "PUT",
+    `/api/devices/${context.simId}/D/5?size=1`,
+    { bytes: [restValue & 0xff, (restValue >> 8) & 0xff] },
+  );
+  await changed;
 });
 
 // -------------------------------------------------------------- 書込往復 --
