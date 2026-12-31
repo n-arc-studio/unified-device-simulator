@@ -1,6 +1,5 @@
 ﻿using System.Globalization;
 using System.Net.Sockets;
-using System.Text;
 using System.Text.RegularExpressions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -9,26 +8,37 @@ using UnifiedDeviceSimulator.Core;
 namespace UnifiedDeviceSimulator.Protocols.Keyence;
 
 /// <summary>
-/// Keyence KV シリーズ クライアント (#48)。
-/// KV 組込み Ethernet の SLMP（MC 互換）は QnA 互換 MC 3E バイナリフレーム
-/// （サブヘッダ <c>5000</c> / 応答 <c>D000</c> + コマンド + データ長 + デバイスコード + デバイス番号）
-/// を用いるため、既存の三菱 MC 実装の骨格を流用している。
+/// Keyence KV シリーズ クライアント (#48、#157 で本家 SLMP へ刷新)。
+/// KV の一次インターフェースである SLMP（MC プロトコル拡張）のバイナリ通常フレーム
+/// （3E1: サブヘッダ <c>50 00</c> / 応答 <c>D0 00</c>、4E1: <c>54 00</c> / <c>D4 00</c>）を
+/// 用いる。クライアントは 3E1 を正典として送受する。
 /// </summary>
 /// <remarks>
 /// 対応デバイス: 内部リレー <c>R</c>（ビット）, 物理 I/O <c>X</c>/<c>Y</c>（ビット）,
 /// データメモリ <c>DM</c>（ワード）, タイマ現在値 <c>TM</c>（ワード）, カウンタ現在値 <c>CM</c>（ワード）。
 /// <c>TM#1</c> のように <c>#</c> を含む表記も <see cref="ParseAddress"/> で受け付ける。
-/// PLC が返すエラーコードは #22 と同じ <see cref="DeviceReadResult"/> / <see cref="DeviceWriteResult"/> の
+/// PLC が返すエラーコード (end code) は #22 と同じ <see cref="DeviceReadResult"/> / <see cref="DeviceWriteResult"/> の
 /// ErrorCode として呼び出し側に返す。
+/// #155 の MC 実装が話す Ethernet 3E (サブヘッダ <c>D0 00</c>、タイマ無し) とはフレームが
+/// 異なるため独立実装。ビットアクセスは SLMP のビット単位意味論
+/// （デバイス番号 = ビット番号、点数 = ビット数、wire 上は nibble 形式 = 1 バイト 2 点・
+/// 先頭点=上位ニブル、公開 API は LSB 先頭 packed bit）を用いる。
 /// </remarks>
 public class KeyenceSLMPProtocol : DeviceProtocolBase
 {
-    /// <summary>Keyence KV 組込み Ethernet（SLMP / MC 互換）の既定ポート番号</summary>
+    /// <summary>Keyence KV 組込み Ethernet（SLMP）の既定ポート番号</summary>
     public const int KeyenceDefaultPort = 4999;
 
-    // MC 3E バイナリフレームの固定長
-    private const int HeaderSize = 11;
-    private const int DataLengthOffset = 9;
+    // SLMP 3E1 バイナリフレーム（本家 SLMP / MC プロトコル拡張）の固定長。
+    // 3E1: sub(2) net(1) sta(1) io(2) multi(1) len(2) = 9、timer/len のオフセットは 7/9。
+    private const int Request3EHeaderSize = 9;
+    private const int DataLengthOffset3E = 7;
+    private const ushort SubHeaderRequest3E = 0x0050;   // 50 00
+    private const ushort SubHeaderResponse3E = 0x00D0;  // D0 00
+
+    // 監視タイマ（250ms 単位。plc-comm-slmp 既定 16 と同じ 4 秒）
+    private const ushort MonitoringTimer = 16;
+
     private const ushort CommandRead = 0x0401;
     private const ushort CommandWrite = 0x1401;
     private const ushort SubCommandWord = 0x0000;
@@ -39,6 +49,9 @@ public class KeyenceSLMPProtocol : DeviceProtocolBase
     private const byte StationNumber = 0xFF;
     private const ushort ModuleIoNumber = 0x03FF;
     private const byte MultiDropStationNumber = 0x00;
+
+    // QL 互換フォーマットのデバイス番号は 3 バイト (#157)
+    private const int MaxDeviceNumber = 0xFFFFFF;
 
     private TcpClient? _tcpClient;
     private NetworkStream? _stream;
@@ -53,11 +66,12 @@ public class KeyenceSLMPProtocol : DeviceProtocolBase
     {
     }
 
-    #region デバイス定義 (#48)
+    #region デバイス定義 (#48/#157)
 
     /// <summary>
-    /// Keyence KV のデバイス定義（デバイスコードとワード/ビットの別）。
-    /// KV の MC 互換モードは三菱 MC と同じデバイスコード体系を用いる。
+    /// Keyence KV のデバイス定義（SLMP デバイスコードとワード/ビットの別）。
+    /// コードは KV の SLMP 公開値 (#157):
+    /// リレー 0x90 / X 0x9C / Y 0x9D / DM 0xA8 / TM 0xC2 / CM 0xC5。
     /// </summary>
     private static readonly Dictionary<string, (byte Code, bool IsWordDevice)> Devices = new()
     {
@@ -199,21 +213,22 @@ public class KeyenceSLMPProtocol : DeviceProtocolBase
             var response = await SendRequestAsync(request, token);
             var bytesRead = response.Length;
 
-            var errorCode = GetResponseErrorCode(response, bytesRead);
-            if (IsResponseFrameValid(bytesRead) && errorCode == 0)
+            if (IsResponseFrameValid(response, bytesRead))
             {
-                var plan = GetAccessPlan(address);
-                var raw = ExtractDataFromResponse(response, bytesRead, plan.WordCount * 2);
-                // ビットデバイスは要求ビット数（Size）相当バイトへ切り詰め、ワードデバイスはそのまま返す
-                var data = IsWordDevice(address.DeviceType)
-                    ? raw
-                    : TrimToBitSize(ShiftBitsRight(raw, plan.BitOffset), address.Size);
-                _logger.LogDebug("Keyence 読み取り成功: {DeviceType}{Address}, {DataSize} bytes", address.DeviceType, address.Address, data.Length);
-                return DeviceReadResult.Ok(data);
-            }
+                var errorCode = GetResponseErrorCode(response);
+                if (errorCode == 0)
+                {
+                    var plan = GetAccessPlan(address);
+                    var raw = ExtractDataFromResponse(response, bytesRead, plan.DataByteCount);
+                    // ビットデバイス: SLMP nibble 形式 (1 バイト 2 点、先頭=上位ニブル) を
+                    // 1 バイト 1 ビットへ展開し、要求ビット数を超える残りをクリア (#157)
+                    var data = IsWordDevice(address.DeviceType)
+                        ? raw
+                        : UnpackNibblesToBits(raw, address.Size);
+                    _logger.LogDebug("Keyence 読み取り成功: {DeviceType}{Address}, {DataSize} bytes", address.DeviceType, address.Address, data.Length);
+                    return DeviceReadResult.Ok(data);
+                }
 
-            if (IsResponseFrameValid(bytesRead))
-            {
                 _logger.LogWarning("Keyence 読み取りで PLC エラー: {DeviceType}{Address} - 0x{ErrorCode:X4} ({Message})", address.DeviceType, address.Address, errorCode, DeviceErrorCode.GetMessage(errorCode));
                 return DeviceReadResult.Error(errorCode);
             }
@@ -273,32 +288,22 @@ public class KeyenceSLMPProtocol : DeviceProtocolBase
             using var timeoutCts = CreateTimeoutTokenSource(cancellationToken);
             var token = timeoutCts.Token;
 
-            // ビットデバイスの書き込みはワード単位アクセスのため read-modify-write を行う (#21 と同様)。
-            byte[] payload = data;
-            if (!IsWordDevice(address.DeviceType))
-            {
-                var merged = await ReadModifyWriteBitsAsync(address, data, token);
-                if (merged == null)
-                {
-                    return DeviceWriteResult.CommunicationFailure("ビットデバイス書き込み前の読み取りに失敗しました");
-                }
-
-                payload = merged;
-            }
-
-            var request = CreateWriteRequest(address, payload);
+            // SLMP のビット単位アクセスは指定ビットのみ書き込むため read-modify-write 不要 (#157)。
+            // data はビット番号順の packed bit（bit0 = data[0] bit0）で受け取り、
+            // CreateWriteRequest 内で wire の nibble 形式へ変換する。
+            var request = CreateWriteRequest(address, data);
             var response = await SendRequestAsync(request, token);
             var bytesRead = response.Length;
 
-            var errorCode = GetResponseErrorCode(response, bytesRead);
-            if (IsResponseFrameValid(bytesRead) && errorCode == 0)
+            if (IsResponseFrameValid(response, bytesRead))
             {
-                _logger.LogDebug("Keyence 書き込み成功: {DeviceType}{Address}", address.DeviceType, address.Address);
-                return DeviceWriteResult.Ok();
-            }
+                var errorCode = GetResponseErrorCode(response);
+                if (errorCode == 0)
+                {
+                    _logger.LogDebug("Keyence 書き込み成功: {DeviceType}{Address}", address.DeviceType, address.Address);
+                    return DeviceWriteResult.Ok();
+                }
 
-            if (IsResponseFrameValid(bytesRead))
-            {
                 _logger.LogWarning("Keyence 書き込みで PLC エラー: {DeviceType}{Address} - 0x{ErrorCode:X4} ({Message})", address.DeviceType, address.Address, errorCode, DeviceErrorCode.GetMessage(errorCode));
                 return DeviceWriteResult.Error(errorCode);
             }
@@ -336,60 +341,77 @@ public class KeyenceSLMPProtocol : DeviceProtocolBase
 
     #endregion
 
-    #region フレーム生成・解析
+    #region フレーム生成・解析 (SLMP 3E1、#157)
 
     private byte[] CreateReadRequest(DeviceAddress address)
     {
         var plan = GetAccessPlan(address);
-        var frame = new List<byte>();
-        frame.AddRange(Encoding.ASCII.GetBytes("5000")); // サブヘッダ
-        frame.Add(NetworkNumber);
-        frame.Add(StationNumber);
-        frame.AddRange(BitConverter.GetBytes(ModuleIoNumber));
-        frame.Add(MultiDropStationNumber);
-        frame.AddRange(BitConverter.GetBytes((ushort)10)); // 要求データ長（コマンド〜点数）
-        frame.AddRange(BitConverter.GetBytes(CommandRead));
-        frame.AddRange(BitConverter.GetBytes(plan.SubCommand));
-        frame.AddRange(BitConverter.GetBytes(plan.DeviceNumber).Take(3).ToArray()); // デバイス番号(3バイト)
-        frame.Add(Devices[NormalizeDeviceType(address.DeviceType)].Code);
-        frame.AddRange(BitConverter.GetBytes((ushort)plan.Count));
-        return frame.ToArray();
+        var payload = BuildDeviceSpec(address, plan);
+        return BuildRequest3E(CommandRead, plan.SubCommand, payload, dataLength: 0);
     }
 
     private byte[] CreateWriteRequest(DeviceAddress address, byte[] data)
     {
         var plan = GetAccessPlan(address);
-        var frame = new List<byte>();
-        frame.AddRange(Encoding.ASCII.GetBytes("5000"));
+        // ビットデバイス: 呼び出し側の packed bit (1 バイト 1 ビット) を
+        // SLMP の nibble 形式 (1 バイト 2 点、先頭=上位ニブル) へ変換 (#157)
+        var wireData = IsWordDevice(address.DeviceType)
+            ? data
+            : PackBitsToNibbles(data, address.Size);
+        var payload = BuildDeviceSpec(address, plan);
+        return BuildRequest3E(CommandWrite, plan.SubCommand, payload, dataLength: wireData.Length, writeData: wireData);
+    }
+
+    /// <summary>
+    /// 3E1 通常要求フレームを生成する。
+    /// 要求データ長 = timer(2)+command(2)+subcommand(2)+データ長。
+    /// </summary>
+    private static byte[] BuildRequest3E(ushort command, ushort subCommand, byte[] deviceSpec, int dataLength, byte[]? writeData = null)
+    {
+        var frame = new List<byte>(Request3EHeaderSize + 6 + deviceSpec.Length + dataLength);
+        frame.AddRange(BitConverter.GetBytes(SubHeaderRequest3E)); // サブヘッダ 50 00
         frame.Add(NetworkNumber);
         frame.Add(StationNumber);
         frame.AddRange(BitConverter.GetBytes(ModuleIoNumber));
         frame.Add(MultiDropStationNumber);
-        frame.AddRange(BitConverter.GetBytes((ushort)(10 + data.Length)));
-        frame.AddRange(BitConverter.GetBytes(CommandWrite));
-        frame.AddRange(BitConverter.GetBytes(plan.SubCommand));
-        frame.AddRange(BitConverter.GetBytes(plan.DeviceNumber).Take(3).ToArray());
-        frame.Add(Devices[NormalizeDeviceType(address.DeviceType)].Code);
-        frame.AddRange(BitConverter.GetBytes((ushort)plan.Count));
-        frame.AddRange(data);
+        frame.AddRange(BitConverter.GetBytes((ushort)(6 + deviceSpec.Length + dataLength))); // 要求データ長
+        frame.AddRange(BitConverter.GetBytes(MonitoringTimer));
+        frame.AddRange(BitConverter.GetBytes(command));
+        frame.AddRange(BitConverter.GetBytes(subCommand));
+        frame.AddRange(deviceSpec);
+        if (writeData != null)
+        {
+            frame.AddRange(writeData);
+        }
+
         return frame.ToArray();
     }
 
+    /// <summary>QL 互換デバイス指定: デバイス番号(3B LE) + デバイスコード(1B) + 点数(2B LE)。
+    /// ワードアクセスは点数=語数、ビットアクセスは点数=ビット数 (#157)。</summary>
+    private static byte[] BuildDeviceSpec(DeviceAddress address, AccessPlan plan)
+    {
+        var spec = new List<byte>(6);
+        spec.AddRange(BitConverter.GetBytes(plan.DeviceNumber).Take(3).ToArray());
+        spec.Add(Devices[NormalizeDeviceType(address.DeviceType)].Code);
+        spec.AddRange(BitConverter.GetBytes((ushort)plan.PointCount));
+        return spec.ToArray();
+    }
+
     /// <summary>
-    /// デバイスアクセスの転送計画（サブコマンド・デバイス番号・点数・ビットオフセット）を計算する (#21 と同様)。
-    /// ワードデバイスはそのまま（サブコマンド 0x0000）、ビットデバイスはワードアドレスへ変換しサブコマンド 0x0001 を使う。
+    /// デバイスアクセスの転送計画（サブコマンド・デバイス番号・点数・応答バイト数）を計算する (#157)。
+    /// SLMP のビット単位アクセスはデバイス番号がビット番号、点数がビット数（ワードアドレス変換しない）。
     /// </summary>
-    private static (ushort SubCommand, int DeviceNumber, int Count, int BitOffset, int WordCount) GetAccessPlan(DeviceAddress address)
+    private readonly record struct AccessPlan(ushort SubCommand, int DeviceNumber, int PointCount, int DataByteCount);
+
+    private static AccessPlan GetAccessPlan(DeviceAddress address)
     {
         if (IsWordDevice(address.DeviceType))
         {
-            return (SubCommandWord, address.Address, address.Size, 0, address.Size);
+            return new AccessPlan(SubCommandWord, address.Address, address.Size, address.Size * 2);
         }
 
-        var startWord = address.Address / 16;
-        var bitOffset = address.Address % 16;
-        var wordCount = (bitOffset + address.Size + 15) / 16;
-        return (SubCommandBit, startWord, wordCount, bitOffset, wordCount);
+        return new AccessPlan(SubCommandBit, address.Address, address.Size, (address.Size + 1) / 2);
     }
 
     private async Task<byte[]> SendRequestAsync(byte[] request, CancellationToken cancellationToken)
@@ -411,26 +433,27 @@ public class KeyenceSLMPProtocol : DeviceProtocolBase
     }
 
     /// <summary>
-    /// MC 3E バイナリフレームをヘッダのデータ長から 1 フレーム分揃えて読み取る (#24 と同様)。
+    /// SLMP 3E1 応答フレームをサブヘッダの応答データ長から 1 フレーム分揃えて読み取る (#157)。
+    /// ヘッダ 9 バイト + 応答データ長分。
     /// </summary>
     private static async Task<byte[]?> ReadSlmpTcpFrameAsync(Stream stream, CancellationToken cancellationToken)
     {
-        var header = await ReadExactlyAsync(stream, HeaderSize, cancellationToken);
+        var header = await ReadExactlyAsync(stream, Request3EHeaderSize, cancellationToken);
         if (header == null)
         {
             return null;
         }
 
-        var dataLength = BitConverter.ToUInt16(header, DataLengthOffset);
+        var dataLength = BitConverter.ToUInt16(header, DataLengthOffset3E);
         var body = await ReadExactlyAsync(stream, dataLength, cancellationToken);
         if (body == null)
         {
             return null;
         }
 
-        var frame = new byte[HeaderSize + dataLength];
-        Array.Copy(header, 0, frame, 0, HeaderSize);
-        Array.Copy(body, 0, frame, HeaderSize, dataLength);
+        var frame = new byte[Request3EHeaderSize + dataLength];
+        Array.Copy(header, 0, frame, 0, Request3EHeaderSize);
+        Array.Copy(body, 0, frame, Request3EHeaderSize, dataLength);
         return frame;
     }
 
@@ -457,23 +480,16 @@ public class KeyenceSLMPProtocol : DeviceProtocolBase
         return buffer;
     }
 
-    /// <summary>応答フレームが解析可能な長さか（サブヘッダ4 + 固定5 + エラーコード2 = 11）。</summary>
-    private static bool IsResponseFrameValid(int length) => length >= 13;
+    /// <summary>応答フレームが 3E1 として解析可能な長さ・サブヘッダか（ヘッダ9 + エンドコード2 = 11）。</summary>
+    private static bool IsResponseFrameValid(byte[] response, int length)
+        => length >= 11 && BitConverter.ToUInt16(response, 0) == SubHeaderResponse3E;
 
-    /// <summary>応答から PLC エラーコードを取得（0 は正常、不正フレームは 0xFFFF）。</summary>
-    private static ushort GetResponseErrorCode(byte[] response, int length)
-    {
-        if (length < 13)
-        {
-            return 0xFFFF;
-        }
-
-        return BitConverter.ToUInt16(response, 11);
-    }
+    /// <summary>応答から PLC エンドコードを取得（0 は正常）。フレーム妥当性は呼び出し側で確認済み。</summary>
+    private static ushort GetResponseErrorCode(byte[] response) => BitConverter.ToUInt16(response, 9);
 
     private static byte[] ExtractDataFromResponse(byte[] response, int length, int dataSize)
     {
-        const int dataStart = 13;
+        const int dataStart = 11;
         var data = new byte[dataSize];
         if (length > dataStart)
         {
@@ -483,80 +499,45 @@ public class KeyenceSLMPProtocol : DeviceProtocolBase
         return data;
     }
 
-    /// <summary>ビットベクトルを要求ビット数（bitCount）相当のバイト数へ切り詰め、要求を超える上位ビット（近傍ビット）をクリアします。</summary>
-    private static byte[] TrimToBitSize(byte[] bits, int bitCount)
+    /// <summary>
+    /// 公開ビットベクトル (1 バイトに LSB 先頭で packed bit) を
+    /// SLMP nibble 形式 (1 バイト 2 点、先頭点=上位ニブル、第2点=下位ニブル、値 0/1) へ変換する (#157)。
+    /// </summary>
+    private static byte[] PackBitsToNibbles(byte[] bits, int bitCount)
     {
-        var byteCount = (bitCount + 7) / 8;
-        var result = new byte[byteCount];
-        Array.Copy(bits, result, Math.Min(byteCount, bits.Length));
-
-        // 要求ビット数を超える上位ビット（同一ワード内の近傍ビット）をクリアする
-        var extraBits = bitCount % 8;
-        if (extraBits != 0 && byteCount > 0)
+        var result = new byte[(bitCount + 1) / 2];
+        for (int i = 0; i < bitCount; i++)
         {
-            result[byteCount - 1] &= (byte)((1 << extraBits) - 1);
-        }
-
-        return result;
-    }
-
-    /// <summary>ビットベクトル（リトルエンディアン）を bitOffset 分だけ右シフト (#21 と同様)。</summary>
-    private static byte[] ShiftBitsRight(byte[] raw, int bitOffset)
-    {
-        var result = new byte[raw.Length];
-        for (int i = bitOffset; i < raw.Length * 8; i++)
-        {
-            if ((raw[i / 8] & (1 << (i % 8))) != 0)
+            if (i / 8 < bits.Length && (bits[i / 8] & (1 << (i % 8))) != 0)
             {
-                var dst = i - bitOffset;
-                result[dst / 8] |= (byte)(1 << (dst % 8));
+                result[i / 2] |= (byte)((i % 2 == 0) ? 0x10 : 0x01);
             }
         }
 
         return result;
     }
 
-    /// <summary>ビットベクトルの bitOffset から bitCount ビット分を data の下位ビットで上書き (#21 と同様)。</summary>
-    private static void MergeBits(byte[] raw, int bitOffset, byte[] data, int bitCount)
+    /// <summary>
+    /// SLMP nibble 形式の応答データを公開ビットベクトル (LSB 先頭 packed bit、要求ビット数分) へ展開する (#157)。
+    /// </summary>
+    private static byte[] UnpackNibblesToBits(byte[] nibbles, int bitCount)
     {
+        var result = new byte[(bitCount + 7) / 8];
         for (int i = 0; i < bitCount; i++)
         {
-            var dst = bitOffset + i;
-            if (dst >= raw.Length * 8)
+            if (i / 2 >= nibbles.Length)
             {
                 break;
             }
 
-            var srcByte = i / 8;
-            var bitVal = srcByte < data.Length && (data[srcByte] & (1 << (i % 8))) != 0;
-            if (bitVal)
+            var nibble = (i % 2 == 0) ? (nibbles[i / 2] >> 4) & 0x0F : nibbles[i / 2] & 0x0F;
+            if (nibble != 0)
             {
-                raw[dst / 8] |= (byte)(1 << (dst % 8));
-            }
-            else
-            {
-                raw[dst / 8] &= (byte)~(1 << (dst % 8));
+                result[i / 8] |= (byte)(1 << (i % 8));
             }
         }
-    }
 
-    /// <summary>ビットデバイス書き込み用の read-modify-write (#21 と同様)。読み取り失敗時は null。</summary>
-    private async Task<byte[]?> ReadModifyWriteBitsAsync(DeviceAddress address, byte[] data, CancellationToken cancellationToken)
-    {
-        var plan = GetAccessPlan(address);
-        var readRequest = CreateReadRequest(address);
-        var response = await SendRequestAsync(readRequest, cancellationToken);
-        var bytesRead = response.Length;
-        var errorCode = GetResponseErrorCode(response, bytesRead);
-        if (!IsResponseFrameValid(bytesRead) || errorCode != 0)
-        {
-            _logger.LogWarning("ビットデバイス書き込み前の読み取りに失敗: {DeviceType}{Address} - 0x{ErrorCode:X4}", address.DeviceType, address.Address, errorCode);
-            return null;
-        }
-
-        var raw = ExtractDataFromResponse(response, bytesRead, plan.WordCount * 2);
-        MergeBits(raw, plan.BitOffset, data, address.Size);
-        return raw;
+        return result;
     }
 
     #endregion
@@ -580,6 +561,11 @@ public class KeyenceSLMPProtocol : DeviceProtocolBase
         if (address.Address < 0)
         {
             throw new ArgumentException("デバイスアドレスは0以上である必要があります", nameof(address));
+        }
+
+        if (address.Address > MaxDeviceNumber)
+        {
+            throw new ArgumentException($"デバイスアドレスは 0x{MaxDeviceNumber:X6} 以下である必要があります（QL 互換 3 バイト番号）", nameof(address));
         }
 
         if (address.Size <= 0)
