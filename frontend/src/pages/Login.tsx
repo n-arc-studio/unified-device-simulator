@@ -33,9 +33,8 @@ export default function Login() {
         className="w-full max-w-sm rounded-lg border border-line bg-ink-900/90 p-6 shadow-2xl backdrop-blur"
       >
         <div className="mb-5 flex items-center gap-3">
-          <div className="flex h-9 w-9 items-center justify-center rounded-md bg-accent-600 font-mono text-sm font-bold text-ink-950">
-            UDS
-          </div>
+          {/* アプリアイコン (#93)。正典 assets/brand/app-icon.svg → /favicon.svg をそのまま使う */}
+          <img src="/favicon.svg" alt="" className="h-9 w-9 rounded-md" />
           <div>
             <div className="text-sm font-bold text-slate-100">{t('app.title')}</div>
             <div className="text-[11px] text-slate-500">{t('auth.subtitle')}</div>

@@ -93,9 +93,8 @@ function Shell() {
           >
             ☰
           </button>
-          <div className="flex h-8 w-8 items-center justify-center rounded-md bg-accent-600 font-mono text-sm font-bold text-ink-950">
-            UDS
-          </div>
+          {/* アプリアイコン (#93)。ヘッダー（タイトルバー相当）にも正典アイコンを適用 */}
+          <img src="/favicon.svg" alt="" className="h-8 w-8 rounded-md" />
           <div>
             <div className="text-sm font-bold tracking-wide text-slate-100">{t('app.title')}</div>
             <div className="hidden text-[10px] text-slate-500 sm:block">{t('app.subtitle')}</div>
