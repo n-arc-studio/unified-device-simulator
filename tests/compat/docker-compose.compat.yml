@@ -1,0 +1,57 @@
+# Unified Device Simulator — サードパーティ互換テスト用スタック (#151)
+#
+#   bash tests/compat/run.sh          # 起動 → テスト → down -v まで一コマンド
+#
+# 本番 docker-compose.yml とは別建て。決定的なテストのため、ポートはすべて固定。
+# プロトコルシミュレータは conftest.py が REST (POST /api/simulators) で起動するが、
+# Docker のポート公開はコンテナ生成時にしか決まらないため、ここで先読みして公開する。
+#
+#   web      : http://127.0.0.1:15080  (SPA + REST + SignalR / 永続 uds とは別ポート)
+#   modbus   : 127.0.0.1:15020/tcp     (pymodbus)
+#   melsec   : 127.0.0.1:14999/tcp     (pymcprotocol バイナリ/ASCII)
+#   fins     : 127.0.0.1:19600/tcp+udp (fins / fins-driver)
+#   slmp     : 127.0.0.1:15100/tcp     (plc-comm-slmp / Keyence KV)
+#   opcua    : 127.0.0.1:14840/tcp     (node-opcua)
+#
+# 管理者パスワードはテスト専用スタックの固定値 (#72 の起動必須条件を満たすためだけ)。
+# 本番用途では絶対にこのファイルを流用しないこと。
+
+name: uds-compat
+
+services:
+  web:
+    build:
+      context: ../..
+    image: uds-compat:local
+    container_name: uds-compat-web
+    # OPC UA の自己署名証明書 SAN には生成時のホスト名が焼き込まれる (#87)。
+    # 本番 compose と同じホスト名にしておくと証明書の再信頼が不要。
+    hostname: unified-device-simulator
+    environment:
+      UDS_ADMIN_USER: admin
+      UDS_ADMIN_PASSWORD: 'Compat!Test1'
+    ports:
+      - '127.0.0.1:15080:5080'  # SPA / REST API (永続インストールの uds とは別ポートで共存)
+      - '127.0.0.1:15020:15020' # Modbus TCP
+      - '127.0.0.1:14999:14999' # MC 3E バイナリ + ASCII
+      - '127.0.0.1:19600:19600' # FINS/TCP
+      - '127.0.0.1:19600:19600/udp' # FINS/UDP
+      - '127.0.0.1:15100:15100' # SLMP (Keyence KV)
+      - '127.0.0.1:14840:4840'  # OPC UA
+    command:
+      - '--opcua-port'
+      - '4840'
+      - '--opcua-pki-root'
+      - '/data/opcua-pki'
+    volumes:
+      - compat-data:/data
+    restart: 'no'
+    healthcheck:
+      test: ['CMD', 'curl', '-fsS', 'http://127.0.0.1:5080/api/health']
+      interval: 5s
+      timeout: 3s
+      start_period: 20s
+      retries: 24
+
+volumes:
+  compat-data:

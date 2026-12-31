@@ -1,0 +1,39 @@
+name: compat
+
+# サードパーティ互換テスト (#151)。
+# Issue 方針どおり workflow_dispatch のみ。偽陽性率が実測で許容範囲に収まった後、
+# ゲート化は別チケットで判断する。既存 test ジョブには一切混ぜない。
+on:
+  workflow_dispatch:
+
+jobs:
+  compat:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      # 失敗してもジョブは落とさない: アーティファクトを保存して warning のみ。
+      - name: Run compat suite (compose up → tests → down -v)
+        run: bash tests/compat/run.sh 2>&1 | tee compat-results.log
+        continue-on-error: true
+        id: compat
+
+      - name: Upload artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: compat-results
+          path: compat-results.log
+          retention-days: 14
+
+      - name: Annotate failure
+        if: steps.compat.outcome == 'failure'
+        run: echo "::warning::compat スイートが失敗しました (手動ゲート専用。他ジョブの合否には影響しません)"

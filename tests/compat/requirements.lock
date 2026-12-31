@@ -1,0 +1,16 @@
+certifi==2026.11.20
+charset-normalizer==3.5.3
+colorama==0.4.6
+fins==1.0.5
+fins-driver==0.3.1
+idna==3.22
+iniconfig==2.3.1
+packaging==26.4
+plc-comm-slmp==5.2.0
+pluggy==1.7.0
+Pygments==2.21.1
+pymcprotocol==0.3.0
+pymodbus==3.17.0
+pytest==9.2.0
+requests==2.34.2
+urllib3==2.8.1
