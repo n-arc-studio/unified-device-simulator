@@ -228,25 +228,77 @@ test("購読: REST 書き込みが monitored item に通知されるか", async 
 
 // -------------------------------------------------------------- 書込往復 --
 
+/** session.write を Promise 化 (#154) 。 */
+function write(session, opts) {
+  return new Promise((resolve, reject) =>
+    session.write(opts, (err, statusCode) => (err ? reject(err) : resolve(statusCode))));
+}
+
+// node-opcua 2.x の Variant オプションは `dataType` (#154 で判明した罠:
+// `valueType` は黙って受け付けられ Null Variant が届く。サーバ側は #154 で
+// null を BadTypeMismatch にしたが、クライアント側も正しいキーで書く)。
+const WORD = 0x1357;
+
 test("書込往復: OPC UA 書き込みが REST 正典に反映される", async (t) => {
-  const xfail = xfails(t, "UDS の OnWriteValue が Good を返すだけで正典に反映されない");
-  await xfail(async () => {
-    const session = await newSession(t);
-    const d5 = nodeopcua.coerceNodeId(`ns=2;s=${context.simId}/D5`);
+  const session = await newSession(t);
 
-    const w = await new Promise((resolve, reject) =>
-      session.write(
-        {
-          nodeId: d5,
-          attributeId: AttributeIds.Value,
-          value: { value: { valueType: "UInt16", value: 0x1357 } },
-        },
-        (err, statusCode) => (err ? reject(err) : resolve(statusCode)),
-      ));
-    assert.equal(w.isGood(), true, `OPC UA 書き込みが失敗: ${w.toString()}`);
-
-    const readback = await rest.call("GET", `/api/devices/${context.simId}/D/5?size=1`);
-    const wordLE = readback.bytes[0] | (readback.bytes[1] << 8);
-    assert.equal(wordLE, 0x1357, `REST 正典への反映が不正: ${JSON.stringify(readback)}`);
+  // ワードノード (D5): little-endian で正典へ到達すること。
+  const d5 = nodeopcua.coerceNodeId(`ns=2;s=${context.simId}/D5`);
+  const w = await write(session, {
+    nodeId: d5,
+    attributeId: AttributeIds.Value,
+    value: { value: { dataType: "UInt16", value: WORD } },
   });
+  assert.equal(w.isGood(), true, `OPC UA 書き込みが失敗: ${w.toString()}`);
+
+  const readback = await rest.call("GET", `/api/devices/${context.simId}/D/5?size=1`);
+  const wordLE = readback.bytes[0] | (readback.bytes[1] << 8);
+  assert.equal(wordLE, WORD, `REST 正典への反映が不正: ${JSON.stringify(readback)}`);
+
+  // ビットノード (M0): #154 受け入れ条件。true 書き込みでビットが立つこと。
+  const m0 = nodeopcua.coerceNodeId(`ns=2;s=${context.simId}/M0`);
+  const wb = await write(session, {
+    nodeId: m0,
+    attributeId: AttributeIds.Value,
+    value: { value: { dataType: "Boolean", value: true } },
+  });
+  assert.equal(wb.isGood(), true, `ビット書き込みが失敗: ${wb.toString()}`);
+
+  const bitBack = await rest.call("GET", `/api/devices/${context.simId}/M/0?size=1`);
+  assert.notEqual(bitBack.bytes[0], 0, `ビットが立っていない: ${JSON.stringify(bitBack)}`);
+});
+
+// ------------------------------------------------- 不正書き込みの拒否 --
+
+test("正典に到達できない書き込みは Good を返さない (#154)", async (t) => {
+  const session = await newSession(t);
+  const d7 = nodeopcua.coerceNodeId(`ns=2;s=${context.simId}/D7`);
+
+  // 事前状態を固定 (D7=0x0100) して、拒否後に不変であることを確認できるようにする。
+  const seed = await write(session, {
+    nodeId: d7,
+    attributeId: AttributeIds.Value,
+    value: { value: { dataType: "UInt16", value: 0x0100 } },
+  });
+  assert.equal(seed.isGood(), true, `前提の書き込みが失敗: ${seed.toString()}`);
+
+  // null Variant: 黙って 0 に化けてはならない。
+  const nullWrite = await write(session, {
+    nodeId: d7,
+    attributeId: AttributeIds.Value,
+    value: { value: { dataType: "Null", value: null } },
+  });
+  assert.equal(nullWrite.isGood(), false, `null 書き込みが ${nullWrite.toString()} を返した`);
+
+  // 型違い (Double): 丸めて通してはならない。
+  const badType = await write(session, {
+    nodeId: d7,
+    attributeId: AttributeIds.Value,
+    value: { value: { dataType: "Double", value: 1.5 } },
+  });
+  assert.equal(badType.isGood(), false, `Double 書き込みが ${badType.toString()} を返した`);
+
+  const after = await rest.call("GET", `/api/devices/${context.simId}/D/7?size=1`);
+  const wordLE = after.bytes[0] | (after.bytes[1] << 8);
+  assert.equal(wordLE, 0x0100, `拒否されるはずの書き込みが正典へ到達した: ${JSON.stringify(after)}`);
 });

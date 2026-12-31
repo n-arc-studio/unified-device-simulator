@@ -369,7 +369,28 @@ public sealed class DeviceNodeManager : CustomNodeManager2
                 return new ServiceResult(StatusCodes.BadNotWritable);
             }
 
-            WriteDeviceValue(source.Simulator, plcAddress, device.IsWord, value);
+            // 正典に到達できない書き込みは Good を返さない (#154)。
+            // null Variant は Convert.ToUInt16(null) == 0 として黙って 0 を書き、
+            // 型違い (Double 等) も丸めて通してしまうため、期待型そのものを要求する。
+            if (device.IsWord)
+            {
+                if (value is not ushort word)
+                {
+                    return new ServiceResult(StatusCodes.BadTypeMismatch);
+                }
+
+                source.Simulator.SetDeviceValue(plcAddress, BitConverter.GetBytes(word));
+            }
+            else
+            {
+                if (value is not bool bit)
+                {
+                    return new ServiceResult(StatusCodes.BadTypeMismatch);
+                }
+
+                source.Simulator.SetDeviceValue(plcAddress, new byte[] { (byte)(bit ? 1 : 0), 0x00 });
+            }
+
             return ServiceResult.Good;
         };
 
@@ -391,20 +412,6 @@ public sealed class DeviceNodeManager : CustomNodeManager2
         }
 
         return bytes != null && bytes.Length > 0 && bytes[0] != 0;
-    }
-
-    private static void WriteDeviceValue(Core.IDeviceSimulator simulator, Core.DeviceAddress address, bool isWord, object value)
-    {
-        if (isWord)
-        {
-            var word = Convert.ToUInt16(value);
-            simulator.SetDeviceValue(address, BitConverter.GetBytes(word));
-        }
-        else
-        {
-            var bit = value is bool b && b;
-            simulator.SetDeviceValue(address, new byte[] { (byte)(bit ? 1 : 0), 0x00 });
-        }
     }
 
     /// <summary>公開中のリソース 1 件。除去時に親参照の整理へ使う。</summary>
