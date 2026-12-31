@@ -161,6 +161,7 @@ SPA のライブストリームは接続が切れると REST のポーリング�
 - [API ドキュメント（DocFX 自動生成）](xref:UnifiedDeviceSimulator.Core) — 型・メンバー一覧と使用例
 - [ログレベルの基準](logging.md) — レベル別の使い分けと既定値 (#99)
 - [Windows サービス運用](windows-service.md) — サービスとしての配布・運用 (#94)
+- [メモリマップビューの設計](memory-map.md) — アドレス空間の俯瞰と取得・描画方針 (#138)
 - [セキュリティ方針](../SECURITY.md) — 報告手順と対応範囲
 - [匿名アクセスの棚卸し](anonymous-access-audit.md) — 実測結果と是正方針 (#73)
 - [サードパーティ互換マトリクス](compat-matrix.md) — 実クライアントとの往復結果と既知の不適合 (#151)

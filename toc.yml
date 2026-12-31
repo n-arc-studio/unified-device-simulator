@@ -6,6 +6,8 @@
   href: docs/logging.md
 - name: Windows サービス運用
   href: docs/windows-service.md
+- name: メモリマップの設計
+  href: docs/memory-map.md
 - name: リリース情報
   href: docs/release-info.md
 - name: セキュリティ
