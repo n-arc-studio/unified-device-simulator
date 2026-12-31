@@ -9,11 +9,16 @@ namespace UnifiedDeviceSimulator.Hosting;
 /// <param name="Code">プロトコル内部のデバイスコード</param>
 /// <param name="Name">デバイス名称</param>
 /// <param name="IsWord">ワードデバイスか（false のみビットデバイス）</param>
+/// <param name="MinAddress">指定可能な最小アドレス。既定 0 (#138)</param>
+/// <param name="MaxAddress">指定可能な最大アドレス。範囲を断定できないプロトコルは null（範囲不明）。
+/// メモリマップビューは null でもウィンドウ移動を止めない (#138)</param>
 public sealed record DeviceInfoDto(
     [property: System.Text.Json.Serialization.JsonPropertyName("type")] string Type,
     [property: System.Text.Json.Serialization.JsonPropertyName("code")] int Code,
     [property: System.Text.Json.Serialization.JsonPropertyName("name")] string Name,
-    [property: System.Text.Json.Serialization.JsonPropertyName("isWord")] bool IsWord);
+    [property: System.Text.Json.Serialization.JsonPropertyName("isWord")] bool IsWord,
+    [property: System.Text.Json.Serialization.JsonPropertyName("minAddress")] int? MinAddress = 0,
+    [property: System.Text.Json.Serialization.JsonPropertyName("maxAddress")] int? MaxAddress = null);
 
 /// <summary>シリーズ 1 つ分のカタログ DTO (#33)。</summary>
 public sealed record SeriesDto(
@@ -41,12 +46,14 @@ public sealed record ProtocolDto(
 /// </summary>
 public static class DeviceCatalog
 {
+    // Modbus の範囲は 5 桁表記の実装（ModbusTCPProtocol.LegacyToAddress）が裏付け (#138)。
+    // 三菱 / Omron / Keyence はシリーズごとに上限が異なり、本製品は内部状態を辞書で保持するため断定しない（範囲不明）。
     private static readonly DeviceInfoDto[] ModbusDevices =
     {
-        new("0X", 0, "コイル (読取/書込・1ビット)", false),
-        new("1X", 1, "ディスクリート入力 (読取専用・1ビット)", false),
-        new("3X", 3, "入力レジスタ (読取専用・16ビット)", true),
-        new("4X", 4, "保持レジスタ (読取/書込・16ビット)", true),
+        new("0X", 0, "コイル (読取/書込・1ビット)", false, 0, 9999),
+        new("1X", 1, "ディスクリート入力 (読取専用・1ビット)", false, 0, 9999),
+        new("3X", 3, "入力レジスタ (読取専用・16ビット)", true, 0, 9999),
+        new("4X", 4, "保持レジスタ (読取/書込・16ビット)", true, 0, 9999),
     };
 
     /// <summary>対象プロトコル一覧。シミュレータ未実装のモジュールも <c>simulatorAvailable=false</c> で含む。</summary>

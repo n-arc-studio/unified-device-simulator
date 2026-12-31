@@ -2,6 +2,7 @@ import { useState } from 'react'
 import Dashboard from './pages/Dashboard'
 import Logs from './pages/Logs'
 import Client from './pages/Client'
+import MemoryMap from './pages/MemoryMap'
 import HttpRunner from './pages/HttpRunner'
 import ConfigFile from './pages/ConfigFile'
 import Settings from './pages/Settings'
@@ -19,7 +20,7 @@ import { LocaleProvider } from './i18n/LocaleProvider'
 import { useI18n } from './i18n/locale-context'
 import type { TKey } from './i18n/dict'
 
-type Tab = 'dashboard' | 'logs' | 'client' | 'http' | 'config' | 'manual' | 'users' | 'settings'
+type Tab = 'dashboard' | 'logs' | 'client' | 'map' | 'http' | 'config' | 'manual' | 'users' | 'settings'
 
 type NavItem = { id: Tab; labelKey: TKey; icon: string; adminOnly?: boolean }
 
@@ -40,6 +41,7 @@ const navSections: Array<{ titleKey: TKey; items: NavItem[] }> = [
     titleKey: 'nav.section.tools',
     items: [
       { id: 'client', labelKey: 'nav.client', icon: '⇄' },
+      { id: 'map', labelKey: 'nav.map', icon: '▦' },
       { id: 'http', labelKey: 'nav.http', icon: '⌁' },
     ],
   },
@@ -219,6 +221,7 @@ function Shell() {
           {tab === 'dashboard' && <Dashboard />}
           {tab === 'logs' && <Logs />}
           {tab === 'client' && <Client />}
+          {tab === 'map' && <MemoryMap />}
           {tab === 'http' && <HttpRunner />}
           {tab === 'config' && <ConfigFile />}
           {tab === 'manual' && <Manual />}

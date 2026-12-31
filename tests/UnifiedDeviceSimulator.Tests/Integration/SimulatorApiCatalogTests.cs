@@ -144,6 +144,25 @@ public class SimulatorApiCatalogTests
     }
 
     [Fact]
+    public async Task Catalog_Devices_ExposeAddressRanges_ForMapNavigation()
+    {
+        await using var manager = new SimulatorManager(NullLoggerFactory.Instance);
+        await using var host = await RestApiTestHost.CreateAsync(manager);
+
+        // Modbus は 5 桁表記が裏付けなので範囲を出す (#138)
+        var modbus = await host.Client.GetFromJsonAsync<List<DeviceInfoDto>>(
+            "/api/catalog/devices?protocol=modbus");
+        modbus.Should().NotBeEmpty();
+        modbus!.Should().OnlyContain(d => d.MinAddress == 0 && d.MaxAddress == 9999);
+
+        // シリーズごとに上限が異なる社は範囲不明（null）だが、下限 0 とともにナビゲーションは可能 (#138)
+        var mitsubishi = await host.Client.GetFromJsonAsync<List<DeviceInfoDto>>(
+            "/api/catalog/devices?protocol=mitsubishi");
+        mitsubishi.Should().NotBeEmpty();
+        mitsubishi!.Should().OnlyContain(d => d.MinAddress == 0 && d.MaxAddress == null);
+    }
+
+    [Fact]
     public async Task Catalog_Devices_SeriesOmitted_ReturnsDeduplicatedUnion()
     {
         await using var manager = new SimulatorManager(NullLoggerFactory.Instance);

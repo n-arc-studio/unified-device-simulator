@@ -24,6 +24,10 @@ export interface DeviceInfoDto {
   code: number
   name: string
   isWord: boolean
+  /** 指定可能な最小アドレス。既定 0 (#138) */
+  minAddress?: number | null
+  /** 指定可能な最大アドレス。範囲を断定できないプロトコルは null（範囲不明）で、メモリマップは移動を止めない (#138) */
+  maxAddress?: number | null
 }
 
 /** GET /api/catalog/series */
