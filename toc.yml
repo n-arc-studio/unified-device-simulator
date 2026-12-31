@@ -4,6 +4,8 @@
   href: docs/architecture.md
 - name: ログレベルの基準
   href: docs/logging.md
+- name: Windows サービス運用
+  href: docs/windows-service.md
 - name: リリース情報
   href: docs/release-info.md
 - name: セキュリティ

@@ -8,10 +8,15 @@
           "files": [
             "UnifiedDeviceSimulator.Core/UnifiedDeviceSimulator.Core.csproj",
             "UnifiedDeviceSimulator.Console/UnifiedDeviceSimulator.Console.csproj",
+            "UnifiedDeviceSimulator.Data/UnifiedDeviceSimulator.Data.csproj",
             "UnifiedDeviceSimulator.Hosting/UnifiedDeviceSimulator.Hosting.csproj",
+            "UnifiedDeviceSimulator.OpcUa/UnifiedDeviceSimulator.OpcUa.csproj",
+            "UnifiedDeviceSimulator.Protocols.Keyence/UnifiedDeviceSimulator.Protocols.Keyence.csproj",
             "UnifiedDeviceSimulator.Protocols.Mitsubishi/UnifiedDeviceSimulator.Protocols.Mitsubishi.csproj",
+            "UnifiedDeviceSimulator.Protocols.Modbus/UnifiedDeviceSimulator.Protocols.Modbus.csproj",
             "UnifiedDeviceSimulator.Protocols.Omron/UnifiedDeviceSimulator.Protocols.Omron.csproj",
-            "UnifiedDeviceSimulator.Simulators/UnifiedDeviceSimulator.Simulators.csproj"
+            "UnifiedDeviceSimulator.Simulators/UnifiedDeviceSimulator.Simulators.csproj",
+            "UnifiedDeviceSimulator.Web/UnifiedDeviceSimulator.Web.csproj"
           ]
         }
       ],
@@ -40,6 +45,14 @@
           "images/**",
           "LICENSE"
         ]
+      },
+      {
+        "src": "assets/brand",
+        "files": [
+          "app.ico",
+          "app-icon.svg"
+        ],
+        "dest": "images"
       }
     ],
     "output": "api-docs",
@@ -51,6 +64,8 @@
       "_appName": "Unified Device Simulator API Reference",
       "_appTitle": "Unified Device Simulator API Reference",
       "_appFooter": "© 2025 Unified Device Simulator. Licensed under MIT.",
+      "_appFaviconPath": "images/app.ico",
+      "_appLogoPath": "images/app-icon.svg",
       "_enableSearch": true,
       "_enableNewTab": true,
       "pdf": false

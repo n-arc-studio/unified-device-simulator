@@ -62,6 +62,16 @@ hr {
   color: var(--uds-text);
   font-weight: 700;
 }
+/* ナビバーのロゴ (assets/brand/app-icon.svg は 512×512 の width/height を持つため、
+   このままではヘッダーからはみ出す)。docfx.js が img をインライン SVG に置換しても
+   id は #logo のままなので両方に効かせる。 */
+.navbar-brand #logo,
+.navbar-brand img.svg,
+.navbar-brand svg.svg {
+  height: 32px;
+  width: auto;
+  vertical-align: middle;
+}
 .navbar-default .navbar-nav > li > a,
 .navbar-default .navbar-text {
   color: var(--uds-text-dim);
@@ -88,6 +98,9 @@ hr {
 #search-results {
   color: var(--uds-text);
 }
+.docs-search {
+  background: var(--uds-ink-900);
+}
 #search-query,
 .form-control {
   background: var(--uds-ink-800);
@@ -113,10 +126,22 @@ hr {
   color: var(--uds-accent-400);
 }
 
-/* ── 左 TOC ──────────────────────────────────────────── */
+/* ── 左 TOC / API ページのサイドメニュー ─────────────── */
+/* docfx.css が .sidenav / .fixed_header / .toc / .sidetoc / .sidefilter に
+   #f1f1f1、.toc-filter に #fff を直指定している。これらを全部潰さないと
+   API ページのメニューだけ白背景のまま残る。 */
+.sidenav,
+.fixed_header,
 .toc,
-body .toc {
-  background: transparent;
+body .toc,
+.sidetoc,
+.sidefilter {
+  background: var(--uds-ink-900);
+  border-color: var(--uds-line);
+}
+.toc-filter {
+  background: var(--uds-ink-800);
+  color: var(--uds-text-muted);
 }
 .toc .nav > li > a {
   color: var(--uds-text-dim);
@@ -330,15 +355,28 @@ span.tyname,
 .tyname {
   color: var(--uds-text);
 }
+a code {
+  background: var(--uds-ink-850);
+  color: var(--uds-accent-400);
+}
+.sideaffix > div.contribution > ul > li > a.contribution-link:hover {
+  background-color: var(--uds-ink-800);
+}
 .inheritance .inheritance a {
   color: var(--uds-accent-400);
 }
 
 /* ── フッター ────────────────────────────────────────── */
-footer {
+/* docfx の実構造は <footer><div class="grad-bottom"><div class="footer">。
+   白背景の内側 .footer と白ぼけしの .grad-bottom を潰さないと白のまま残る。 */
+footer,
+.footer {
   background: var(--uds-ink-900);
   border-top: 1px solid var(--uds-line);
   color: var(--uds-text-faint);
+}
+.grad-bottom {
+  display: none;
 }
 footer a {
   color: var(--uds-text-muted);

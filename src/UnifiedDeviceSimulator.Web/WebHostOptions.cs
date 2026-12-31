@@ -109,7 +109,7 @@ public sealed class WebHostOptions
     /// コマンドライン引数を解析する。
     /// </summary>
     /// <param name="args">コマンドライン引数</param>
-    /// <returns>解析結果</param>
+    /// <returns>解析結果</returns>
     /// <exception cref="ArgumentException">未知・不正なオプションが指定された場合</exception>
     public static WebHostOptions Parse(string[] args)
     {
