@@ -21,7 +21,8 @@ namespace UnifiedDeviceSimulator.Protocols.Keyence;
 /// ErrorCode として呼び出し側に返す。
 /// #155 の MC 実装が話す Ethernet 3E (サブヘッダ <c>D0 00</c>、タイマ無し) とはフレームが
 /// 異なるため独立実装。ビットアクセスは SLMP のビット単位意味論
-/// （デバイス番号 = ビット番号、応答 = 要求点数分 packed bit）を用いる。
+/// （デバイス番号 = ビット番号、点数 = ビット数、wire 上は nibble 形式 = 1 バイト 2 点・
+/// 先頭点=上位ニブル、公開 API は LSB 先頭 packed bit）を用いる。
 /// </remarks>
 public class KeyenceSLMPProtocol : DeviceProtocolBase
 {
@@ -288,7 +289,8 @@ public class KeyenceSLMPProtocol : DeviceProtocolBase
             var token = timeoutCts.Token;
 
             // SLMP のビット単位アクセスは指定ビットのみ書き込むため read-modify-write 不要 (#157)。
-            // data はビット番号順の packed bit（bit0 = data[0] bit0）としてそのまま送る。
+            // data はビット番号順の packed bit（bit0 = data[0] bit0）で受け取り、
+            // CreateWriteRequest 内で wire の nibble 形式へ変換する。
             var request = CreateWriteRequest(address, data);
             var response = await SendRequestAsync(request, token);
             var bytesRead = response.Length;
