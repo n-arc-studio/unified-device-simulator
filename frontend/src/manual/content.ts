@@ -20,7 +20,7 @@ export interface ManualSection {
 }
 
 /** 説明書の最終更新日（表示用） */
-export const manualUpdatedAt = '2026-12-28'
+export const manualUpdatedAt = '2026-12-31'
 
 /**
  * 取扱説明書。
@@ -70,6 +70,10 @@ export const manualSections: ManualSection[] = [
           [
             L('クライアント', 'Client'),
             L('起動中のシミュレータへ値を読み書きする、対応デバイス一覧、CLI ランナー', 'Read and write a running simulator, browse supported device types, run the CLI runner'),
+          ],
+          [
+            L('メモリマップ', 'Memory Map'),
+            L('アドレス空間をグリッドで俯瞰し、書込・ルール・変化の状態を色で見る', 'Survey the address space as a grid and see written, rule-driven and changing cells by colour'),
           ],
           [
             L('HTTP', 'HTTP'),
@@ -740,6 +744,94 @@ export const manualSections: ManualSection[] = [
         text: L(
           'サーバーが CLI を無効にして起動されている場合は実行できません。その場合は管理者に確認してください。',
           'If the server was started with the CLI disabled, running from here is not possible. Ask your administrator.',
+        ),
+      },
+    ],
+  },
+
+  {
+    id: 'map',
+    icon: '▦',
+    title: L('メモリマップ', 'Memory Map'),
+    blocks: [
+      {
+        kind: 'p',
+        text: L(
+          'メモリマップは、起動中のシミュレータのアドレス空間をグリッドで俯瞰する画面です。どのアドレスが書込まれているか、どこが値の自動変化で動いているかを、色と値を一括して見られます。',
+          'The Memory Map surveys a running simulator\u2019s address space as a grid. It shows at a glance which addresses have been written and which are moving under value dynamics, by colour and value.',
+        ),
+      },
+      { kind: 'h3', text: L('見方', 'Reading it') },
+      {
+        kind: 'ol',
+        items: [
+          L('「対象シミュレータ」で、見たいシミュレータを選びます（起動中の物だけが出ます）。', 'Pick the simulator under \"Target simulator\" (only running ones are listed).'),
+          L('「ビュー」でワードかビットを選び、「種別」からデバイス種別（D、M など）を選びます。選んだビューに存在する種別だけが一覧に出ます。', 'Choose Word or Bit under \"View\", then pick a device type (D, M, ...) under \"Type\". Only types that exist for the chosen view are listed.'),
+          L('「ページ」で表示するアドレス数（128〜4096）を決め、◀ ▶ でウィンドウを移動します。「ジャンプ」にアドレスを入れて Enter を押すと、そのアドレスを含むページへ飛びます。', '\"Page\" sets how many addresses are shown (128 to 4096); ◀ ▶ move the window. Type an address in \"Jump\" and press Enter to go to the page containing it.'),
+          L('「表記」でセルの値を 16 進と 10 進に切り替えます。「密度」は 1 行あたりのセル数（8 / 16 / 32）で、32 でも値は表示され、はみ出たら横スクロールします。', '\"Notation\" switches cell values between hex and decimal. \"Density\" sets the cells per row (8 / 16 / 32); even at 32 every value is shown and the grid scrolls sideways if it does not fit.'),
+        ],
+      },
+      {
+        kind: 'table',
+        head: [L('項目', 'Item'), L('意味・動作', 'Meaning / action')],
+        rows: [
+          [L('自動更新', 'Auto refresh'), L('既定はオン。ダッシュボードのデバイスモニタと同じ更新間隔で、表示中のウィンドウを読み直します', 'On by default. Re-reads the visible window at the same interval the Device Monitor on the dashboard uses')],
+          [L('更新', 'Refresh'), L('そのとき 1 回だけ読み直します', 'Reads the window once, right now')],
+          [L('CSV エクスポート', 'Export CSV'), L('表示中のウィンドウだけを CSV ファイルに保存します', 'Saves just the visible window to a CSV file')],
+        ],
+      },
+      { kind: 'h3', text: L('色の状態', 'Cell colours') },
+      {
+        kind: 'table',
+        head: [L('状態', 'State'), L('意味', 'Meaning')],
+        rows: [
+          [L('未書込', 'Unwritten'), L('一度も値が設定されていないアドレス。セルには — と出ます', 'An address that has never been set; the cell shows —')],
+          [L('書込済（静的）', 'Written (static)'), L('値が入っていて、変化もしていないアドレス', 'A set value that is not currently moving')],
+          [L('ルール有効', 'Rule active'), L('「値の自動変化」のルールがこのアドレスに適用されています。32 ビットのルールは、使う複数のセルが同じルールで塗られます', 'A \"Value dynamics\" rule applies to this address. A 32-bit rule tints every word it uses')],
+          [L('直近 tick で変化', 'Changed last tick'), L('前の更新と比べて値が変わりました', 'The value differs from the previous update')],
+        ],
+      },
+      {
+        kind: 'p',
+        text: L(
+          'セルにマウスを乗せると、アドレス・現在の値・適用中のルールがツールチップに出ます。',
+          'Hover a cell to see its address, current value and the rules applied to it.',
+        ),
+      },
+      { kind: 'h3', text: L('セルから操作する', 'Acting from a cell') },
+      {
+        kind: 'p',
+        text: L(
+          'セルをクリックするとメニューが開き、そこから 1 操作で次のことができます。',
+          'Click a cell to open a menu with these one-step actions.',
+        ),
+      },
+      {
+        kind: 'table',
+        head: [L('メニュー', 'Menu item'), L('動作', 'Action')],
+        rows: [
+          [L('監視に追加', 'Add to watch'), L('そのアドレスをダッシュボードのデバイスモニタに登録します', 'Registers the address with the Device Monitor on the dashboard')],
+          [
+            L('ルールを追加', 'Add rule'),
+            L(
+              'そのアドレスに増分のルール（周期 2000ms・ステップ 1・最大で折り返し）を追加し、ただちにサーバーへ反映します',
+              'Adds an increment rule (2000 ms interval, step 1, wrapping at the maximum) and applies it to the server immediately',
+            ),
+          ],
+          [
+            L('この値を書き込む', 'Write this value'),
+            L(
+              'ワードなら 10 進または 0x 付きの 16 進、ビットなら on / off を入力して書き込みます。Enter で実行、Esc で閉じます',
+              'Type a decimal or 0x-prefixed hex value (on / off for bits) and write it. Enter runs it, Esc closes the dialog',
+            ),
+          ],
+        ],
+      },
+      {
+        kind: 'note',
+        text: L(
+          'セルの値はサーバーのメモリ上にあります。サーバーを再起動するとすべて未書込に戻ります（ルール自体は構成と一緒に保存されます）。',
+          'Cell values live in the server\u2019s memory. Restarting the server resets every cell to unwritten (the rules themselves are stored with the configuration).',
         ),
       },
     ],
