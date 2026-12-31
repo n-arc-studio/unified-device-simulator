@@ -19,7 +19,7 @@ UDS が話すプロトコルを、実在のサードパーティクライアン�
 | MELSEC MC/TCP | pymcprotocol | 0.3.0 | ✅ | ✅ | ✅ | **適合 (Ethernet 3E、#155)** |
 | オムロン FINS/TCP | fins¹ | 1.0.5 | ✅² | ✅ | ✅ | **適合 (標準レイアウト、#156)** |
 | オムロン FINS/UDP | 生フレーム³ | — | ✅ | — | ✅ | **適合 (標準準拠)** |
-| SLMP (Keyence KV) | plc-comm-slmp | 5.2.0 | ❌ | — | — | **不適合 (ダイアレクト)** |
+| SLMP (Keyence KV) | plc-comm-slmp | 5.2.0 | ✅ | ✅ | ✅ | **適合 (SLMP 3E1/4E1、#157)** |
 | OPC UA | node-opcua | 2.159.0 | 部分⁴ | — | — | **Browse 適合 / 購読・書込に欠陥** |
 
 ¹ `fins` 1.0.5 の `read()/write()` ハイレベル API は、`FinsResponseFrame` が応答に
@@ -75,14 +75,31 @@ Release Notes に明記)。
 - `fins` UDP のハイレベル API はライブラリ側の `FinsResponseFrame` バグ (注¹) で今も不通。
   これは UDS 側では直せないため strict xfail で固定している。
 
-### SLMP — KV は MC 互換モード (サブヘッダ 5000/D000)
+### SLMP — 本家 SLMP (MC プロトコル拡張) へ刷新 (#157・旧「MC 互換モード」は廃止)
 
-Keyence KV シミュレータは本家 SLMP (サブヘッダ `02 00`、語順・アドレス形式が MC と
-異なる) ではなく、Mitsubishi と同型のサブヘッダ `5000`/`D000` の MC 方言で動作する。
-plc-comm-slmp は接続後に読み取りがタイムアウトする。
+かつて Keyence KV シミュレータはサブヘッダ ASCII `"5000"` (応答 `"D000"`)・ヘッダ 11 バイトの
+MC 方言で動作し、plc-comm-slmp は接続後に読み取りがタイムアウトした (#151 で確定、#48 の
+「SLMP」公開名は名実不一致)。#157 で **本家 SLMP バイナリ通常フレーム**へ刷新した
+(breaking change、Release Notes に明記)。
 
-- plc-comm-slmp 往復 → `test_slmp_compat.py` strict xfail
-- UDS 実装 (DM=0xA8) の wire 仕様 → `test_keyence_dm_read_golden_frame` で固定
+- 正典は 3E1: サブヘッダ `50 00` (要求) / `D0 00` (応答)、ヘッダ 9 バイト・
+  要求データ長はオフセット 7・監視タイマ @9・コマンド @11・サブコマンド @13・
+  デバイス指定 (番号 3B LE + コード 1B + 点数 2B LE) @15。応答データは
+  エンドコード (2) + データ。要求の経路部 (net/sta/io/multi) をエコーする。
+- **4E1 (`54 00`/`D4 00`) も受理**し、serial をエコーして同じフレーム形で応答する。
+- ビット単位アクセス (サブコマンド `0001`) は SLMP 意味論: デバイス番号は
+  **ビット番号** (ワード番号変換なし)、点数はビット数、データは nibble 形式
+  (1 バイト 2 点、先頭点=上位ニブル・第2点=下位ニブル、値 0/1 — plc-comm-slmp 実測)。
+  書き込みは指定ビットのみ更新 (read-modify-write 廃止)。
+- デバイスコードは KV の公開値を維持 (リレー 0x90 / X 0x9C / Y 0x9D / DM 0xA8 /
+  TM 0xC2 / CM 0xC5)。plc-comm-slmp 5.2.0 は melsec デバイス表のみ持つため、
+  往復テストではスレーブコードを跨いだ対応 (D↔DM、M↔R) で検証する。
+- 旧 MC 互換モード (ASCII `"5000"` + 11 バイトヘッダ) は廃止。既知サブヘッダ以外は
+  `0xC050` で拒否するゴールデンフレームで回帰防止。
+- plc-comm-slmp 往復 (語/ビット/32bit 語順) + 3E1・4E1・ビットアクセス・
+  旧方言拒否のゴールデンフレーム → `test_slmp_compat.py` の正式テスト。
+- KV 実機適合 (KV Studio 等) は**手動項目**のまま (下記)。KV の MC 互換モード
+  (KV Studio 設定) は未サポート — 要求が出たら別チケット (#157 実装案 3)。
 
 ### OPC UA — 購読通知と書込往復が機能しない (実測)
 
@@ -112,7 +129,7 @@ node-opcua 2.159.0 での実測結果:
 | Modbus 32bit | 同上 | `word_order` big/little 両方の往復 (#85 回帰防止) |
 | MC 往復 (Ethernet 3E) | `test_melsec_compat.py` | pymcprotocol バイナリ/ASCII 往復 + Ethernet 3E・旧方言拒否のゴールデンフレーム |
 | FINS | `test_fins_compat.py` | fins 経由 TCP 往復 (フレームレベル、#156) + 標準 FINS/UDP 生フレーム往復・32bit + fins 経由 UDP はライブラリ側バグで strict xfail |
-| SLMP 不適合固定 | `test_slmp_compat.py` | plc-comm-slmp strict xfail + KV (DM=0xA8) ゴールデンフレーム |
+| SLMP 往復 (本家 SLMP) | `test_slmp_compat.py` | plc-comm-slmp 語/ビット/32bit 往復 + 3E1/4E1/ビットアクセス/旧方言拒否のゴールデンフレーム (#157) |
 | ゴールデンフレーム | `test_golden_frames.py` | MC/MC-ASCII/FINS ハンドシェイク+FINS/TCP データフレーム/Modbus の固定オフセット・長さ・エラーコード |
 | OPC UA | `opcua/compat.test.mjs` | 接続・Browse・ノード数整合 (pass) / 購読通知・書込往復 (strict xfail) |
 | スタック | `conftest.py` + `run.sh` | 固定ポート compose → ヘルスチェック → テスト → `down -v` |
