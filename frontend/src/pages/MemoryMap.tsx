@@ -35,8 +35,6 @@ const PAGE_SIZES = [128, 256, 512, 1024, 2048, 4096] as const
 const DENSITIES = [8, 16, 32] as const
 /** 1 行（セル列）の高さ。仮想スクロールの範囲計算に使う (#138)。 */
 const ROW_HEIGHT = 30
-/** バルク読みの 1 項目がカバーするワード数。サーバーの MaxAccessWords と同じ (#131)。 */
-const CHUNK_WORDS = 256
 
 type CellState = 'unset' | 'written' | 'rule' | 'changed'
 
@@ -122,22 +120,11 @@ export function MemoryMap() {
         return
       }
 
-      // ワードデバイスは連続範囲を 1 項目 256 ワードにまとめて 1 往復、ビットデバイスはアドレス単位 (#131 の bulk-read に相乗り)。
-      const items: DeviceReadRequest[] = []
-      const layout: { base: number; count: number }[] = []
-      if (kind === 'word') {
-        for (let i = 0; i < addrs.length; i += CHUNK_WORDS) {
-          const base = addrs[i]
-          const count = Math.min(CHUNK_WORDS, addrs.length - i)
-          items.push({ type, address: base, size: count })
-          layout.push({ base, count })
-        }
-      } else {
-        for (const a of addrs) {
-          items.push({ type, address: a, size: 1 })
-          layout.push({ base: a, count: 1 })
-        }
-      }
+      // 1 項目 = 1 アドレスでバルク読み (#131 の bulk-read に相乗り)。
+      // 連続範囲を 1 項目 (size>1) にまとめられない: GetDeviceWords は範囲内に未設定語があると
+      // 全体 null を返すため、sparse なメモリマップではチャンク読みが成立しない。
+      // ページ上限 4096 はサーバーの MaxBulkReadItems=5000 に収まる。
+      const items: DeviceReadRequest[] = addrs.map((a) => ({ type, address: a, size: 1 }))
       const res = await api.bulkRead(targetId, items, ctrl.signal)
       if (gen !== genRef.current) return
 
@@ -149,32 +136,28 @@ export function MemoryMap() {
       } catch {
         /* ルールが引けなくても値の色は維持する */
       }
-      const byAddr = new Map<number, string[]>()
+      const byAddr = new Map<string, string[]>()
       for (const r of rules) {
         if (!r.enabled) continue
         const span = Math.max(1, r.resolvedSize || 1)
         for (let k = 0; k < span; k++) {
-          const a = r.address + k
-          const list = byAddr.get(a) ?? []
+          // 種別キーで保持しないと、D のルールが M の同じ番号のセルを誤って塗る (#138)。
+          const key = `${r.type.toUpperCase()}\u0000${r.address + k}`
+          const list = byAddr.get(key) ?? []
           list.push(r.id || `${r.type}${r.address}`)
-          byAddr.set(a, list)
+          byAddr.set(key, list)
         }
       }
 
       // snapshot をセルへ展開し、前 tick との差分で「直近変化」を判定する (#138)。
-      const flat: number[][] = []
-      for (const [i, snap] of res.items.entries()) {
-        const spec = layout[i]
-        if (!spec) continue
-        const per = kind === 'word' ? Array.from({ length: spec.count }, (_, w) => snap.bytes.slice(w * 2, w * 2 + 2)) : [snap.bytes]
-        flat.push(...per)
-      }
+      // 1 項目 = 1 アドレスなので、結果は要求順そのまま (#131)。
+      const flat: number[][] = res.items.map((snap) => snap.bytes)
       const next: Cell[] = addrs.map((a, i) => {
         const bytes = flat[i] ?? []
         const sig = bytes.join(',')
         const changed = prevSig.current.has(a) && prevSig.current.get(a) !== sig && bytes.length > 0
         prevSig.current.set(a, sig)
-        const ruleIds = byAddr.get(a) ?? []
+        const ruleIds = byAddr.get(`${type.toUpperCase()}\u0000${a}`) ?? []
         const state: CellState = changed ? 'changed' : ruleIds.length > 0 ? 'rule' : bytes.length === 0 ? 'unset' : 'written'
         return { addr: a, bytes, state, rules: ruleIds }
       })
@@ -184,7 +167,7 @@ export function MemoryMap() {
       if (ctrl.signal.aborted) return
       toast.push(t('map.toast.readFailed', { msg: msg(e) }), 'error')
     }
-  }, [kind, maxAddr, minAddr, pageSize, start, targetId, t, toast, type])
+  }, [maxAddr, minAddr, pageSize, start, targetId, t, toast, type])
 
   useEffect(() => {
     // 間隔設定は pls.monitor 再利用のためマウント時にのみ読む (#138)
