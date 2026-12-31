@@ -2,7 +2,7 @@
 
 Wireshark 目視確認の自動化代替: raw socket で仕様バイト列を送り、応答フレームの
 固定オフセット / 長さ / エラーコードを仕様値でアサートする。MC 系統は
- test_melsec_compat.py (UDS のシリアル 3E 方言を明示) に置いた。
+ test_melsec_compat.py (Ethernet 3E 準拠、#155) に置いた。
 """
 
 from __future__ import annotations

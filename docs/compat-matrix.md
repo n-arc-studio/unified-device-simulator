@@ -16,7 +16,7 @@ UDS が話すプロトコルを、実在のサードパーティクライアン�
 | プロトコル | クライアント | 版 | 往復 | 例外コード | 32bit 語順 | 判定 |
 | --- | --- | --- | --- | --- | --- | --- |
 | Modbus/TCP | pymodbus | 3.17.0 | ✅ | ✅ | ✅ | **適合** |
-| MELSEC MC/TCP | pymcprotocol | 0.3.0 | ❌ | — | — | **不適合 (ダイアレクト)** |
+| MELSEC MC/TCP | pymcprotocol | 0.3.0 | ✅ | ✅ | ✅ | **適合 (Ethernet 3E、#155)** |
 | オムロン FINS/TCP | fins | 1.0.5 | ❌ | — | — | **不適合 (レイアウト)** |
 | オムロン FINS/UDP | 生フレーム¹ | — | ✅ | — | ✅ | **適合 (標準準拠)** |
 | SLMP (Keyence KV) | plc-comm-slmp | 5.2.0 | ❌ | — | — | **不適合 (ダイアレクト)** |
@@ -28,19 +28,23 @@ UDS が話すプロトコルを、実在のサードパーティクライアン�
 
 ## 既知の不適合 (UDS 側の事情で直せない / 直さない)
 
-### MC/TCP — サブヘッダ ASCII "5000" のシリアル 3E 方言
+### MC/TCP — Ethernet 3E 準拠へ刷新 (#155・旧「シリアル 3E 方言」は廃止)
 
-UDS の MC/TCP はサブヘッダが ASCII `"5000"` (応答 `"D000"`)、ヘッダ 11 バイト、
-データ長フィールドはオフセット 9、コマンドはオフセット 11 の**シリアル 3E 由来の
-フレーム**を話す (`MitsubishiMCProtocol.CreateBinaryReadRequest` の
-`Encoding.ASCII.GetBytes("5000")`、`ProcessBinaryRequest` の length≥21 / command@11)。
+かつて UDS の MC/TCP はサブヘッダ ASCII `"5000"` (応答 `"D000"`)・ヘッダ 11 バイトの
+独自方言を話しており、標準クライアントと不通だった (#151 で確定)。#155 で
+**Ethernet 3E 標準準拠**へ刷新した (breaking change、Release Notes に明記)。
 
-pymcprotocol が話す Ethernet 3E はサブヘッダ `D0 00`・ヘッダ 9 バイトで、**1 バイト
-目から一致しない**。実測でも pymcprotocol の要求は `0xC050`/`0xC059` 相当で弾かれる。
-
-- pymcprotocol 往復ケース → `test_melsec_compat.py` の strict xfail
-- UDS 実 wire 仕様 → `test_mc_serial3e_read_golden_frame` らゴールデンフレーム 4 ケースで固定
-- MC の実機適合 (MELSOFT 等) は**手動項目**のまま (下記)
+- バイナリ正典: サブヘッダ `D0 00` (要求) / `D0 01` (応答)、ヘッダ 9 バイト、
+  データ長はオフセット 7、コマンドはオフセット 9。応答は要求ヘッダをエコーバック。
+- pymcprotocol 0.3.0 が実際に送る**シリアル 3E バイナリ形** (サブヘッダ `50 00`・
+  timer@9・cmd@11・headNo@15・code@18・count@19) も受理する。応答は常に正典形で
+  返す (pymcprotocol は応答サブヘッダを検査しない)。
+- ASCII: `D000`/`D001` の Ethernet 3E ASCII を正典とし、pymcprotocol のシリアル 3E
+  ASCII (`5000` + timer + 英字デバイスコード "D*"・10 進番号) も受理する。
+- 旧方言そのもの (ASCII "5000" + 11 バイトヘッダ) は廃止。既知サブヘッダ以外は
+  `0xC050` で拒否するゴールデンフレームで回帰防止。
+- pymcprotocol 往復 (word/bit/32bit 語順/ASCII) → `test_melsec_compat.py` の正式テスト。
+- MC の実機適合 (MELSOFT 等) は**手動項目**のまま (下記)。
 
 ### FINS/TCP — コマンドが TCP フレームオフセット 26 の独自レイアウト
 
@@ -90,7 +94,7 @@ node-opcua 2.159.0 での実測結果:
 | --- | --- | --- |
 | Modbus 往復 | `test_modbus_compat.py` | holding 読書・バッチ読込一致・线圈往復・不正 function / 範囲外 |
 | Modbus 32bit | 同上 | `word_order` big/little 両方の往復 (#85 回帰防止) |
-| MC 不適合固定 | `test_melsec_compat.py` | pymcprotocol 往復 strict xfail + UDS 実 wire ゴールデンフレーム 4 |
+| MC 往復 (Ethernet 3E) | `test_melsec_compat.py` | pymcprotocol バイナリ/ASCII 往復 + Ethernet 3E・旧方言拒否のゴールデンフレーム |
 | FINS | `test_fins_compat.py` | fins 経由 strict xfail + 標準 FINS/UDP 生フレーム往復・32bit |
 | SLMP 不適合固定 | `test_slmp_compat.py` | plc-comm-slmp strict xfail + KV (DM=0xA8) ゴールデンフレーム |
 | ゴールデンフレーム | `test_golden_frames.py` | MC/MC-ASCII/FINS ハンドシェイク/Modbus の固定オフセット・長さ・エラーコード |

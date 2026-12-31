@@ -646,7 +646,7 @@ public class IntegrationTests : TestBase
                 {
                     break;
                 }
-                capturedSubCommands.Add(BitConverter.ToUInt16(req, 13));
+                capturedSubCommands.Add(BitConverter.ToUInt16(req, 11));
                 var resp = BuildBinarySuccessResponse(Array.Empty<byte>());
                 await serverStream.WriteAsync(resp);
             }
@@ -811,47 +811,52 @@ public class IntegrationTests : TestBase
     private static byte[] BuildBinaryErrorResponse(ushort errorCode)
     {
         var frame = new List<byte>();
-        frame.AddRange(Encoding.ASCII.GetBytes("D000")); // サブヘッダ
+        frame.Add(0xD0); // サブヘッダ（応答）
+        frame.Add(0x01);
         frame.Add(0x00); // 応答元ネットワーク番号
         frame.Add(0xFF); // 応答元局番号
         frame.AddRange(BitConverter.GetBytes((ushort)0x03FF)); // 応答元ユニットI/O番号
-        frame.Add(0x00); // 応答元マルチドロップ局番号
-        frame.AddRange(BitConverter.GetBytes((ushort)2)); // 応答データ長（エラーコードのみ）
-        frame.AddRange(BitConverter.GetBytes(errorCode)); // エラーコード
+        frame.Add(0x00); // 応答元CPU番号
+        frame.AddRange(BitConverter.GetBytes((ushort)2)); // 応答データ長（終了コードのみ）
+        frame.AddRange(BitConverter.GetBytes(errorCode)); // 終了コード
         return frame.ToArray();
     }
 
     private static byte[] BuildBinaryReadRequest(byte deviceCode, int address, ushort count)
     {
         var frame = new List<byte>();
-        frame.AddRange(Encoding.ASCII.GetBytes("5000")); // サブヘッダ
+        frame.Add(0xD0); // サブヘッダ（要求）
+        frame.Add(0x00);
         frame.Add(0x00); // ネットワーク番号
         frame.Add(0xFF); // 局番号
         frame.AddRange(BitConverter.GetBytes((ushort)0x03FF)); // ユニットI/O番号
         frame.Add(0x00); // マルチドロップ局番号
-        frame.AddRange(BitConverter.GetBytes((ushort)10)); // 要求データ長
+        frame.AddRange(BitConverter.GetBytes((ushort)12)); // 要求データ長
         frame.AddRange(BitConverter.GetBytes((ushort)0x0401)); // バッチ読み出し
         frame.AddRange(BitConverter.GetBytes((ushort)0x0000)); // サブコマンド
-        frame.AddRange(BitConverter.GetBytes(address).Take(3).ToArray()); // デバイス番号(3バイト)
-        frame.Add(deviceCode); // デバイスコード
+        frame.AddRange(BitConverter.GetBytes((ushort)0x0000)); // ブロック順 number
         frame.AddRange(BitConverter.GetBytes(count)); // 点数
+        frame.Add(deviceCode); // デバイスコード
+        frame.AddRange(BitConverter.GetBytes(address).Take(3).ToArray()); // デバイス番号(3バイト)
         return frame.ToArray();
     }
 
     private static byte[] BuildBinaryWriteRequest(byte deviceCode, int address, byte[] data)
     {
         var frame = new List<byte>();
-        frame.AddRange(Encoding.ASCII.GetBytes("5000")); // サブヘッダ
+        frame.Add(0xD0); // サブヘッダ（要求）
+        frame.Add(0x00);
         frame.Add(0x00); // ネットワーク番号
         frame.Add(0xFF); // 局番号
         frame.AddRange(BitConverter.GetBytes((ushort)0x03FF)); // ユニットI/O番号
         frame.Add(0x00); // マルチドロップ局番号
-        frame.AddRange(BitConverter.GetBytes((ushort)(10 + data.Length))); // 要求データ長
+        frame.AddRange(BitConverter.GetBytes((ushort)(12 + data.Length))); // 要求データ長
         frame.AddRange(BitConverter.GetBytes((ushort)0x1401)); // バッチ書き込み
         frame.AddRange(BitConverter.GetBytes((ushort)0x0000)); // サブコマンド
-        frame.AddRange(BitConverter.GetBytes(address).Take(3).ToArray()); // デバイス番号(3バイト)
-        frame.Add(deviceCode); // デバイスコード
+        frame.AddRange(BitConverter.GetBytes((ushort)0x0000)); // ブロック順 number
         frame.AddRange(BitConverter.GetBytes((ushort)(data.Length / 2))); // 点数
+        frame.Add(deviceCode); // デバイスコード
+        frame.AddRange(BitConverter.GetBytes(address).Take(3).ToArray()); // デバイス番号(3バイト)
         frame.AddRange(data); // データ
         return frame.ToArray();
     }
@@ -859,35 +864,36 @@ public class IntegrationTests : TestBase
     private static byte[] BuildBinarySuccessResponse(byte[] data)
     {
         var frame = new List<byte>();
-        frame.AddRange(Encoding.ASCII.GetBytes("D000")); // サブヘッダ
+        frame.Add(0xD0); // サブヘッダ（応答）
+        frame.Add(0x01);
         frame.Add(0x00); // 応答元ネットワーク番号
         frame.Add(0xFF); // 応答元局番号
         frame.AddRange(BitConverter.GetBytes((ushort)0x03FF)); // 応答元ユニットI/O番号
-        frame.Add(0x00); // 応答元マルチドロップ局番号
+        frame.Add(0x00); // 応答元CPU番号
         frame.AddRange(BitConverter.GetBytes((ushort)(2 + data.Length))); // 応答データ長
-        frame.AddRange(BitConverter.GetBytes((ushort)0x0000)); // エラーコード（正常）
+        frame.AddRange(BitConverter.GetBytes((ushort)0x0000)); // 終了コード（正常）
         frame.AddRange(data); // データ
         return frame.ToArray();
     }
 
     private static async Task<byte[]?> ReadMcFrameFromStreamAsync(NetworkStream stream)
     {
-        var header = await ReadBytesExactlyAsync(stream, 11);
+        var header = await ReadBytesExactlyAsync(stream, 9);
         if (header == null)
         {
             return null;
         }
 
-        var dataLength = BitConverter.ToUInt16(header, 9);
+        var dataLength = BitConverter.ToUInt16(header, 7);
         var body = await ReadBytesExactlyAsync(stream, dataLength);
         if (body == null)
         {
             return null;
         }
 
-        var frame = new byte[11 + dataLength];
-        Array.Copy(header, 0, frame, 0, 11);
-        Array.Copy(body, 0, frame, 11, dataLength);
+        var frame = new byte[9 + dataLength];
+        Array.Copy(header, 0, frame, 0, 9);
+        Array.Copy(body, 0, frame, 9, dataLength);
         return frame;
     }
 
@@ -914,22 +920,22 @@ public class IntegrationTests : TestBase
 
     private static bool IsMcSuccess(byte[] frame)
     {
-        if (frame.Length < 13)
+        if (frame.Length < 11)
         {
             return false;
         }
 
-        if (Encoding.ASCII.GetString(frame, 0, 4) != "D000")
+        if (frame[0] != 0xD0 || frame[1] != 0x01)
         {
             return false;
         }
 
-        return BitConverter.ToUInt16(frame, 11) == 0;
+        return BitConverter.ToUInt16(frame, 9) == 0;
     }
 
     private static byte[] ExtractMcData(byte[] frame)
     {
-        const int dataStart = 13;
+        const int dataStart = 11;
         if (frame.Length <= dataStart)
         {
             return Array.Empty<byte>();
