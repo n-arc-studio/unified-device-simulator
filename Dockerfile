@@ -34,6 +34,8 @@ ARG VERSION
 
 # 依存関係の復元をキャッシュするため、まずプロジェクトファイルのみをコピーする。
 COPY ["UnifiedDeviceSimulator.sln", "Directory.Build.props", "./"]
+# Directory.Build.props の ApplicationIcon / PackageIcon が assets/brand を参照するため必須 (#93)。
+COPY ["assets/", "assets/"]
 COPY ["src/", "src/"]
 
 # SPA は Stage 1 の成果物を後段で直接配置するため、ImportSpaDist ターゲットは発火しない。

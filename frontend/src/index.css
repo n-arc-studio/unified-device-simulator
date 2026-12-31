@@ -119,6 +119,36 @@ body {
   border-radius: 4px;
 }
  
+/* ---- メモリマップビュー (#138) ----
+   4 階調は CSS カスタムプロパティから色を取り、ライト / ダークどちらでも読めるようにする。 */
+.map-cell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border: 1px solid var(--color-line);
+  border-radius: 2px;
+  background: transparent;
+  color: var(--color-slate-mid, #64748b);
+}
+.map-cell--unset {
+  background: transparent;
+  color: #475569;
+}
+.map-cell--written {
+  background: color-mix(in srgb, var(--color-accent-600) 35%, transparent);
+  color: #e2e8f0;
+}
+.map-cell--rule {
+  background: color-mix(in srgb, var(--color-warn) 30%, transparent);
+  color: #0f172a;
+}
+.map-cell--changed {
+  background: color-mix(in srgb, var(--color-ok) 55%, transparent);
+  color: #0f172a;
+  box-shadow: 0 0 0 1px var(--color-ok);
+}
+
 .tbl {
   width: 100%;
   border-collapse: collapse;
