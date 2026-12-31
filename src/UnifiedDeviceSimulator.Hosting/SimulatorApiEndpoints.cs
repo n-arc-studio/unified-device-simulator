@@ -141,6 +141,33 @@ public static class SimulatorApiEndpoints
             return Results.Ok(manager.Read(id, type, address, size));
         }).RequireAuthorization(SimulatorPolicies.Operate).WithTags("Devices").WithSummary("値設定");
 
+        // POST /api/devices/{id}/bulk-read — 複数アドレスのバルク読み (#131)
+        // 監視ポーリング（数十〜数百アドレス）を 1 往復にするためのもので、メモリマップビューの
+        // ウィンドウ読み（#138: type + start + count）とも同じ項目形で共用する。
+        // 意味的には読み取りなので、閲覧権限のまま監査ログには残さない。
+        group.MapPost("/devices/{id}/bulk-read", (string id, DeviceBulkReadRequest body, HttpContext http) =>
+        {
+            http.Items[AuditEndpointFilter.SkipAuditItemKey] = true;
+
+            if (body.Items is null || body.Items.Count == 0)
+            {
+                return Results.BadRequest(new { error = "items を 1 件以上指定してください。" });
+            }
+
+            if (body.Items.Count > SimulatorManager.MaxBulkReadItems)
+            {
+                return Results.BadRequest(new
+                {
+                    error = $"items は {SimulatorManager.MaxBulkReadItems} 件まで指定できます（現在 {body.Items.Count} 件）。",
+                });
+            }
+
+            var snapshots = manager.BulkRead(id, body.Items);
+            return snapshots is null
+                ? Results.NotFound(new { error = $"シミュレータが見つかりません: {id}" })
+                : Results.Ok(new DeviceBulkReadResponse(snapshots));
+        }).WithTags("Devices").WithSummary("バルク読み（監視ポーリング / ウィンドウ読み）");
+
         // GET /api/scenarios — 適用中シナリオ一覧
         group.MapGet("/scenarios", () => Results.Ok(manager.ListScenarios())).WithTags("Scenarios").WithSummary("適用中シナリオ一覧");
 

@@ -4,7 +4,9 @@ import type {
   CliCommandsDto,
   CliRunRequestDto,
   CliRunResultDto,
+  DeviceBulkReadResult,
   DeviceInfoDto,
+  DeviceReadRequest,
   DeviceSnapshotDto,
   DeviceWriteBody,
   HealthDto,
@@ -188,6 +190,19 @@ export class ApiClient {
     return this.request<DeviceSnapshotDto>(
       `/devices/${encodeURIComponent(id)}/${encodeURIComponent(type)}/${address}?size=${size}`,
     )
+  }
+
+  /**
+   * 複数の読み取り範囲を 1 往復で読む (#131)。
+   * 監視ポーリング（アドレス単位）とメモリマップのウィンドウ読み（#138）で共用する。
+   * 戻り値の `items` は要求と同じ順序・同じ件数。`signal` で取り消せる。
+   */
+  bulkRead(id: string, items: DeviceReadRequest[], signal?: AbortSignal): Promise<DeviceBulkReadResult> {
+    return this.request<DeviceBulkReadResult>(`/devices/${encodeURIComponent(id)}/bulk-read`, {
+      method: 'POST',
+      body: JSON.stringify({ items }),
+      signal,
+    })
   }
 
   writeDevice(id: string, type: string, address: number, body: DeviceWriteBody, size = 1): Promise<DeviceSnapshotDto> {

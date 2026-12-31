@@ -19,6 +19,13 @@ public sealed class AuditEndpointFilter : IEndpointFilter
     /// <summary>エンドポイントが監査詳細（書き込み値など）を渡すための <c>HttpContext.Items</c> キー。</summary>
     public const string DetailItemKey = "uds.audit.detail";
 
+    /// <summary>
+    /// 意味的に読み取りの POST を監査から外すための <c>HttpContext.Items</c> キー (#131)。
+    /// バルク読みはメソッドが POST でも中身は読み取りで、監視ポーリングごとに走るため、
+    /// 素通りさせるとログ画面と監査ログが自作用の読み取りで埋まる。
+    /// </summary>
+    public const string SkipAuditItemKey = "uds.audit.skip";
+
     /// <summary>対象リソースとして拾うルート値のパラメータ名（優先順）。</summary>
     private static readonly string[] TargetKeys = ["id", "simulatorId", "type", "address", "ruleId", "userId"];
 
@@ -61,7 +68,7 @@ public sealed class AuditEndpointFilter : IEndpointFilter
 
     private async Task TryRecordAsync(EndpointFilterInvocationContext context, DateTimeOffset startedAt, bool success)
     {
-        if (IsReadOnly(context.HttpContext.Request.Method))
+        if (IsReadOnly(context.HttpContext.Request.Method) || IsSkipped(context.HttpContext))
         {
             return;
         }
@@ -135,4 +142,8 @@ public sealed class AuditEndpointFilter : IEndpointFilter
 
     private static bool IsReadOnly(string method) =>
         HttpMethods.IsGet(method) || HttpMethods.IsHead(method) || HttpMethods.IsOptions(method);
+
+    /// <summary>エンドポイントが <see cref="SkipAuditItemKey"/> で読み取り扱いを宣言しているか。</summary>
+    private static bool IsSkipped(HttpContext http) =>
+        http.Items.TryGetValue(SkipAuditItemKey, out var value) && value is true;
 }
