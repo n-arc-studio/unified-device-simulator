@@ -445,10 +445,12 @@ export function MemoryMap() {
               const row = cells.slice(r * cellsPerRow, r * cellsPerRow + cellsPerRow)
               return (
                 <div key={r} className="flex items-stretch" style={{ height: ROW_HEIGHT }}>
+                  {/* w-0 で flex-basis を 0 に揃える。basis auto だと 16 進文字列と '—' の内容幅が
+                      基準になり、色付きセルだけ幅が広がってグリッドがずれる (#138)。 */}
                   {row.map((c) => (
                     <button
                       key={c.addr}
-                      className={`map-cell map-cell--${c.state} m-px min-w-0 grow cursor-pointer font-mono text-[10px] leading-none`}
+                      className={`map-cell map-cell--${c.state} m-px w-0 grow cursor-pointer font-mono text-[10px] leading-none`}
                       title={cellTitle(c)}
                       onClick={(e) => onCellClick(e, c.addr)}
                     >
