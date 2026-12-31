@@ -635,6 +635,51 @@ public class OpcUaRoundTripTests
     }
 
     [Fact]
+    public async Task Server_RejectsWrites_ThatCannotReachCanonical()
+    {
+        // #154: 正典に到達できない書き込みは Good を返してはならない。
+        // 旧実装は Convert.ToUInt16(value) のため null Variant が 0 化けて Good を
+        // 返し、Double 等の型違いも丸めて通過していた。
+        var simulator = new MitsubishiMCSimulator(MitsubishiPLCSeries.QJ71E71_Binary_Station1);
+        await simulator.StartAsync(0);
+        var host = new OpcUaServerHost(new[] { CreateSource(simulator) }, TestOptions());
+        var configuration = await CreateClientConfigurationAsync();
+        ISession? session = null;
+        try
+        {
+            await host.StartAsync();
+            session = await ConnectAsync(configuration, host.EndpointUrl);
+            var nsIndex = (ushort)session.NamespaceUris.GetIndex(DeviceNodeManager.NamespaceUri);
+            var d0 = new NodeId("Mitsubishi/D0", nsIndex);
+            var m0 = new NodeId("Mitsubishi/M0", nsIndex);
+
+            // 前提: 正常な書き込みは届く。
+            await WriteValueAsync(session, d0, (ushort)0x0100);
+
+            (await WriteStatusCodeAsync(session, d0, null!)).Should().NotBe(
+                (uint)StatusCodes.Good, "null Variant は 0 に化けずエラーでなければならない");
+            (await WriteStatusCodeAsync(session, d0, 1.5)).Should().NotBe(
+                (uint)StatusCodes.Good, "Double を UInt16 ノードへ書いても通してはならない");
+            (await WriteStatusCodeAsync(session, m0, (ushort)1)).Should().NotBe(
+                (uint)StatusCodes.Good, "ushort を Boolean ノードへ書いても通してはならない");
+
+            var raw = simulator.GetDeviceValue(new DeviceAddress("D", 0, 1));
+            BitConverter.ToUInt16(raw!, 0).Should().Be((ushort)0x0100, "拒否された書き込みは正典を変えない");
+            simulator.GetDeviceValue(new DeviceAddress("M", 0, 1)).Should().BeNull("拒否されたビット書き込みは正典を変えない");
+        }
+        finally
+        {
+            if (session != null)
+            {
+                await session.CloseAsync(CancellationToken.None);
+            }
+
+            await host.DisposeAsync();
+            await simulator.StopAsync();
+        }
+    }
+
+    [Fact]
     public async Task Server_AdvertisesWriteableAccessLevel_WhenWriteAccessEnabled()
     {
         var simulator = new MitsubishiMCSimulator(MitsubishiPLCSeries.QJ71E71_Binary_Station1);
