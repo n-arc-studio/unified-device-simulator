@@ -6,8 +6,8 @@ import { useToast } from '../toast-context'
 import { useI18n } from '../i18n/locale-context'
 import { useAppState } from '../app-context'
 import { api } from '../api/client'
-import { formatBytes, readFormats, type ReadFormat } from '../format'
-import type { DeviceInfoDto } from '../api/types'
+import { encodeWriteValue, formatBytes, readFormats, type ReadFormat } from '../format'
+import type { DeviceInfoDto, DeviceWriteBody } from '../api/types'
 
 function message(e: unknown): string {
   return e instanceof Error ? e.message : String(e)
@@ -44,6 +44,16 @@ export default function Client() {
   const connected = serverId !== ''
 
   const addr = useMemo(() => `${kind.toUpperCase()}${number}`, [kind, number])
+
+  /** 「ワード数」欄は読み書き・監視追加で共通に使うので 1 箇所だけで解決する (#134)。 */
+  const size = useMemo(() => Number(words) || 1, [words])
+
+  /**
+   * 書込値を書式 × ワード数でエンコードし、送出可否を先に決める (#134)。
+   * 非数値や範囲外は 0 として書かず、欄直下のエラーで返す。
+   */
+  const encoded = useMemo(() => encodeWriteValue(writeVal, format, size), [writeVal, format, size])
+  const writeError = encoded.ok ? null : t(encoded.key, encoded.params)
 
   /** CLI ランナーへ自動入力する対象。接続中が最優先、無ければ「接続」カードの選択を使う。 */
   const cliSim = useMemo(
@@ -106,7 +116,6 @@ export default function Client() {
   const doRead = useCallback(async () => {
     if (!serverId) return
     const startedAt = performance.now()
-    const size = Number(words) || 1
     try {
       const snap = await api.readDevice(serverId, kind.toUpperCase(), Number(number) || 0, size)
       if (snap.bytes.length === 0) {
@@ -154,15 +163,16 @@ export default function Client() {
         detail: `${serverId} · size=${size} · format=${format}`,
       })
     }
-  }, [addr, format, kind, number, pushExecution, serverId, t, toast, words])
+  }, [addr, format, kind, number, pushExecution, serverId, size, t, toast])
 
   const doWrite = useCallback(async () => {
     if (!serverId) return
+    // 不正な値は送出そのものを止める（暗黙に 0 を書かない）(#134)。
+    if (!encoded.ok) return
     const startedAt = performance.now()
-    const size = Number(words) || 1
     try {
-      const v = Number(writeVal)
-      const body = Number.isFinite(v) ? { word: Math.trunc(v) & 0xffff } : { bytes: [0] }
+      // 書式 × ワード数 × 語順で組み立てたバイト列を送る。1 ワード整数変換は float を潰す (#134)。
+      const body: DeviceWriteBody = { bytes: encoded.bytes }
       const snap = await api.writeDevice(serverId, kind.toUpperCase(), Number(number) || 0, body, size)
       const value = formatBytes(snap.bytes, format, size)
       setReadResult(value)
@@ -193,11 +203,10 @@ export default function Client() {
         detail: `${serverId} · size=${size}`,
       })
     }
-  }, [addr, format, kind, number, pushExecution, serverId, t, toast, writeVal, words])
+  }, [addr, encoded, format, kind, number, pushExecution, serverId, size, t, toast, writeVal])
 
   /** 監視対象はダッシュボードのデバイスモニタと共通の一覧を使う。選択中のシミュレーター・書式・語数をそのまま引き渡す (#74, #98)。 */
   const addToMonitor = () => {
-    const size = Number(words) || 1
     if (!addWatch(addr, serverId, format, size)) {
       toast.push(t('client.toast.monExists', { addr }), 'warn')
       return
@@ -310,16 +319,28 @@ export default function Client() {
               ))}
             </select>
           </label>
-          <label className="text-xs text-slate-400">
-            {t('client.writeVal')}
-            <input className="field mt-1 w-full font-mono" value={writeVal} onChange={(e) => setWriteVal(e.target.value)} />
-          </label>
+          <div className="text-xs text-slate-400">
+            <label htmlFor="client-writeval">{t('client.writeVal')}</label>
+            <input
+              id="client-writeval"
+              className="field mt-1 w-full font-mono"
+              aria-invalid={writeError !== null}
+              aria-describedby={writeError ? 'client-writeval-err' : undefined}
+              value={writeVal}
+              onChange={(e) => setWriteVal(e.target.value)}
+            />
+            {writeError && (
+              <p id="client-writeval-err" className="mt-1 text-[11px] text-err">
+                {writeError}
+              </p>
+            )}
+          </div>
         </div>
         <div className="mt-3 flex flex-wrap gap-2">
           <button className="btn btn-ghost" disabled={!connected} onClick={() => void doRead()}>
             {t('client.btnRead')}
           </button>
-          <button className="btn btn-primary" disabled={!connected} onClick={() => void doWrite()}>
+          <button className="btn btn-primary" disabled={!connected || writeError !== null} onClick={() => void doWrite()}>
             {t('client.btnWrite')}
           </button>
           <button className="btn btn-ghost" onClick={addToMonitor}>
