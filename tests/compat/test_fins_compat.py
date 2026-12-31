@@ -1,12 +1,16 @@
-"""fins (PyPI: Omron FINS Driver in Python) ↔ UDS オムロン FINS 互換 (#151)。
+"""fins (PyPI: Omron FINS Driver in Python) ↔ UDS オムロン FINS 互換 (#151, #156)。
 
-実測判定 (#151 の成果そのもの):
-- FINS **UDP** は標準準拠: 10 バイト FINS ヘッダの標準フレームで往復できる。
-  → 生フレームで回帰防止する (購読対象の DM / W、32bit 語順 #85、未設定=0)。
-- FINS **TCP** は UDS 固有ダイアレクト (コマンドが TCP フレームオフセット 26、
-  ノードアドレスは握手 16 バイト目) で、PyPI の `fins` が話す標準レイアウトと
-  不適合。ハンドシェイク応答の 4 バイトノード解釈でも OverflowError。
-  → fins クライアント経由ケースは strict xfail (直れば XPASS で合図)。
+実測判定 (#156 時点で更新):
+- FINS **TCP** は標準レイアウト (#156): 「FINS(4)+領域長(4,BE)+コマンド(4,BE)+エラー(4,BE)」の
+  TCP ヘッダ 16 バイトの後ろに UDP と同一の FINS フレームが続く。PyPI `fins` (fins==1.0.5)
+  の `TCPFinsConnection` でハンドシェイク → メモリアクセス往復が成立する。
+- ただし `fins` 1.0.5 の `FinsResponseFrame` パーサは応答フレームにコマンドコードのエコーが
+  ある前提 (データ開始が 2 バイト後ろへずれる) のバグがあり、`read()/write()` のハイレベル
+  API は標準応答を正しく解釈できない。したがって TCP の検証はフレームレベル
+  (`memory_area_read/write` の返り値を標準オフセットで検査) でおこなう。
+- 同バグは UDP のハイレベル API にも影響する (#156 のスコープ外 = ライブラリ側バグ) ため、
+  UDP を `fins` 経由で読むケースは strict xfail のまま (直れば XPASS で合図)。
+- FINS **UDP** は生フレームで回帰防止を継続 (購読対象の DM / W、32bit 語順 #85、未設定=0)。
 """
 
 from __future__ import annotations
@@ -16,26 +20,88 @@ import socket
 from conftest import FINS_PORT, HOST
 import pytest
 
-FINS_LIB_INCOMPATIBLE = pytest.mark.xfail(
+FINS_LIB_UDP_BUG = pytest.mark.xfail(
     strict=True,
     reason=(
-        "UDS の FINS/TCP は独自レイアウト (コマンド @26 バイト目)。"
-        "PyPI fins が話す標準 FINS/TCP と不適合。詳細は docs/compat-matrix.md"
+        "fins 1.0.5 の FinsResponseFrame が応答にコマンドコードのエコーを想定し、"
+        "データ開始が 2 バイト後ろへずれる (ライブラリ側バグ、#156 スコープ外)。"
+        "TCP は #156 でフレームレベルに昇格済み。詳細は docs/compat-matrix.md"
     ),
 )
 
 
-@FINS_LIB_INCOMPATIBLE
-def test_fins_lib_tcp_read(stack, fins_sim):
+def _tcp_conn():
+    """標準 FINS/TCP ハンドシェイク済みの fins クライアント (#156)。"""
     from fins.tcp import TCPFinsConnection
 
     c = TCPFinsConnection()
     c.connect(HOST, FINS_PORT)
-    stack.set_word(fins_sim, "DM", 100, 0x1234)
-    assert c.read("d", 100, "w", 1) == [0x1234]
+    return c
 
 
-@FINS_LIB_INCOMPATIBLE
+def _assert_response_frame(resp: bytes) -> None:
+    """標準 FINS 応答フレーム: ICF@0 ... SID@9, MRC@10, SRC@11, データ@12。"""
+    assert resp[0] == 0xC0, f"応答 ICF が不正: {resp[:4].hex()}"
+    assert resp[10:12] == b"\x00\x00", f"FINS エンドコード 0x{resp[10]:02X}{resp[11]:02X}"
+
+
+def test_fins_tcp_lib_handshake_assigns_nodes(fins_sim):
+    """#156 受け入れ条件: `fins` の TCP ハンドシェイクが成立する。
+
+    サーバノードが 4 バイト big-endian で返り、1 バイト範囲のノードアドレスとして
+    解釈できること (旧レイアウトでは 24 バイト目の MaxFrame をノードと誤読し
+    fins_common.py:268 で OverflowError になっていた)。
+    """
+    c = _tcp_conn()
+    try:
+        assert 0 < c.dest_node_add <= 0xFF, f"サーバノードが範囲外: {c.dest_node_add}"
+    finally:
+        c.fins_socket.close()
+
+
+def test_fins_tcp_lib_dm_read_write_roundtrip(stack, fins_sim):
+    """#156 受け入れ条件: fins 経由の TCP で DM read/write が往復する (フレームレベル検証)。"""
+    c = _tcp_conn()
+    try:
+        stack.set_word(fins_sim, "DM", 100, 0x1234)
+        resp = c.memory_area_read(b"\x82", (100).to_bytes(2, "big") + b"\x00", 1)
+        _assert_response_frame(resp)
+        assert resp[12:14] == b"\x12\x34", f"読み取り語が不正: {resp[12:].hex()}"
+
+        resp = c.memory_area_write(b"\x82", (101).to_bytes(2, "big") + b"\x00", b"\xbe\xef", 1)
+        _assert_response_frame(resp)
+        assert stack.get_words(fins_sim, "DM", 101) == [0xBEEF]
+    finally:
+        c.fins_socket.close()
+
+
+def test_fins_tcp_lib_w_area_read_write_roundtrip(stack, fins_sim):
+    """#156 受け入れ条件: W (内部補助リレー / WORK_WORD 0xB1) も TCP で往復する。"""
+    c = _tcp_conn()
+    try:
+        resp = c.memory_area_write(b"\xB1", (10).to_bytes(2, "big") + b"\x00", b"\x12\x34", 1)
+        _assert_response_frame(resp)
+
+        resp = c.memory_area_read(b"\xB1", (10).to_bytes(2, "big") + b"\x00", 1)
+        _assert_response_frame(resp)
+        assert resp[12:14] == b"\x12\x34"
+    finally:
+        c.fins_socket.close()
+
+
+def test_fins_tcp_lib_32bit_word_order(stack, fins_sim):
+    """#85 回帰防止: TCP でも語内 big-endian・語順 (低位語=低アドレス) が維持される。"""
+    c = _tcp_conn()
+    try:
+        stack.set_word(fins_sim, "DM", 400, [0x6789, 0x1234], size=2)
+        resp = c.memory_area_read(b"\x82", (400).to_bytes(2, "big") + b"\x00", 2)
+        _assert_response_frame(resp)
+        assert resp[12:16] == b"\x67\x89\x12\x34"
+    finally:
+        c.fins_socket.close()
+
+
+@FINS_LIB_UDP_BUG
 def test_fins_lib_udp_read(stack, fins_sim):
     from fins.udp import UDPFinsConnection
 

@@ -276,15 +276,15 @@ public class OmronFINSProtocol : DeviceProtocolBase
 
         try
         {
-            // FINS/TCP 接続要求フレーム (Command = 0x00000001)
-            // FINS(4) + Length(4) + Command(4) + Error(4) + ClientNode(1) + Reserved(3)
+            // FINS/TCP 接続要求フレーム (Command = 0x00000001, #156)
+            // FINS(4) + 領域長=12(4, BE) + Command(4, BE) + Error(4, BE) + クライアントノード(4, BE)
             var connectionFrame = new byte[]
             {
                 0x46, 0x49, 0x4E, 0x53, // "FINS"
                 0x00, 0x00, 0x00, 0x0C, // Length = Command(4)+Error(4)+Data(4)
-                0x00, 0x00, 0x00, 0x01, // Command = 0x00000001 (TCP connection)
+                0x00, 0x00, 0x00, 0x00, // Command = 0x00000000 (TCP connection)
                 0x00, 0x00, 0x00, 0x00, // Error code
-                _sourceNodeAddress, 0x00, 0x00, 0x00 // Client node address + reserved
+                0x00, 0x00, 0x00, _sourceNodeAddress // Client node address (4 バイト BE)
             };
 
             // 接続確立の送受信にもタイムアウトを適用し、応答が無い場合の無限ブロックを防ぐ (#23)
@@ -294,12 +294,12 @@ public class OmronFINSProtocol : DeviceProtocolBase
             // 応答はヘッダの Length フィールドから総長を計算して完全に読み取る (24 バイト)
             var response = await ReadFinsTcpFrameAsync(_stream, timeoutCts.Token);
 
-            // 応答: FINS(4)+Length(4)+Command(4)+Error(4)+ClientNode(1)+ServerNode(1)+Reserved(2)+MaxFrame(4)
+            // 応答 (#156): FINS(4)+領域長(4)+Command=1(4)+Error(4)+クライアントノード(4, BE)+サーバノード(4, BE)
             if (response != null && response.Length >= 24 &&
                 response[12] == 0x00 && response[13] == 0x00 &&
                 response[14] == 0x00 && response[15] == 0x00) // Error code = success
             {
-                _destinationNodeAddress = response[17]; // サーバーノードアドレス (byte 17)
+                _destinationNodeAddress = response[23]; // サーバーノードアドレス (4 バイト BE の下位バイト)
                 return true;
             }
 
