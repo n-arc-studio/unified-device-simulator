@@ -8,6 +8,6 @@ namespace UnifiedDeviceSimulator.Data;
 /// </summary>
 public class ApplicationUser : IdentityUser
 {
-    /// <summary>GUI 表示用の名前。未設定なら <see cref="IdentityUser.UserName"/> を使う。</summary>
+    /// <summary>GUI 表示用の名前。未設定なら <see cref="Microsoft.AspNetCore.Identity.IdentityUser.UserName"/> を使う。</summary>
     public string? DisplayName { get; set; }
 }

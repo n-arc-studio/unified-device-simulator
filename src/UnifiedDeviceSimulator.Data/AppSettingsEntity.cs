@@ -2,7 +2,7 @@
 
 /// <summary>
 /// アプリ設定を保持する 1 行ドキュメント (#70)。
-/// <see cref="UiSettings"/> の平坦なフィールドはクエリ可能にするためカラム化し、
+/// <c>UiSettings</c> の平坦なフィールドはクエリ可能にするためカラム化し、
 /// ネストされた OPC UA 設定だけが 1 カラムの JSON として入る。
 /// </summary>
 public sealed class AppSettingsEntity : IRowVersioned

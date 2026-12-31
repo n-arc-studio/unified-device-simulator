@@ -1,6 +1,6 @@
 # Windows サービス運用（#94）
 
-MSI（GitHub Release の `UnifiedDeviceSimulator-<version>-x64.msi`）をインストールすると、
+MSI（GitHub Release の `unified-device-simulator-v<version>-win-x64.msi`）をインストールすると、
 Web GUI / REST API が **Windows サービス `UnifiedDeviceSimulatorWeb`**（表示名
 「Unified Device Simulator (Web)」）として登録され、**自動** で開始します。
 ログオンしなくても PC の起動だけで `http://localhost:<ポート>/` に到達できます。
@@ -43,7 +43,7 @@ GUI で操作する場合は `services.msc` の一覧から「Unified Device Sim
 サービス引数に焼き込まれます。後から変更する方法：
 
 1. **推奨:** MSI を再適用する（コントロールパネル →「アプリと機能」→ 変更、または
-   `msiexec /i UnifiedDeviceSimulator-<version>-x64.msi WEB_PORT=9080`）。
+   `msiexec /i unified-device-simulator-v<version>-win-x64.msi WEB_PORT=9080`）。
    サービスは停止 → 設定更新 → 起動されます。
 2. 急場しのぎ: `sc.exe config UnifiedDeviceSimulatorWeb binPath= "..."` は設定が壊れるため
    **使わないでください**（次回 MSI 操作で不整合になります）。
@@ -64,7 +64,7 @@ GUI で操作する場合は `services.msc` の一覧から「Unified Device Sim
 サービス実行中は対話コンソールが使えないため、この方法でのみ初期管理者を作れます：
 
 ```powershell
-msiexec /i UnifiedDeviceSimulator-<version>-x64.msi UDS_ADMIN_USER=opsadmin UDS_ADMIN_PASSWORD=*******
+msiexec /i unified-device-simulator-v<version>-win-x64.msi UDS_ADMIN_USER=opsadmin UDS_ADMIN_PASSWORD=*******
 ```
 
 ## トラブルシューティング

@@ -13,6 +13,7 @@ REST API の一次情報は Web ホストが返す OpenAPI 文書（`GET /openap
 | [logging.md](logging.md) | ログレベルの基準。レベル別の使い分け、既定値、出力先 | 手編集 |
 | [windows-service.md](windows-service.md) | Windows サービス運用（#94）。自動起動、ポート変更、アップグレード、ログ | 手編集 |
 | [anonymous-access-audit.md](anonymous-access-audit.md) | 匿名アクセスの棚卸し（#73）。4 経路の実測結果と是正方針 | 手編集（調査結果の記録） |
+| [compat-matrix.md](compat-matrix.md) | サードパーティ互換マトリクス（#151）。実クライアントとの往復結果と既知の不適合 | 手編集（compat 実施時に更新） |
 | [release-info.md](release-info.md) | NuGet / Docker / GitHub Release の配布状況 | `tools/generate-release-info.sh` が生成 |
 
 ## ビルド

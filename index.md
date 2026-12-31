@@ -88,9 +88,12 @@ OPC UA はシミュレータではなく、起動中のシミュレータ全体�
 ## ドキュメント
 
 - [アーキテクチャと設計方針](docs/architecture.md) — 構成・役割・判断基準
+- [ログレベルの基準](docs/logging.md) — レベル別の使い分けと既定値
+- [Windows サービス運用](docs/windows-service.md) — MSI による常駐化（#94）
 - [API ドキュメント](xref:UnifiedDeviceSimulator.Core) — 型・メンバー一覧（DocFX 自動生成）
 - [セキュリティポリシー](SECURITY.md) — 脆弱性の報告手順と対応範囲
 - [匿名アクセスの棚卸し](docs/anonymous-access-audit.md) — 実測結果と是正方針
+- [サードパーティ互換マトリクス](docs/compat-matrix.md) — 実クライアントとの往復結果（#151）
 - [GitHub リポジトリ](https://github.com/n-arc-studio/unified-device-simulator) — ソース・Issue・リリースノート
 
 ## ライセンス

@@ -12,7 +12,7 @@ namespace UnifiedDeviceSimulator.Web;
 /// </summary>
 /// <remarks>
 /// ログイン系は <c>/api</c> グループの閲覧ポリシーを課さない（未認証で到達する必要があるため、
-/// <see cref="SimulatorApiEndpoints.MapSimulatorApi"/> とは別のグループとして登録する）。
+/// <see cref="UnifiedDeviceSimulator.Hosting.SimulatorApiEndpoints.MapSimulatorApi"/> とは別のグループとして登録する）。
 /// 401 / 403 はリダイレクトではなく JSON を返す（SPA がステータスで分岐する前提、Program 参照）。
 /// </remarks>
 public static class AuthApiEndpoints

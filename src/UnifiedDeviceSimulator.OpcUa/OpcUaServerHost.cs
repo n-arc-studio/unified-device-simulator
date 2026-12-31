@@ -132,7 +132,7 @@ public sealed class OpcUaServerHost : IAsyncDisposable
     }
 
     /// <summary>
-    /// <see cref="pkiRoot"/> 未指定時の既定の証明書ストアの保存先 (#103)。
+    /// <c>pkiRoot</c> 未指定時の既定の証明書ストアの保存先 (#103)。
     /// 従来は一時ディレクトリ配下に GUID 付きのパスを作っていたため、プロセス起動ごとに
     /// 自己署名証明書を作り直し、OPC UA クライアント側で再信頼が必要になっていた。
     /// DB と同じ <c>~/.unified-device-simulator</c> 配下に置き、削除しない限り同じ証明書を再利用する。
