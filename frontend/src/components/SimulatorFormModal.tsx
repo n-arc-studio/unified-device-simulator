@@ -144,7 +144,11 @@ export function SimulatorFormModal({
             className="field mt-1 w-full"
             value={equipment}
             disabled={equipments.length === 0}
-            onChange={(e) => setEquipment(e.target.value)}
+            onChange={(e) => {
+              setEquipment(e.target.value)
+              // 新しい設備で使えないフォーマットが残らないよう、最初の利用可能フォーマットへ戻す。
+              setIsBinary(formatOptions(rows, e.target.value)[0] ?? true)
+            }}
           >
             {equipments.map((key) => (
               <option key={key} value={key}>
