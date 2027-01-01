@@ -245,15 +245,24 @@ public class OmronFINSSimulator : DeviceSimulatorBase
             var itemCount = (ushort)((frame[offset + 16] << 8) | frame[offset + 17]);
 
             var deviceType = GetDeviceTypeFromMemoryArea(memoryAreaCode);
+
+            // 他プロトコルと同じく応答が ushort 応答長相当 (65535 バイト) に収まる
+            // 点数までとし、超える要求は丸めず長異常で拒否する (#177)
+            if (itemCount > MaxUshortWordCount)
+            {
+                _logger.LogWarning("FINS読み出し点数超過: 宣言 {ItemCount} 語 (上限 {Max})", itemCount, MaxUshortWordCount);
+                return CreateFinsErrorResponseFrame(0x01, 0x01);
+            }
+
             var responseData = new List<byte>();
 
             // 指定されたメモリ領域からデータを読み取り
             for (int i = 0; i < itemCount; i++)
             {
                 var plcAddress = new DeviceAddress(deviceType, address + i, 1);
-                var data = GetDeviceValue(plcAddress) ?? new byte[] { 0x00, 0x00 };
-                // メモリ側 little-endian をワイヤ用 big-endian 語列へ (#85)
-                responseData.AddRange(SwapWords(data));
+                // 保存値を 2 バイトへ正規化してから、メモリ側 little-endian を
+                // ワイヤ用 big-endian 語列へ (#85 / #177)
+                responseData.AddRange(SwapWords(NormalizeToWord(GetDeviceValue(plcAddress))));
             }
 
             return CreateFinsSuccessResponseFrame(frame, offset, responseData.ToArray());

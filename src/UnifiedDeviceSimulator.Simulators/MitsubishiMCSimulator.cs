@@ -175,6 +175,15 @@ public class MitsubishiMCSimulator : DeviceSimulatorBase
 
     private byte[] ProcessAsciiReadRequest(ushort subCommand, string deviceType, int deviceNumber, int count, MitsubishiAsciiCodec.RequestHeader header)
     {
+        // ASCII 応答のデータ長は 4 桁16進 (ushort 範囲) で、ペイロードは
+        // エラーコード 4 文字 + データ 2 文字/バイト。ワード数で上限を守る (#177)
+        const int maxWordCount = (ushort.MaxValue - 4) / 4; // 16382
+        if (count > maxWordCount)
+        {
+            _logger.LogWarning("MC ASCII読み出し点数超過: 宣言 {Count} 語 (上限 {Max})", count, maxWordCount);
+            return MitsubishiAsciiCodec.BuildErrorResponse(0xC059, header);
+        }
+
         var responseData = new List<byte>();
 
         if (subCommand == 0x0001)
@@ -197,12 +206,11 @@ public class MitsubishiMCSimulator : DeviceSimulatorBase
         }
         else
         {
-            // ワードデバイス（ワード単位アクセス）
+            // ワードデバイス（ワード単位アクセス）: 保存値を 2 バイトへ正規化してから連結する (#177)
             for (int i = 0; i < count; i++)
             {
                 var address = new DeviceAddress(deviceType, deviceNumber + i, 1);
-                var value = GetDeviceValue(address) ?? new byte[] { 0x00, 0x00 };
-                responseData.AddRange(value);
+                responseData.AddRange(NormalizeToWord(GetDeviceValue(address)));
             }
         }
 
@@ -292,6 +300,15 @@ public class MitsubishiMCSimulator : DeviceSimulatorBase
                 return CreateMCErrorResponse(request, 0xC058); // 指定デバイスなし
             }
 
+            // ワード単位 (ワードデバイス / 16ビット単位ビットデバイス) の応答長は
+            // ushort フィールドに入る範囲に制限する (#177)。PMC ビットパック (2ビット=1バイト)
+            // は ushort 点数でも上限に届かないため対象外。
+            if (!pmcFraming && deviceCount > MaxUshortWordCount)
+            {
+                _logger.LogWarning("MC読み出し点数超過: 宣言 {DeviceCount} 語 (上限 {Max})", deviceCount, MaxUshortWordCount);
+                return CreateMCErrorResponse(request, 0xC059);
+            }
+
             var responseData = new List<byte>();
 
             if (subCommand == 0x0001 && pmcFraming)
@@ -334,11 +351,11 @@ public class MitsubishiMCSimulator : DeviceSimulatorBase
             }
             else
             {
-                // ワードデバイス（ワード単位アクセス）
+                // ワードデバイス（ワード単位アクセス）: 保存値を 2 バイトへ正規化してから連結する (#177)
                 for (int i = 0; i < deviceCount; i++)
                 {
                     var address = new DeviceAddress(deviceType, deviceAddress + i, 1);
-                    var data = GetDeviceValue(address) ?? new byte[] { 0x00, 0x00 }; // デフォルト値
+                    var data = NormalizeToWord(GetDeviceValue(address)); // 未設定はゼロ埋め
                     responseData.AddRange(data);
                     _logger.LogTrace("デバイス {DeviceType}{DeviceAddress} のデータを読み取りました: {Data}",
                         deviceType, deviceAddress + i, BitConverter.ToString(data));

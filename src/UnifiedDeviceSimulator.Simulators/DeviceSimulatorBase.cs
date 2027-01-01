@@ -311,6 +311,29 @@ public abstract class DeviceSimulatorBase : IDeviceSimulator, IDisposable, IAsyn
     }
 
     /// <summary>
+    /// 応答長フィールドが <see cref="ushort"/> のプロトコル (SLMP / MC バイナリ) で、
+    /// エンドコード 2 バイトを除いたデータ部が収まる最大ワード数 (#177)。
+    /// 超える点数では応答長が丸められ実データ長と食い違うため、読み出し側で拒否する。
+    /// </summary>
+    protected const int MaxUshortWordCount = (ushort.MaxValue - 2) / 2; // 32766
+
+    /// <summary>
+    /// 保存値を必ず 2 バイト (1 ワード) へ正規化する (#177)。
+    /// 不足はゼロ埋め、超過は先頭 2 バイト。長さを検証せず任意長を保存できる
+    /// 経路 (REST 書き込み等) があっても、ワード読み出しの応答長が崩れないようにする。
+    /// </summary>
+    protected static byte[] NormalizeToWord(byte[]? data)
+    {
+        var word = new byte[2];
+        if (data is { Length: > 0 })
+        {
+            Array.Copy(data, word, Math.Min(data.Length, 2));
+        }
+
+        return word;
+    }
+
+    /// <summary>
     /// 指定されたPLCアドレスからデバイス値を取得します
     /// </summary>
     /// <param name="address">値を取得するPLCアドレス</param>

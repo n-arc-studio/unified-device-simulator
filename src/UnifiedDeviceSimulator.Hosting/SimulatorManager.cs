@@ -325,14 +325,18 @@ public sealed class SimulatorManager : IAsyncDisposable
         }
 
         var words = Math.Clamp(size, 1, MaxAccessWords);
+        // size とバイト長の不一致を吸収し、必ず words*2 バイト (ワード境界に揃う長さ) で
+        // 保存する。不足はゼロ埋め、超過は切り捨て (#177)。
+        var normalized = new byte[words * 2];
+        Array.Copy(value, normalized, Math.Min(value.Length, normalized.Length));
         if (words == 1 || entry.Simulator is not DeviceSimulatorBase worded)
         {
-            entry.Simulator.SetDeviceValue(new DeviceAddress(type, address, words), value);
+            entry.Simulator.SetDeviceValue(new DeviceAddress(type, address, words), normalized);
         }
         else
         {
             // 語ごとに別キーを持つシミュレータでも 32bit 値が正しいアドレスへ届くようにする (#74)。
-            worded.SetDeviceWords(type, address, value);
+            worded.SetDeviceWords(type, address, normalized);
         }
 
         return true;

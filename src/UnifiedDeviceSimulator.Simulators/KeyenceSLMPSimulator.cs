@@ -198,12 +198,19 @@ public class KeyenceSLMPSimulator : DeviceSimulatorBase
             }
             else
             {
-                // ワード単位アクセス: 点数は語数
+                // ワード単位アクセス: 点数は語数 (#177: 応答長が ushort に収まる点数まで、
+                // 超える要求は丸めずデータ長異常で拒否する)
+                if (pointCount > MaxUshortWordCount)
+                {
+                    _logger.LogWarning("Keyence SLMP読み出し点数超過: 宣言 {PointCount} 語 (上限 {Max})", pointCount, MaxUshortWordCount);
+                    return BuildErrorResponse(ErrDataLength, fourE, request, fourE ? Header4E : Header3E);
+                }
+
                 for (int i = 0; i < pointCount; i++)
                 {
                     var address = new DeviceAddress(deviceType, deviceAddress + i, 1);
-                    var data = GetDeviceValue(address) ?? new byte[] { 0x00, 0x00 };
-                    responseData.AddRange(data);
+                    // 保存値の長さを 2 バイトへ正規化してから連結する (#177)
+                    responseData.AddRange(NormalizeToWord(GetDeviceValue(address)));
                 }
             }
 
