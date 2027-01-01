@@ -211,6 +211,14 @@ public class MitsubishiMCSimulator : DeviceSimulatorBase
 
     private byte[] ProcessAsciiWriteRequest(ushort subCommand, string deviceType, int deviceNumber, int count, byte[] data, MitsubishiAsciiCodec.RequestHeader header)
     {
+        // #173: 宣言点数分のデータ (1 点 2 バイト) が要求フレームに揃っていない場合は
+        // 一切書き込まずデータ長異常 (0xC059) を返す
+        if (count * 2 > data.Length)
+        {
+            _logger.LogWarning("MC ASCII書き込み要求データが不足しています: 宣言 {Count} 点 (必要 {Required} bytes), データ {Actual} bytes", count, count * 2, data.Length);
+            return MitsubishiAsciiCodec.BuildErrorResponse(0xC059, header);
+        }
+
         var dataOffset = 0;
 
         if (subCommand == 0x0001)
@@ -218,11 +226,6 @@ public class MitsubishiMCSimulator : DeviceSimulatorBase
             // ビットデバイス（16ビット単位アクセス）: 各ワードを unpack しビットごとに保存 (#20/#21)
             for (int w = 0; w < count; w++)
             {
-                if (dataOffset + 2 > data.Length)
-                {
-                    break;
-                }
-
                 var word = BitConverter.ToUInt16(data, dataOffset);
                 for (int b = 0; b < 16; b++)
                 {
@@ -238,11 +241,6 @@ public class MitsubishiMCSimulator : DeviceSimulatorBase
             // ワードデバイス（ワード単位アクセス）
             for (int i = 0; i < count; i++)
             {
-                if (dataOffset + 2 > data.Length)
-                {
-                    break;
-                }
-
                 var address = new DeviceAddress(deviceType, deviceNumber + i, 1);
                 var value = new byte[] { data[dataOffset], data[dataOffset + 1] };
                 SetDeviceValue(address, value);
@@ -404,17 +402,20 @@ public class MitsubishiMCSimulator : DeviceSimulatorBase
             // データ部はコマンド領域 (12) の後ろ、ヘッダ 9 + 12 = 21 バイト目から (#155)
             var dataOffset = 21;
 
+            // #173: 宣言点数分のデータがフレームに揃っていない場合は
+            // 一切書き込まずデータ長異常 (0xC059) を返す
+            var requiredBytes = (subCommand == 0x0001 && pmcFraming) ? (deviceCount + 1) / 2 : deviceCount * 2;
+            if (dataOffset + requiredBytes > length)
+            {
+                _logger.LogWarning("MC書き込み要求データが不足しています: 必要 {RequiredBytes} bytes, 宣言 {DeviceCount} 点, 要求長 {Length} bytes", requiredBytes, deviceCount, length);
+                return CreateMCErrorResponse(request, 0xC059); // データ長異常
+            }
+
             if (subCommand == 0x0001 && pmcFraming)
             {
                 // ビット単位アクセス (pymcprotocol 系): 要求データは 2ビット=1バイト packed (先頭ビットは上位ニブル) (#155)。
                 for (int i = 0; i < deviceCount; i += 2)
                 {
-                    if (dataOffset + 1 > length)
-                    {
-                        _logger.LogWarning("MC書き込み要求データが不足しています: オフセット {DataOffset}, 要求長 {Length}", dataOffset, length);
-                        break;
-                    }
-
                     var packed = request[dataOffset];
                     for (int j = 0; j < 2 && i + j < deviceCount; j++)
                     {
@@ -429,12 +430,6 @@ public class MitsubishiMCSimulator : DeviceSimulatorBase
                 // ビットデバイス（16ビット単位アクセス）: 各ワードを unpack しビットごとに保存 (#21)
                 for (int w = 0; w < deviceCount; w++)
                 {
-                    if (dataOffset + 2 > length)
-                    {
-                        _logger.LogWarning("MC書き込み要求データが不足しています: オフセット {DataOffset}, 要求長 {Length}", dataOffset, length);
-                        break;
-                    }
-
                     var word = BitConverter.ToUInt16(request, dataOffset);
                     for (int b = 0; b < 16; b++)
                     {
@@ -452,12 +447,6 @@ public class MitsubishiMCSimulator : DeviceSimulatorBase
                 // ワードデバイス（ワード単位アクセス）
                 for (int i = 0; i < deviceCount; i++)
                 {
-                    if (dataOffset + 2 > length)
-                    {
-                        _logger.LogWarning("MC書き込み要求データが不足しています: オフセット {DataOffset}, 要求長 {Length}", dataOffset, length);
-                        break;
-                    }
-
                     var address = new DeviceAddress(deviceType, deviceAddress + i, 1);
                     var data = new byte[] { request[dataOffset], request[dataOffset + 1] };
                     SetDeviceValue(address, data);
