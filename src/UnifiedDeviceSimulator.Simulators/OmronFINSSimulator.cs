@@ -23,6 +23,8 @@ public class OmronFINSSimulator : DeviceSimulatorBase
     private const int TcpHeaderLength = 16;
 
     private readonly OmronFINSProtocol _protocol = new();
+    // クライアントノードの登録表 (切断時の片付け用、応答生成では未参照)。
+    // サーバノードは全 TCP クライアント共通で 0x01 を返す (複数ノード払い出しは意図的に未実装、#173 補記)。
     private readonly Dictionary<NetworkStream, byte> _clientNodes = new();
     private byte _nextNodeAddress = 0x01;
 
@@ -276,11 +278,17 @@ public class OmronFINSSimulator : DeviceSimulatorBase
             var deviceType = GetDeviceTypeFromMemoryArea(memoryAreaCode);
             var dataOffset = offset + 18;
 
+            // #173: 宣言語数分のデータがフレームに揃っていない場合は
+            // 一切書き込まずデータ長異常 (MRC/SRC 長異常) を返す
+            if (itemCount * 2 > length - 18)
+            {
+                _logger.LogWarning("FINS書き込みデータ語数不足: 宣言 {ItemCount} 語, データ {Available} 語", itemCount, Math.Max(0, (length - 18) / 2));
+                return CreateFinsErrorResponseFrame(0x01, 0x01);
+            }
+
             // 指定されたメモリ領域にデータを書き込み
             for (int i = 0; i < itemCount; i++)
             {
-                if (dataOffset + 2 > length + offset) break;
-
                 var plcAddress = new DeviceAddress(deviceType, address + i, 1);
                 // ワイヤ上の big-endian 語列をメモリ側 little-endian へ (#85)
                 var data = SwapWords(new byte[] { frame[dataOffset], frame[dataOffset + 1] });

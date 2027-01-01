@@ -255,14 +255,16 @@ public class KeyenceSLMPSimulator : DeviceSimulatorBase
             }
             else
             {
-                // ワード単位アクセス: 点数は語数
+                // ワード単位アクセス: 点数は語数 (#173: 宣言点数分のデータがフレームに
+                // 揃っていない場合は一切書き込まずデータ長異常を返す)
+                if (dataOffset + pointCount * 2 > length)
+                {
+                    _logger.LogWarning("Keyence SLMP書き込みデータ語数不足: 宣言 {PointCount} 語, データ {Available} 語", pointCount, Math.Max(0, (length - dataOffset) / 2));
+                    return BuildErrorResponse(ErrDataLength, fourE, request, fourE ? Header4E : Header3E);
+                }
+
                 for (int i = 0; i < pointCount; i++)
                 {
-                    if (dataOffset + 2 > length)
-                    {
-                        break;
-                    }
-
                     var address = new DeviceAddress(deviceType, deviceAddress + i, 1);
                     var data = new byte[] { request[dataOffset], request[dataOffset + 1] };
                     SetDeviceValue(address, data);
