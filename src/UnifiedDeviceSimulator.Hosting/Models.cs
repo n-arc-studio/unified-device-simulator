@@ -239,7 +239,10 @@ public sealed class DeviceWriteRequest
     public int[]? Bytes { get; set; }
 
     /// <summary>
-    /// 指定された値をバイト列へ変換する。いずれも未指定の場合は null を返す。
+    /// 指定された値をバイト列へ変換する。いずれも未指定の場合、および
+    /// <c>Bytes</c> 要素 (0〜255) / <c>Word</c> (0〜65535) が範囲外の場合は null を
+    /// 返す (呼び出し側で 400 になる)。範囲外を無条件キャストすると符号付き値が
+    /// 巻き戻り、1 ワードとして保存された長さのずれが読み出し応答を崩す (#177)。
     /// </summary>
     public byte[]? ToBytes()
     {
@@ -248,6 +251,11 @@ public sealed class DeviceWriteRequest
             var bytes = new byte[Bytes.Length];
             for (var i = 0; i < Bytes.Length; i++)
             {
+                if (Bytes[i] is < 0 or > 255)
+                {
+                    return null;
+                }
+
                 bytes[i] = (byte)Bytes[i];
             }
 
@@ -256,6 +264,11 @@ public sealed class DeviceWriteRequest
 
         if (Word.HasValue)
         {
+            if (Word.Value is < 0 or > ushort.MaxValue)
+            {
+                return null;
+            }
+
             return BitConverter.GetBytes((ushort)Word.Value);
         }
 
