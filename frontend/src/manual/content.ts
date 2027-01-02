@@ -133,7 +133,7 @@ export const manualSections: ManualSection[] = [
         items: [
           L('ブラウザでアプリを開き、ユーザー名とパスワードでログインします。', 'Open the app in a browser and sign in with your user name and password.'),
           L('ダッシュボードで「＋ 新規」を押します。', 'Press "+ New" on the dashboard.'),
-          L('プロトコルを選ぶとシリーズとポートが自動で入るので、「起動」を押します。', 'Choosing a protocol fills in the series and port, so press "Launch".'),
+          L('設備・プロトコル・フォーマットを選び、ポートが自動で入ったら「起動」を押します。', 'Pick the equipment, protocol and format; the port fills in automatically, so press "Launch".'),
           L('行に表示されたポートに対して、クライアント画面で読み書きするか、デバイスモニタで監視します。', 'Read and write that port from the Client screen, or watch it in the Device Monitor.'),
         ],
       },
@@ -346,7 +346,7 @@ export const manualSections: ManualSection[] = [
         kind: 'ol',
         items: [
           L('「＋ 新規」を押します。', 'Press "+ New".'),
-          L('プロトコルを選ぶと、そのプロトコルのシリーズと既定ポートが自動で入ります。', 'Choosing a protocol fills in the series and its default port.'),
+          L('設備・プロトコル・フォーマットの組み合わせを選ぶと、その組み合わせの既定ポートが自動で入ります。フォーマットはその設備で使えるものだけが選べます（例: 三菱 QnA はバイナリのみ）。', 'Picking an equipment / protocol / format combination fills in that combination\u2019s default port. Only the formats the equipment actually supports can be chosen (for example, Mitsubishi QnA is binary only).'),
           L('必要ならポートを変えます。空欄にすると空きポートが自動で割り当てられます。', 'Change the port if you need to. Leave it blank to have a free port assigned.'),
           L('UDP も使う場合はチェックを入れます（UDP ポートは TCP ポート + 100）。UDP を使わないプロトコルでは項目自体が出ません。', 'Tick UDP if you need it (the UDP port is the TCP port + 100). Protocols that do not use UDP do not show the option.'),
           L('「起動」を押します。', 'Press "Launch".'),
