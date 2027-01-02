@@ -8,6 +8,8 @@
   href: docs/windows-service.md
 - name: メモリマップの設計
   href: docs/memory-map.md
+- name: パスワードリセットの設計
+  href: docs/password-recovery.md
 - name: リリース情報
   href: docs/release-info.md
 - name: セキュリティ
