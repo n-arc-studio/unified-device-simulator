@@ -30,8 +30,8 @@ Web GUI は React + Vite 製の SPA で、REST API と SignalR を **1 ポート
 <div class="uds-shots">
 
 <a href="images/screenshot-dashboard.png" target="_blank" rel="noopener" title="フルサイズで開く (1920×1080)">
-  <img src="images/screenshot-dashboard.png" alt="ダッシュボード — 4 プロトコル同時稼働と OPC UA 公開状況" loading="lazy">
-  <span>ダッシュボード — 4 プロトコル同時稼働と OPC UA 公開状況</span>
+  <img src="images/screenshot-dashboard.png" alt="ダッシュボード — 複数プロトコル同時稼働と OPC UA 公開状況" loading="lazy">
+  <span>ダッシュボード — 複数プロトコル同時稼働と OPC UA 公開状況</span>
 </a>
 
 <a href="images/screenshot-client.png" target="_blank" rel="noopener" title="フルサイズで開く (1920×1080)">
@@ -60,7 +60,7 @@ Web GUI は React + Vite 製の SPA で、REST API と SignalR を **1 ポート
 
 | | 機能 | 詳細 |
 | :-: | --- | --- |
-| 🔌 | **4 プロトコル対応** | 三菱 MC / オムロン FINS / キーエンス KV SLMP / Modbus TCP。TCP・UDP を並行リッスン |
+| 🔌 | **複数プロトコル対応** | 三菱 MC / オムロン FINS / キーエンス KV SLMP / Modbus TCP。TCP・UDP を並行リッスン |
 | 🖥️ | **Web GUI** | ダッシュボード・監視・クライアント・ログ・HTTP ランナー・ユーザー管理 |
 | ⚙️ | **ヘッドレス運用** | 設定 JSON + REST API。CI・Docker・スクリプトから完全制御 |
 | 📈 | **値の自動変化** | sine / increment / random / toggle / sequence。ルールは DB に永続化 |

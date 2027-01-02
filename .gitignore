@@ -31,6 +31,8 @@ publish/
 # フロントエンド (React + Vite)
 node_modules/
 frontend/dist/
+# Pages ルートのランディングページ (landing/)
+/landing/dist/
 # SPA を .NET ホストへ取り込むコピー先 (frontend/dist から生成)
 src/UnifiedDeviceSimulator.Web/wwwroot/
 
