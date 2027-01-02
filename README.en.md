@@ -162,7 +162,7 @@ dotnet test --collect:"XPlat Code Coverage"
 
 ## Documentation
 
-- [API reference](https://n-arc-studio.github.io/unified-device-simulator/)
+- [API reference](https://n-arc-studio.github.io/unified-device-simulator/reference/)
 - [Releases](https://github.com/n-arc-studio/unified-device-simulator/releases)
 - [Security policy](SECURITY.md) — vulnerability reporting procedure and scope of support
 

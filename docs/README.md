@@ -25,7 +25,8 @@ docfx build          # 出力: api-docs/
 docfx serve api-docs
 ```
 
-サイト全体のトップはリポジトリ直下の [index.md](../index.md)、ナビゲーションは [toc.yml](../toc.yml) です。
+リファレンス站点のトップはリポジトリ直下の [index.md](../index.md)、ナビゲーションは [toc.yml](../toc.yml) です。
+Pages へ公開される際は站点全体が `/reference/` 配下に置かれ、Pages ルートは `landing/`（React）が占めます（ci.yml の pages ジョブで組み立て）。
 
 ### カスタムテンプレート
 

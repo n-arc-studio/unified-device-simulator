@@ -228,6 +228,18 @@ jobs:
             exit 1
           fi
 
+      # ランディングページ（landing/ React）も同じゲートで型チェック・ビルド検証する。
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: landing/package-lock.json
+
+      - name: Build landing
+        run: npm ci && npm run build
+        working-directory: landing
+
   # ────────────────────────────────────────────────────────
   # GitHub Pages へ公開（master のみ）
   #   実スクリーンショットを撮るのはここだけ。UI ソースが変わらなければ
@@ -319,13 +331,48 @@ jobs:
             exit 1
           fi
 
+      # ランディングページ（landing/ React + Vite）を Pages ルートに、
+      # DocFX 站点（api-docs）を /reference/ 配下に置いて 1 つの Pages にまとめる。
+      # （/api/ にすると DocFX 内部の api/ と組み合わさって /api/api/... になるため reference/）
+      - name: Setup Node (landing)
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: landing/package-lock.json
+
+      - name: Build landing
+        run: npm ci && npm run build
+        working-directory: landing
+
+      - name: Assemble Pages site
+        run: |
+          mkdir -p site
+          # 旧 URL 互換: 以前は DocFX が Pages ルートだった（/docs/...・/SECURITY.html・/api/...）。
+          # それぞれの旧パスに /reference/ へ飛ぶリダイレクトスタブを置いて既存リンクを守る。
+          ( cd api-docs && find . -name '*.html' ) | while read -r f; do
+            rel="${f#./}"
+            [ "$rel" = "index.html" ] && continue   # ルートは新ランディングページが占める
+            depth=$(awk -F/ '{print NF-1}' <<< "$rel")
+            prefix=""; for i in $(seq "$depth"); do prefix="../$prefix"; done
+            mkdir -p "site/$(dirname "$rel")"
+            printf '<!doctype html>\n<meta charset="utf-8">\n<meta http-equiv="refresh" content="0; url=%sreference/%s">\n<a href="%sreference/%s">/reference/ へ移動しました</a>\n' \
+              "$prefix" "$rel" "$prefix" "$rel" > "site/$rel"
+          done
+          cp -r landing/dist/. site/
+          cp -r api-docs site/reference
+          # ランディングのギャラリー / アーキテクチャ図は Pages ルートの images/ を参照する
+          # （スクリーンショットは上のキャプチャ手順の産物、DocFX 側にも同じ物がコピー済み）。
+          mkdir -p site/images
+          cp -r images/. site/images/
+
       - name: Setup Pages
         uses: actions/configure-pages@v6
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v5
         with:
-          path: ./api-docs
+          path: ./site
 
       - name: Deploy to GitHub Pages
         uses: actions/deploy-pages@v5
