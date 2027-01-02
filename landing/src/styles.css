@@ -107,7 +107,7 @@ code {
   padding: 88px 0 72px;
 }
 .hero h1 {
-  font-size: 2.6rem;
+  font-size: clamp(1.8rem, 1.2rem + 2.8vw, 2.6rem);
   letter-spacing: -0.01em;
   line-height: 1.2;
 }
@@ -184,7 +184,7 @@ h2 {
 /* screenshots */
 .shots {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
   gap: 16px;
 }
 .shot {
@@ -219,10 +219,11 @@ h2 {
 
 /* feature table */
 .table-wrap {
-  overflow: hidden;
+  overflow: auto;
 }
 table {
   width: 100%;
+  min-width: 520px; /* 列が潰れないよう最小幅。狭い画面は .table-wrap を横スクロールさせる */
   border-collapse: collapse;
   font-size: 0.92rem;
 }
@@ -252,7 +253,7 @@ tbody tr:hover td {
 /* distribution */
 .dist {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
   gap: 16px;
 }
 .dist .card {
@@ -291,8 +292,11 @@ tbody tr:hover td {
 .tabs {
   display: flex;
   gap: 4px;
+  overflow-x: auto;
 }
 .tab {
+  flex: none;
+  white-space: nowrap;
   padding: 9px 18px;
   border: 1px solid var(--line);
   border-bottom: none;
@@ -336,7 +340,7 @@ tbody tr:hover td {
 /* protocols */
 .proto {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
   gap: 16px;
 }
 .proto .card {
@@ -387,7 +391,7 @@ tbody tr:hover td {
 /* doc links */
 .docs {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
   gap: 12px;
 }
 .doc-link {
@@ -418,11 +422,80 @@ footer {
   gap: 12px;
 }
 
-@media (max-width: 720px) {
-  .hero h1 {
-    font-size: 1.9rem;
+/* ── レスポンシブ ──────────────────────────────────────
+   960px 以下: ナビを 2 行目（横スクロール）に下ろす
+   720px 以下 : セクション／ヒーローの余白を詰め、表は横スクロールで受け取る
+   480px 以下 : CTA ボタンを全幅にし、1 カラム構成へ寄せる */
+@media (max-width: 960px) {
+  .nav .wrap {
+    flex-wrap: wrap;
+    height: auto;
+    padding-top: 10px;
+    padding-bottom: 6px;
+    gap: 4px 24px;
   }
   .nav nav {
+    margin-left: 0;
+    width: 100%;
+    overflow-x: auto;
+    flex-wrap: nowrap;
+    scrollbar-width: none;
+    padding-bottom: 4px;
+  }
+  .nav nav::-webkit-scrollbar {
     display: none;
+  }
+  .nav nav a {
+    white-space: nowrap;
+  }
+}
+
+@media (max-width: 720px) {
+  .wrap {
+    padding: 0 16px;
+  }
+  .hero {
+    padding: 56px 0 48px;
+  }
+  .hero .lead {
+    font-size: 1.02rem;
+  }
+  section {
+    padding: 44px 0;
+  }
+  h2 {
+    font-size: 1.3rem;
+  }
+  .sub {
+    margin-bottom: 22px;
+  }
+  .panel {
+    padding: 14px;
+  }
+  .panel pre {
+    padding: 12px;
+    font-size: 0.8rem;
+  }
+  footer {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+
+@media (max-width: 480px) {
+  .cta .btn {
+    flex: 1 1 100%;
+    justify-content: center;
+  }
+  .badges {
+    gap: 6px;
+  }
+  .badges img {
+    height: 20px;
+  }
+  th,
+  td {
+    padding: 10px;
+    font-size: 0.86rem;
   }
 }
