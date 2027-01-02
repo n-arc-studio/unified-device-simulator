@@ -100,12 +100,12 @@ const architecture = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 
   </defs>
   <style>
     .t { font-family: ${FONT}; }
-    .h1 { font-size: 40px; font-weight: 700; fill: #f1f5f9; }
-    .lead { font-size: 20px; fill: #94a3b8; }
-    .h { font-size: 24px; font-weight: 700; fill: #e2e8f0; }
-    .s { font-size: 18px; fill: #a8b4c4; }
+    .h1 { font-size: 44px; font-weight: 700; fill: #f1f5f9; }
+    .lead { font-size: 22px; fill: #94a3b8; }
+    .h { font-size: 25px; font-weight: 700; fill: #e2e8f0; }
+    .s { font-size: 19px; fill: #a8b4c4; }
     .m { font-family: ${MONO}; font-size: 17px; fill: #67e8f9; }
-    .lbl { font-size: 16px; fill: #8b9cb0; }
+    .lbl { font-size: 18px; fill: #8b9cb0; font-weight: 600; }
     .box { fill: #0f172a; stroke: #2a3541; stroke-width: 2; }
     .zone { fill: #0b1526; stroke: #1e3a5f; stroke-width: 2; }
   </style>
@@ -123,8 +123,8 @@ const architecture = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 
   <g class="t">
     <rect x="90" y="210" width="400" height="180" rx="14" class="box" stroke="#22d3ee"/>
     <text x="118" y="256" class="h">ブラウザ</text>
-    <text x="118" y="292" class="s">Web GUI（React SPA）— ダッシュボード / 監視 /</text>
-    <text x="118" y="322" class="s">クライアント / ログ / 管理</text>
+    <text x="118" y="292" class="s">Web GUI（React SPA）</text>
+    <text x="118" y="322" class="s">ダッシュボード / 監視 / クライアント / ログ</text>
     <text x="118" y="360" class="m">http://host:5080 &#183; SignalR</text>
 
     <rect x="90" y="430" width="400" height="150" rx="14" class="box" stroke="#38bdf8"/>
@@ -160,7 +160,7 @@ const architecture = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 
 
     <rect x="690" y="572" width="560" height="96" rx="12" class="box"/>
     <text x="714" y="612" class="h">DynamicValueEngine</text>
-    <text x="714" y="644" class="s">sine / increment / random / toggle / sequence（DB 永続化）</text>
+    <text x="714" y="644" class="s">sine / increment / random / toggle / sequence</text>
 
     <rect x="690" y="698" width="268" height="96" rx="12" class="box" stroke="#a78bfa"/>
     <text x="710" y="738" class="h" font-size="21">OPC UA 公開</text>

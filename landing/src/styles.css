@@ -377,7 +377,7 @@ tbody tr:hover td {
   display: block;
   border: 1px solid var(--line);
   border-radius: 10px;
-  background: #ffffff;
+  background: #07090c; /* 図本体（Full HD・ダーク）と同じ面色。旧図は白背景だったので差し替え */
   overflow: hidden;
 }
 .arch:hover {
