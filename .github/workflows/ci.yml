@@ -275,9 +275,6 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Generate graphics
-        run: node tools/generate-graphics.mjs
-
       # UI（SPA と Web ホスト）と撮影スクリプトが変わった時だけ撮り直す。
       - name: Cache screenshots
         id: shot-cache
@@ -285,6 +282,12 @@ jobs:
         with:
           path: images
           key: shots-${{ hashFiles('frontend/src/**', 'src/UnifiedDeviceSimulator.Web/**', 'tools/capture-screenshots.mjs') }}
+
+      # キャッシュは images/ 一式をリストアするので、hero/architecture は必ず
+      # 「キャッシュの後」に再生成する（順序を逆等にすると、キャッシュヒット時、
+      # 古い architecture.svg が新生成物を上書きして Pages に公開される）。
+      - name: Generate graphics
+        run: node tools/generate-graphics.mjs
 
       - name: Setup Node
         if: steps.shot-cache.outputs.cache-hit != 'true'
