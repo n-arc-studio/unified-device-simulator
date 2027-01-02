@@ -1,4 +1,4 @@
-using System.Net.Sockets;
+﻿using System.Net.Sockets;
 using System.Text;
 using FluentAssertions;
 using UnifiedDeviceSimulator.Core;
