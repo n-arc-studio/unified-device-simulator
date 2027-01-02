@@ -37,7 +37,7 @@ const hero = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 300" wid
   <rect width="1200" height="120" fill="url(#glow)"/>
 
   <text x="60" y="96" font-family="${FONT}" font-size="46" font-weight="700" fill="#f1f5f9">Unified Device Simulator</text>
-  <text x="62" y="134" font-family="${FONT}" font-size="19" fill="#94a3b8">マルチプロトコル産業デバイスシミュレータ &#183; 1 プロセスで 4 機種を同時起動</text>
+  <text x="62" y="134" font-family="${FONT}" font-size="19" fill="#94a3b8">マルチプロトコル産業デバイスシミュレータ &#183; 1 プロセスで複数機種を同時起動</text>
 
   <g font-family="${FONT}" font-size="15" font-weight="600">
     <g>
@@ -77,105 +77,168 @@ const hero = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 300" wid
 </svg>
 `;
 
-const architecture = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 460" width="1200" height="460" role="img" aria-label="アーキテクチャ図">
+// アーキテクチャ図（landing / DocFX 共用）。Full HD 1920x1080 の 16:9。
+// 配色はブランドトークン（ink / line / accent）と landing/src/styles.css を揃える。
+const architecture = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" width="1920" height="1080" role="img" aria-label="Unified Device Simulator アーキテクチャ図">
   <defs>
-    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-      <path d="M0 0 10 5 0 10z" fill="#64748b"/>
+    <pattern id="grid" width="48" height="48" patternUnits="userSpaceOnUse">
+      <path d="M48 0H0v48" fill="none" stroke="#122033" stroke-width="1"/>
+    </pattern>
+    <marker id="a" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="9" markerHeight="9" orient="auto-start-reverse">
+      <path d="M0 0 12 6 0 12z" fill="#64748b"/>
     </marker>
-    <marker id="ab" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-      <path d="M0 0 10 5 0 10z" fill="#38bdf8"/>
+    <marker id="ab" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="9" markerHeight="9" orient="auto-start-reverse">
+      <path d="M0 0 12 6 0 12z" fill="#22d3ee"/>
     </marker>
+    <marker id="av" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="9" markerHeight="9" orient="auto-start-reverse">
+      <path d="M0 0 12 6 0 12z" fill="#a78bfa"/>
+    </marker>
+    <linearGradient id="titleBar" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#22d3ee"/>
+      <stop offset="1" stop-color="#34d399"/>
+    </linearGradient>
   </defs>
   <style>
     .t { font-family: ${FONT}; }
-    .h { font-size: 15px; font-weight: 700; fill: #e2e8f0; }
-    .s { font-size: 12px; fill: #94a3b8; }
-    .lbl { font-size: 11px; fill: #64748b; }
-    .box { fill: #0f172a; stroke: #334155; stroke-width: 1.4; rx: 10; }
+    .h1 { font-size: 40px; font-weight: 700; fill: #f1f5f9; }
+    .lead { font-size: 20px; fill: #94a3b8; }
+    .h { font-size: 24px; font-weight: 700; fill: #e2e8f0; }
+    .s { font-size: 18px; fill: #a8b4c4; }
+    .m { font-family: ${MONO}; font-size: 17px; fill: #67e8f9; }
+    .lbl { font-size: 16px; fill: #8b9cb0; }
+    .box { fill: #0f172a; stroke: #2a3541; stroke-width: 2; }
+    .zone { fill: #0b1526; stroke: #1e3a5f; stroke-width: 2; }
   </style>
 
-  <rect width="1200" height="460" fill="#080f1c"/>
+  <rect width="1920" height="1080" fill="#07090c"/>
+  <rect width="1920" height="1080" fill="url(#grid)"/>
+  <rect x="0" y="0" width="1920" height="6" fill="url(#titleBar)"/>
 
   <g class="t">
-    <rect x="40" y="40" width="230" height="120" class="box" stroke="#7c3aed"/>
-    <text x="60" y="70" class="h">上位システム / SCADA</text>
-    <text x="60" y="94" class="s">OPC UA クライアント</text>
-    <text x="60" y="114" class="s">HMI・MES・履歴 DB</text>
-    <text x="60" y="140" class="s">opc.tcp://:4840</text>
-
-    <rect x="40" y="190" width="230" height="120" class="box" stroke="#0ea5e9"/>
-    <text x="60" y="220" class="h">開発者・CI</text>
-    <text x="60" y="244" class="s">ブラウザ（Web GUI）</text>
-    <text x="60" y="264" class="s">curl / pytest / n8n</text>
-    <text x="60" y="288" class="s">:5080 HTTP + SignalR</text>
-
-    <rect x="40" y="340" width="230" height="80" class="box" stroke="#22c55e"/>
-    <text x="60" y="370" class="h">テストコード</text>
-    <text x="60" y="394" class="s">NuGet 参照で in-process 起動</text>
+    <text x="90" y="96" class="h1">アーキテクチャ</text>
+    <text x="90" y="136" class="lead">複数の産業プロトコルを 1 プロセスで同時起動し、Web GUI・REST API・OPC UA の三面から読み書きする</text>
   </g>
 
+  <!-- 左: 接続側（x 90..490）。SCADA を最下段に置き、OPC UA 線を他の経路と交差させない -->
   <g class="t">
-    <rect x="420" y="40" width="360" height="380" rx="14" fill="#0b1526" stroke="#1e3a5f" stroke-width="1.6"/>
-    <text x="444" y="72" class="h" font-size="17">Unified Device Simulator（1 プロセス）</text>
+    <rect x="90" y="210" width="400" height="180" rx="14" class="box" stroke="#22d3ee"/>
+    <text x="118" y="256" class="h">ブラウザ</text>
+    <text x="118" y="292" class="s">Web GUI（React SPA）— ダッシュボード / 監視 /</text>
+    <text x="118" y="322" class="s">クライアント / ログ / 管理</text>
+    <text x="118" y="360" class="m">http://host:5080 &#183; SignalR</text>
 
-    <rect x="444" y="92" width="312" height="52" class="box"/>
-    <text x="460" y="114" class="h">Web GUI / REST API / SignalR</text>
-    <text x="460" y="132" class="s">React SPA・OpenAPI・認証 (#72)</text>
+    <rect x="90" y="430" width="400" height="150" rx="14" class="box" stroke="#38bdf8"/>
+    <text x="118" y="476" class="h">CI / スクリプト</text>
+    <text x="118" y="512" class="s">curl・pytest・n8n から REST API を直接操作</text>
+    <text x="118" y="550" class="m">GET /openapi/v1.json</text>
 
-    <rect x="444" y="156" width="312" height="52" class="box"/>
-    <text x="460" y="178" class="h">SimulatorManager</text>
-    <text x="460" y="196" class="s">起動 / 停止 / 統計 / スナップショット</text>
+    <rect x="90" y="620" width="400" height="150" rx="14" class="box" stroke="#34d399"/>
+    <text x="118" y="666" class="h">テストコード</text>
+    <text x="118" y="702" class="s">NuGet 参照でインプロセス起動</text>
+    <text x="118" y="740" class="m">dotnet add package UnifiedDeviceSimulator</text>
 
-    <rect x="444" y="220" width="312" height="52" class="box"/>
-    <text x="460" y="242" class="h">DynamicValueEngine</text>
-    <text x="460" y="260" class="s">sine / increment / random / toggle</text>
-
-    <rect x="444" y="284" width="150" height="52" class="box" stroke="#7c3aed"/>
-    <text x="458" y="306" class="h">OPC UA 公開</text>
-    <text x="458" y="324" class="s">OPC 30000 / PLCopen</text>
-
-    <rect x="606" y="284" width="150" height="52" class="box" stroke="#22c55e"/>
-    <text x="620" y="306" class="h">SQLite + EF Core</text>
-    <text x="620" y="324" class="s">設定 / 構成 / ユーザー / 監査</text>
-
-    <text x="444" y="368" class="s">TCP と UDP を並行リッスン</text>
-    <text x="444" y="390" class="s">Docker イメージは Web + OPC UA を同梱</text>
+    <rect x="90" y="810" width="400" height="180" rx="14" class="box" stroke="#a78bfa"/>
+    <text x="118" y="856" class="h">上位システム / SCADA</text>
+    <text x="118" y="892" class="s">OPC UA クライアント・HMI・MES</text>
+    <text x="118" y="922" class="s">購読 / 書き込み / 履歴収集</text>
+    <text x="118" y="960" class="m">opc.tcp://host:4840</text>
   </g>
 
+  <!-- 中央: 1 プロセス（x 650..1290） -->
   <g class="t">
-    <rect x="930" y="40" width="230" height="80" class="box" stroke="#38bdf8"/>
-    <text x="950" y="70" class="h">三菱 PLC</text>
-    <text x="950" y="94" class="s">MC Protocol : 5000</text>
+    <rect x="650" y="210" width="640" height="780" rx="18" class="zone"/>
+    <text x="686" y="262" class="h" font-size="28">Unified Device Simulator</text>
+    <text x="686" y="296" class="lbl">単一の .NET プロセス（Web ホスト + OPC UA ノード）</text>
 
-    <rect x="930" y="136" width="230" height="80" class="box" stroke="#34d399"/>
-    <text x="950" y="166" class="h">オムロン PLC</text>
-    <text x="950" y="190" class="s">FINS : 9600 (TCP / UDP)</text>
+    <rect x="690" y="320" width="560" height="96" rx="12" class="box"/>
+    <text x="714" y="360" class="h">Web GUI / REST API / SignalR</text>
+    <text x="714" y="392" class="s">SPA 配信 &#183; OpenAPI &#183; Identity 認証 / ロール / 監査</text>
 
-    <rect x="930" y="232" width="230" height="80" class="box" stroke="#a78bfa"/>
-    <text x="950" y="262" class="h">キーエンス KV</text>
-    <text x="950" y="286" class="s">SLMP : 5001</text>
+    <rect x="690" y="446" width="560" height="96" rx="12" class="box"/>
+    <text x="714" y="486" class="h">SimulatorManager</text>
+    <text x="714" y="518" class="s">シミュレータの起動 / 停止 / 統計 / スナップショット</text>
 
-    <rect x="930" y="328" width="230" height="80" class="box" stroke="#fb923c"/>
-    <text x="950" y="358" class="h">Modbus 機器</text>
-    <text x="950" y="382" class="s">Modbus TCP : 502</text>
+    <rect x="690" y="572" width="560" height="96" rx="12" class="box"/>
+    <text x="714" y="612" class="h">DynamicValueEngine</text>
+    <text x="714" y="644" class="s">sine / increment / random / toggle / sequence（DB 永続化）</text>
+
+    <rect x="690" y="698" width="268" height="96" rx="12" class="box" stroke="#a78bfa"/>
+    <text x="710" y="738" class="h" font-size="21">OPC UA 公開</text>
+    <text x="710" y="768" class="s">OPC 30000 / PLCopen</text>
+
+    <rect x="970" y="698" width="280" height="96" rx="12" class="box" stroke="#34d399"/>
+    <text x="990" y="738" class="h" font-size="21">SQLite + EF Core</text>
+    <text x="990" y="768" class="s">設定 / 構成 / ユーザー / 監査</text>
+
+    <rect x="690" y="824" width="560" height="110" rx="12" class="box"/>
+    <text x="714" y="862" class="h">TCP &#215; UDP 並行リッスン</text>
+    <text x="714" y="892" class="s">FINS は UDP 非接続 / Modbus &#183; MC &#183; SLMP は TCP</text>
+    <text x="714" y="922" class="lbl">Docker イメージは Web + OPC UA を同梱（ghcr.io）</text>
   </g>
 
-  <g fill="none" stroke="#64748b" stroke-width="1.6" marker-end="url(#a)">
-    <path d="M270 100 C 350 100 350 118 444 118"/>
-    <path d="M270 250 C 350 250 350 118 444 118"/>
-    <path d="M270 380 C 350 380 350 310 444 310" stroke-dasharray="5 4"/>
+  <!-- 右: デバイス側（x 1430..1830） -->
+  <g class="t">
+    <rect x="1430" y="210" width="400" height="168" rx="14" class="box" stroke="#38bdf8"/>
+    <text x="1458" y="256" class="h">三菱 PLC</text>
+    <text x="1458" y="292" class="s">MC Protocol（Q / iQ-R / iQ-F / QnA）</text>
+    <text x="1458" y="330" class="m">TCP : 5000</text>
+
+    <rect x="1430" y="402" width="400" height="168" rx="14" class="box" stroke="#34d399"/>
+    <text x="1458" y="448" class="h">オムロン PLC</text>
+    <text x="1458" y="484" class="s">FINS（CP / CJ / CS）</text>
+    <text x="1458" y="522" class="m">TCP / UDP : 9600</text>
+
+    <rect x="1430" y="594" width="400" height="168" rx="14" class="box" stroke="#a78bfa"/>
+    <text x="1458" y="640" class="h">キーエンス KV</text>
+    <text x="1458" y="676" class="s">SLMP（3E1 / 4E1）</text>
+    <text x="1458" y="714" class="m">TCP : 5001</text>
+
+    <rect x="1430" y="786" width="400" height="168" rx="14" class="box" stroke="#fb923c"/>
+    <text x="1458" y="832" class="h">Modbus 機器</text>
+    <text x="1458" y="868" class="s">Modbus TCP（クライアント / サーバ）</text>
+    <text x="1458" y="906" class="m">TCP : 502</text>
   </g>
-  <g fill="none" stroke="#38bdf8" stroke-width="1.8" marker-end="url(#ab)">
-    <path d="M780 310 C 850 310 850 80 930 80"/>
-    <path d="M780 310 C 850 310 850 176 930 176"/>
-    <path d="M780 310 C 850 310 850 272 930 272"/>
-    <path d="M780 310 C 850 310 850 368 930 368"/>
+
+  <!-- 接続線: 左 -> 中央（各々が別の高さで中央エッジ x=650 に入る） -->
+  <g fill="none" stroke="#64748b" stroke-width="2.4" marker-end="url(#a)">
+    <path d="M490 300 C 570 300 580 360 650 360"/>
+    <path d="M490 505 C 570 505 580 392 650 392"/>
+  </g>
+  <path d="M490 695 C 580 695 590 494 650 494" fill="none" stroke="#64748b" stroke-width="2.4" stroke-dasharray="8 6" marker-end="url(#a)"/>
+  <g class="t lbl">
+    <text x="500" y="288">HTTP / SignalR</text>
+    <text x="500" y="493">HTTP / REST</text>
+    <text x="500" y="683">NuGet 参照</text>
+  </g>
+
+  <!-- 接続線: OPC UA ノースバウンド（左下 SCADA <-> 中央の OPC UA 公開。双方向） -->
+  <path d="M490 870 C 575 870 570 770 650 746" fill="none" stroke="#a78bfa" stroke-width="2.6" marker-end="url(#av)" marker-start="url(#av)"/>
+  <text x="570" y="838" class="t lbl" fill="#a78bfa" text-anchor="middle">OPC UA 購読 / 書き込み</text>
+
+  <!-- 接続線: 中央 -> デバイス（x=1360 のバスに集約） -->
+  <g fill="none" stroke="#22d3ee" stroke-width="2.6">
+    <path d="M1290 560 H1360"/>
+    <path d="M1360 294 V870"/>
+  </g>
+  <circle cx="1360" cy="560" r="6" fill="#22d3ee"/>
+  <g fill="none" stroke="#22d3ee" stroke-width="2.6" marker-end="url(#ab)">
+    <path d="M1360 294 H1424"/>
+    <path d="M1360 486 H1424"/>
+    <path d="M1360 678 H1424"/>
+    <path d="M1360 870 H1424"/>
   </g>
   <g class="t lbl">
-    <text x="300" y="92">OPC UA 購読 / 書き込み</text>
-    <text x="300" y="238">HTTP・SignalR</text>
-    <text x="300" y="356">in-process</text>
-    <text x="800" y="430">MC / FINS / SLMP / Modbus の実クライアントでそのまま接続可能</text>
+    <text x="1380" y="276">MC</text>
+    <text x="1380" y="468">FINS</text>
+    <text x="1380" y="660">SLMP</text>
+    <text x="1380" y="852">Modbus</text>
+  </g>
+
+  <!-- 凡例 -->
+  <g class="t">
+    <rect x="90" y="1014" width="1740" height="1" fill="#1e3a5f"/>
+    <text x="90" y="1042" class="lbl">OPC UA はシミュレータではなくノースバウンドレイヤ（既定 :4840）。設定はすべて SQLite に永続化され、ヘッドレス（設定 JSON + REST）でも同一構成を再現できる。</text>
+    <text x="90" y="1068" class="lbl">デバイス側の線は実クライアントフレーム（MC / FINS / SLMP / Modbus TCP）そのもの。実機と置き換えても同一の手順で接続できる。</text>
   </g>
 </svg>
 `;
